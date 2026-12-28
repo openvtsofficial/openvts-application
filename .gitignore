@@ -25,6 +25,8 @@
 build/
 coverage/
 doc/api/
+/android/.kotlin/
+/format_output.txt
 
 app.*.map.json
 app.*.symbols
