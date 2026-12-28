@@ -295,7 +295,10 @@ class _PersistentMapBottomDrawerState
 /// head away from a button never changes its recorded GPS anchor.
 class _MapToolLayout {
   _MapToolLayout(this.availableHeight,
-      {required bool replay, required bool history, bool follow = false})
+      {required bool replay,
+      required bool history,
+      bool follow = false,
+      this.floating = false})
       : topRow = history || (replay && availableHeight < 340),
         bottom = replay ? 168 : 12,
         hasFollow = follow;
@@ -303,7 +306,7 @@ class _MapToolLayout {
   static const double button = 48;
   static const double gap = 2;
   final double availableHeight, bottom;
-  final bool topRow, hasFollow;
+  final bool topRow, hasFollow, floating;
   EdgeInsets get insets => topRow
       ? const EdgeInsets.only(top: 16, right: 76)
       : EdgeInsets.only(top: 72, right: 16, bottom: bottom);
@@ -311,11 +314,15 @@ class _MapToolLayout {
       topRow ? Alignment.topRight : Alignment.centerRight;
   bool get inline => topRow || availableHeight - insets.vertical < button * 2;
   bool get stacked =>
-      !inline && availableHeight - insets.vertical >= (hasFollow ? 246 : 200);
+      !inline &&
+      availableHeight - insets.vertical >= math.max(200, splitStackHeight);
 
-  // Four tools in two pairs, optionally preceded by the recenter button.
+  // Four tools in two pairs plus any standalone live-map buttons.
   double get splitStackHeight =>
-      button * 4 + gap + (hasFollow ? button + gap : 0);
+      button * 4 +
+      gap +
+      (hasFollow ? button + gap : 0) +
+      (floating ? button + gap : 0);
 
   // The follow control is absent during Replay and History.
   Rect playbackBounds(Rect safeArea) {
@@ -340,6 +347,7 @@ class _MapSideActionButtons extends StatelessWidget {
     required this.historyActive,
     required this.following,
     this.onRecenterTap,
+    this.onFloat,
     this.split = false,
   });
 
@@ -351,6 +359,7 @@ class _MapSideActionButtons extends StatelessWidget {
   final bool historyActive;
   final bool following;
   final VoidCallback? onRecenterTap;
+  final VoidCallback? onFloat;
   final bool split;
 
   @override
@@ -361,6 +370,7 @@ class _MapSideActionButtons extends StatelessWidget {
       final layout = _MapToolLayout(box.maxHeight,
           history: historyActive,
           replay: replayActive,
+          floating: onFloat != null,
           follow: onRecenterTap != null);
       // Allow 8dp at each end of the stack. Keep the controls available on
       // short landscape screens until the user enlarges the details drawer.
@@ -370,6 +380,19 @@ class _MapSideActionButtons extends StatelessWidget {
       final stacked =
           split ? box.maxHeight >= layout.splitStackHeight : layout.stacked;
       final tools = [
+        if (onFloat != null)
+          _MapControlSurface(
+            child: SizedBox.square(
+              dimension: _MapToolLayout.button,
+              child: IconButton(
+                key: const ValueKey('map-picture-in-picture'),
+                tooltip: context.widgetL10n.mapFloat,
+                icon:
+                    const Icon(Icons.picture_in_picture_alt_rounded, size: 19),
+                onPressed: onFloat,
+              ),
+            ),
+          ),
         if (onRecenterTap != null)
           _MapControlSurface(
             emphasized: following,

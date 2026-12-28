@@ -2,10 +2,15 @@ class ApiEndpoints {
   const ApiEndpoints._();
 
   static const videoLive = '/video/live';
-  static String videoViewer(String viewerId) =>
-      '/video/live/${Uri.encodeComponent(viewerId)}';
-  static String videoRenew(String viewerId) =>
-      '/video/live/${Uri.encodeComponent(viewerId)}/renew';
+  static const videoReplay = '/video/replay';
+  static String videoViewer(String viewerId, {bool replay = false}) =>
+      '${replay ? videoReplay : videoLive}/${Uri.encodeComponent(viewerId)}';
+  static String videoRenew(String viewerId, {bool replay = false}) =>
+      '${videoViewer(viewerId, replay: replay)}/renew';
+  static String videoSeek(String viewerId) =>
+      '${videoViewer(viewerId, replay: true)}/seek';
+  static String videoControl(String viewerId) =>
+      '${videoViewer(viewerId, replay: true)}/control';
   static const auth = _AuthEndpoints();
   static const public = _PublicEndpoints();
   static const superadmin = _SuperadminEndpoints();

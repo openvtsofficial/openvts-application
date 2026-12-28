@@ -9455,6 +9455,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get jobLoadError => 'تعذر تحميل التقرير.';
 
   @override
+  String get mapFloat => 'فتح الخريطة العائمة';
+
+  @override
+  String get mapFloatError =>
+      'تعذّر فتح الخريطة العائمة. تحقق من إذن وضع صورة داخل صورة لتطبيق OpenVTS في إعدادات Android.';
+
+  @override
   String get cameraLive => 'فيديو مباشر';
 
   @override
@@ -9470,6 +9477,38 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get cameraFailed =>
       'الفيديو المباشر غير متاح. تحقق من الكاميرا وصلاحياتك.';
+
+  @override
+  String get cameraReplay => 'إعادة تشغيل الفيديو';
+
+  @override
+  String get cameraRange => 'اختر فترة سابقة لا تتجاوز 24 ساعة.';
+
+  @override
+  String get cameraNoVideo =>
+      'لم يصل الفيديو. تحقق من الوقت وجودة التسجيل ومساحة تخزين الكاميرا.';
+
+  @override
+  String get cameraBusy =>
+      'الكاميرا مشغولة أو غير متصلة. أغلق نوافذ البث أو الإعادة الأخرى وحاول مجددًا.';
+
+  @override
+  String get cameraReplayEnd => 'انتهى التسجيل المحدد';
+
+  @override
+  String get cameraPlay => 'تشغيل الفيديو';
+
+  @override
+  String get cameraExpand => 'ملء الشاشة';
+
+  @override
+  String get cameraShrink => 'الخروج من ملء الشاشة';
+
+  @override
+  String get cameraQuality => 'جودة التسجيل';
+
+  @override
+  String get cameraOptimized => 'محسّنة';
 
   @override
   String get mapReplayLabel => 'إعادة التشغيل';

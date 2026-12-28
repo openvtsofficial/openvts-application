@@ -30,6 +30,17 @@ class ApiClient {
 
   bool get isDemoMode => _demoPolicy?.isEnabled == true;
 
+  /// Match a known server error without exposing raw response text to the UI.
+  bool matchesError(Object error, int status, RegExp pattern) {
+    if (error is ApiException) {
+      return error.statusCode == status && pattern.hasMatch(error.message);
+    }
+    if (error is! DioException || error.response?.statusCode != status) {
+      return false;
+    }
+    return pattern.hasMatch(_extractMessage(error.response?.data) ?? '');
+  }
+
   /// Resolves an endpoint for diagnostics without query parameters, fragments,
   /// credentials, headers, or request data.
   String safeResolvedUrl(String endpoint) {

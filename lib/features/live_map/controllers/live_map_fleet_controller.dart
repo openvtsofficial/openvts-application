@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
-import 'package:flutter/widgets.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/socket/socket_service.dart';
@@ -57,21 +56,29 @@ class LiveMapFleetController extends LiveMapController {
   Map<String, dynamic>? _selectedRow;
   Map<String, dynamic>? _selectedMarker;
   ({int id, String scope})? _selectionInterest;
+  FleetSelectionStatus _selectionStatus = FleetSelectionStatus.idle;
   int? get _selectedId => _selectionInterest?.id;
+  @override
+  ({int id, String scope})? get fleetSelection => _selectionInterest;
+
+  // A replacement map must revalidate the scope in map:open before sending
+  // the selected ID. Never carry a vehicle row or coordinates between scopes.
+  @override
+  void restoreFleetSelection(({int id, String scope}) selection) {
+    if (_terminal || _store.isOpen || _selectionInterest != null) return;
+    _selectionInterest = selection;
+    _selectionStatus = FleetSelectionStatus.loading;
+  }
+
   List<String> _rowIds = [];
   List<double> _bounds = [-180, -85, 180, 85];
   double _zoom = 2;
-  bool _cluster = true,
-      _started = false,
-      _connecting = false,
-      _visible = true,
-      _active = true;
+  bool _cluster = true, _started = false, _connecting = false, _active = true;
   bool _directoryVisible = false,
       _alertsVisible = false,
       _loadingDirectory = false,
       _loadingAlerts = false;
   bool _terminal = false;
-  AppLifecycleState _lifecycle = AppLifecycleState.resumed;
   String _search = '', _status = 'all';
   String? _directoryError;
   String? _pageCursor;
@@ -93,10 +100,7 @@ class LiveMapFleetController extends LiveMapController {
   void initialize() {
     if (_started) return;
     _started = true;
-    _lifecycle =
-        WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
-    _active = _lifecycle == AppLifecycleState.resumed && _visible;
-    WidgetsBinding.instance.addObserver(this);
+    _active = observeMapVisibility();
     _auditTimer = Timer.periodic(const Duration(seconds: 4), (_) => _audit());
     if (_active) unawaited(_start());
   }
@@ -108,22 +112,10 @@ class LiveMapFleetController extends LiveMapController {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _lifecycle = state;
-    _updateActivity();
-  }
-
-  @override
-  void setScreenVisible(bool visible) {
-    _visible = visible;
-    _updateActivity();
-  }
-
-  void _updateActivity() {
-    final next = _visible && _lifecycle == AppLifecycleState.resumed;
-    if (!mounted || _active == next) return;
-    _active = next;
-    if (next) {
+  void updateMapActivity(bool active) {
+    if (!mounted || _active == active) return;
+    _active = active;
+    if (active) {
       if (!_terminal) unawaited(_start());
     } else {
       _stopConnection();
@@ -258,7 +250,15 @@ class LiveMapFleetController extends LiveMapController {
       listen('map:interest-accepted', (data) {
         if (_store.accepts(data)) _lastMessageAt = _now();
       });
-      listen('map:scope-changed', (_) => _invalidateScope());
+      listen('map:scope-changed', (data) {
+        // A rebuilt projection can have the same authorization scope.
+        if (data['reason'] == 'projection-reset' &&
+            data['scopeRevision'] == _store.scopeRevision) {
+          _restartMap();
+        } else {
+          _invalidateScope();
+        }
+      });
       listen('map:reset', _reset);
       listen('map:error', (data) {
         if ([
@@ -355,18 +355,17 @@ class LiveMapFleetController extends LiveMapController {
           'state-ack-timeout',
           'authorization-expired',
         }.contains(data['reason']));
-    _cancelRequests();
-    _clearLive(clearDirectory: true);
-    _stopConnection();
+    _restartMap(selection: _terminal ? FleetSelectionStatus.unavailable : null);
     _setError(_terminal
         ? 'Live tracking access changed. Reopen the map after signing in.'
         : 'Live tracking reconnecting…');
-    if (!_terminal) _scheduleRetry();
   }
 
-  void _invalidateScope() {
+  void _invalidateScope() => _restartMap(selection: FleetSelectionStatus.idle);
+
+  void _restartMap({FleetSelectionStatus? selection}) {
     _cancelRequests();
-    _clearLive(clearDirectory: true);
+    _clearLive(clearDirectory: true, selection: selection);
     _stopConnection();
     if (_active && !_terminal) _scheduleRetry();
   }
@@ -378,7 +377,7 @@ class LiveMapFleetController extends LiveMapController {
     if (_retryAttempts >= 6) {
       _cancelRequests();
       _stopConnection();
-      _clearLive();
+      _clearLive(selection: FleetSelectionStatus.failed);
       _setError('Automatic map reconnect paused. Retry to reconnect.');
       return;
     }
@@ -627,11 +626,16 @@ class LiveMapFleetController extends LiveMapController {
     }
   }
 
-  void _clearSelection({bool keepInterest = false}) {
+  void _clearSelection(
+      {FleetSelectionStatus status = FleetSelectionStatus.idle}) {
     _selectionToken?.cancel('Selected vehicle changed');
     _selectionToken = null;
     _selectionGeneration++;
-    if (!keepInterest) _selectionInterest = null;
+    if (status == FleetSelectionStatus.idle ||
+        status == FleetSelectionStatus.unavailable) {
+      _selectionInterest = null;
+    }
+    _selectionStatus = status;
     _selectedMarker = null;
     _selectedRow = null;
   }
@@ -657,11 +661,24 @@ class LiveMapFleetController extends LiveMapController {
     return _loadSelection(id);
   }
 
+  @override
+  Future<void> retrySelectedVehicle() async {
+    if (!mounted || !_active || _terminal || _selectionToken != null) return;
+    final id = _selectedId;
+    if (id == null || !_store.isOpen || _connection?.isConnected != true) {
+      return refreshTelemetry();
+    }
+    await _loadSelection(id);
+  }
+
   Future<VehicleSummary?> _loadSelection(int id) async {
     final selection = _selectionGeneration;
     final generation = _generation;
     final token = _selectionToken = CancelToken();
     _requests.add(token);
+    final retrying = _selectionStatus == FleetSelectionStatus.failed;
+    _selectionStatus = FleetSelectionStatus.loading;
+    if (retrying) _publish();
     try {
       final data = await _fleet.get('/map/v2/vehicles/$id', cancelToken: token);
       if (!mounted ||
@@ -682,6 +699,7 @@ class LiveMapFleetController extends LiveMapController {
       }
       final pinned = _selectedId == id;
       _selectedRow = LiveMapFleetService.normalizeRow(row);
+      _selectionStatus = FleetSelectionStatus.ready;
       _selectionInterest = (id: id, scope: _store.scopeRevision);
       _selectedMarker = null;
       _metricFetchedAt.remove('$id');
@@ -694,9 +712,10 @@ class LiveMapFleetController extends LiveMapController {
         if (_isAccessError(error)) {
           _reset({'retryable': false});
         } else if (_statusCode(error) == 404) {
-          _invalidateScope();
+          _restartMap(selection: FleetSelectionStatus.unavailable);
         } else {
-          _setError('Unable to load this vehicle. Retry.');
+          _selectionStatus = FleetSelectionStatus.failed;
+          _publish();
         }
       }
       return null;
@@ -1011,6 +1030,7 @@ class LiveMapFleetController extends LiveMapController {
           ? null
           : state.errorMessage,
       fleet: LiveMapFleetView(
+          selectionStatus: _selectionStatus,
           directory: directory,
           page: _page,
           clusters: clusters,
@@ -1084,14 +1104,21 @@ class LiveMapFleetController extends LiveMapController {
     }
   }
 
-  void _clearLive({bool clearDirectory = false}) {
+  void _clearLive(
+      {bool clearDirectory = false, FleetSelectionStatus? selection}) {
     _store.clear();
     _resetMetrics();
     _vehicleCache.clear();
     _lastMessageAt = null;
-    // A native share sheet or navigation app can pause the map. Restore only
-    // the requested ID after a matching handshake, then fetch a fresh row.
-    _clearSelection(keepInterest: !clearDirectory);
+    // Dropping the live snapshot does not revoke the selection. Keep only
+    // its scoped ID until map:open verifies access and fetches a fresh row.
+    if (_selectionInterest != null || _selectionToken != null) {
+      _clearSelection(
+          status: selection ??
+              (_selectionInterest != null
+                  ? FleetSelectionStatus.loading
+                  : FleetSelectionStatus.idle));
+    }
     if (clearDirectory) _pageCursor = null;
     // HTTP state is also live data; never retain coordinates after a reset.
     _page = clearDirectory

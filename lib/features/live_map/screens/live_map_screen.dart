@@ -5,12 +5,18 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/foundation.dart'
+    show compute, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, PlatformException, MissingPluginException;
+    show
+        Clipboard,
+        ClipboardData,
+        MethodChannel,
+        PlatformException,
+        MissingPluginException;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -53,6 +59,7 @@ import '../controllers/live_map_controller.dart';
 import '../controllers/live_map_motion_provider.dart';
 import '../controllers/live_map_providers.dart';
 import '../controllers/live_map_scene_store.dart';
+import '../models/live_map_fleet.dart';
 import '../models/live_map_role_config.dart';
 import '../models/live_map_vehicle_target.dart';
 import '../models/map_history_export.dart';
@@ -72,6 +79,7 @@ part 'panels/map_history_exports.dart';
 part 'panels/vehicle_overview.dart';
 part 'replay/replay_widgets.dart';
 part 'widgets/map_controls.dart';
+part 'widgets/floating_map.dart';
 part 'widgets/landmark_layers.dart';
 
 const DateTimeFormatter _mapFmt = DateTimeFormatter();
@@ -79,7 +87,7 @@ const double _mapDrawerMinChildSize = 0.28;
 const double _mapDrawerInitialChildSize = 0.42;
 const double _mapDrawerMaxChildSize = 0.78;
 
-class LiveMapScreen extends ConsumerWidget {
+class LiveMapScreen extends ConsumerStatefulWidget {
   const LiveMapScreen({
     super.key,
     required this.config,
@@ -100,18 +108,31 @@ class LiveMapScreen extends ConsumerWidget {
   final void Function(LatLng point)? onCreateGeofenceAt;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LiveMapScreen> createState() => _LiveMapScreenState();
+}
+
+class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
+  // Android owns the window beyond the lifetime of any one permission
+  // snapshot. Keep the window separate from all scoped telemetry providers.
+  final _pip = _MapPip();
+
+  @override
+  void dispose() {
+    _pip.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // Recreate map data only when identity/effective access changes. A fresh
     // equivalent permission object every minute must not reset live telemetry.
     final workspaceScope = ref.watch(workspaceDataScopeProvider);
     final user = ref.read(authControllerProvider).user;
-    final scopedConfig = config.forSession(user);
-    return ProviderScope(
-      key: ValueKey((
-        workspaceScope,
-        scopedConfig.role,
-        vehicleTarget?.identity,
-      )),
+    final scopedConfig = widget.config.forSession(user);
+    final vehicleTarget = widget.vehicleTarget;
+    final scope = (workspaceScope, scopedConfig.role, vehicleTarget?.identity);
+    final scopedMap = ProviderScope(
+      key: ValueKey(scope),
       overrides: [
         currentLiveMapConfigProvider.overrideWithValue(scopedConfig),
         currentLiveMapVehicleTargetProvider.overrideWithValue(vehicleTarget),
@@ -125,19 +146,46 @@ class LiveMapScreen extends ConsumerWidget {
           return Scaffold(
             backgroundColor: Colors.black,
             body: _LiveMap(
+              pip: _pip,
+              scope: scope,
               onClose: () => _handleClose(context),
               vehicles: vehicles,
               allCount: telemetry.allCount,
               runningCount: telemetry.runningCount,
               stopCount: telemetry.stopCount,
               inactiveCount: telemetry.inactiveCount,
-              onCreatePoiAt: scopedConfig.supportsPoi ? onCreatePoiAt : null,
-              onCreateGeofenceAt:
-                  scopedConfig.supportsGeofence ? onCreateGeofenceAt : null,
+              onCreatePoiAt:
+                  scopedConfig.supportsPoi ? widget.onCreatePoiAt : null,
+              onCreateGeofenceAt: scopedConfig.supportsGeofence
+                  ? widget.onCreateGeofenceAt
+                  : null,
             ),
           );
         },
       ),
+    );
+    return ListenableBuilder(
+      listenable: _pip,
+      child: scopedMap,
+      builder: (context, child) {
+        if (!_pip.active || _pip.scope == scope) return child!;
+        // Dispose the old map immediately on access loss. A temporary
+        // permission failure must not expose a different fleet in PiP.
+        return Material(
+          color: const Color(0xFF17202A),
+          child: Center(
+              child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              user?.access.loaded == false
+                  ? context.mobileText('Live tracking reconnecting…')
+                  : context.mobileText('The selection is no longer available.'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontSize: 12),
+            ),
+          )),
+        );
+      },
     );
   }
 
@@ -147,7 +195,7 @@ class LiveMapScreen extends ConsumerWidget {
       return;
     }
 
-    context.go(config.homeRoute);
+    context.go(widget.config.homeRoute);
   }
 }
 
@@ -190,6 +238,8 @@ class _MapDrawerCloseButton extends StatelessWidget {
 
 class _LiveMap extends ConsumerStatefulWidget {
   const _LiveMap({
+    required this.pip,
+    required this.scope,
     required this.onClose,
     required this.vehicles,
     required this.allCount,
@@ -200,6 +250,8 @@ class _LiveMap extends ConsumerStatefulWidget {
     this.onCreateGeofenceAt,
   });
 
+  final _MapPip pip;
+  final (String, LiveMapRole, String?) scope;
   final VoidCallback onClose;
   final List<VehicleSummary> vehicles;
   final int allCount;
@@ -307,6 +359,13 @@ class _ScopedMapOverlayState extends State<_ScopedMapOverlay> {
 class _LiveMapState extends ConsumerState<_LiveMap>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   final MapController _mapController = MapController();
+  _MapPip get _pip => widget.pip;
+  bool _pipSupported = false, _floating = false;
+  int? _restoringSelection;
+  MapCamera? _overviewBeforePip;
+  final _tileReset = StreamController<void>.broadcast();
+  Timer? _tileRetry;
+  int _tileAttempts = 0;
   final _MapOverlayOwner _overlayOwner = _MapOverlayOwner();
   late final Ticker _vehicleAnimationTicker;
   late final AnimationController _historyCameraAnimationController;
@@ -394,6 +453,106 @@ class _LiveMapState extends ConsumerState<_LiveMap>
       ..addStatusListener(_handleCameraAnimationStatus);
     _loadPersistedMapSettings();
     _syncAnimatedVehicles(widget.vehicles, animateChanges: false);
+    _pip.addListener(_exitFloating);
+    _floating = _pip.active;
+    final selection = _pip.selection;
+    if (_floating && selection != null) {
+      _restoringSelection = selection.id;
+      ref
+          .read(liveMapControllerProvider.notifier)
+          .restoreFleetSelection(selection);
+    }
+    _pip.supported().then((supported) {
+      if (mounted && supported) setState(() => _pipSupported = true);
+    });
+  }
+
+  Future<void> _floatMap() async {
+    if (_floating ||
+        !_mapReady ||
+        _historyOpen ||
+        _replayOpen ||
+        _isDrawerOpen) {
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    if (_selection != null || _isSingleVehicleMap) {
+      _recenterVehicle();
+    } else if (_didFitBounds) {
+      _overviewBeforePip = _mapController.camera;
+    }
+    // Opt into the visible, unfocused lifecycle before Android calls onPause.
+    _setFloating(true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      _setFloating(false);
+      return;
+    }
+    final opened = await _pip.enter(widget.scope,
+        ref.read(liveMapControllerProvider.notifier).fleetSelection);
+    if (mounted && !opened) {
+      _setFloating(false);
+      ToastHelper.show(context, context.widgetL10n.mapFloatError);
+    }
+  }
+
+  void _exitFloating() {
+    if (mounted) _setFloating(false);
+  }
+
+  void _setFloating(bool floating) {
+    if (_floating == floating) return;
+    setState(() => _floating = floating);
+    ref.read(liveMapControllerProvider.notifier).setScreenVisible(
+        TickerMode.valuesOf(context).enabled,
+        pictureInPicture: floating);
+    if (!floating) {
+      _tileRetry?.cancel();
+      _tileAttempts = 0;
+      final overview = _overviewBeforePip;
+      _overviewBeforePip = null;
+      if (overview != null) {
+        _mapController.move(overview.center, overview.zoom,
+            id: 'restore-fleet');
+      }
+    }
+    _scheduleVehicleFollow();
+  }
+
+  // A stationary PiP map cannot be panned to reload a failed tile. Coalesce
+  // failures for the visible area and bound retries during a network outage.
+  void _retryFloatingTiles() {
+    if (!mounted ||
+        !_floating ||
+        _tileAttempts >= 3 ||
+        _tileRetry?.isActive == true) {
+      return;
+    }
+    _tileRetry = Timer(Duration(seconds: 2 << _tileAttempts++), () {
+      if (!mounted || !_floating || !TickerMode.valuesOf(context).enabled) {
+        return;
+      }
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == AppLifecycleState.inactive ||
+          state == AppLifecycleState.resumed) {
+        _tileReset.add(null);
+      }
+    });
+  }
+
+  // Preserve the full chosen fleet area even when the OS resizes a landscape
+  // PiP window. Always derive zoom from the original, not the previous resize.
+  void _fitFloatingOverview() {
+    final overview = _overviewBeforePip;
+    if (overview == null || !_floating || !mounted) return;
+    final size = _mapController.camera.nonRotatedSize;
+    final old = overview.nonRotatedSize;
+    final ratio = math.min(size.x / old.x, size.y / old.y);
+    if (!ratio.isFinite || ratio <= 0) return;
+    final zoom =
+        (overview.zoom + math.log(ratio) / math.ln2).clamp(_minZoom, _maxZoom);
+    _mapController.move(overview.center, zoom.toDouble(), id: 'floating-fleet');
   }
 
   void _loadPersistedMapSettings() {
@@ -428,7 +587,9 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     final visible = TickerMode.valuesOf(context).enabled;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        ref.read(liveMapControllerProvider.notifier).setScreenVisible(visible);
+        ref
+            .read(liveMapControllerProvider.notifier)
+            .setScreenVisible(visible, pictureInPicture: _floating);
         if (!visible) _pauseReplayPlayback();
       }
     });
@@ -449,6 +610,29 @@ class _LiveMapState extends ConsumerState<_LiveMap>
         ? oldWidget.vehicles.firstOrNull
         : _selectedLiveVehicle;
     _syncAnimatedVehicles(widget.vehicles, animateChanges: true);
+
+    final restoring = _restoringSelection;
+    if (restoring != null) {
+      final controller = ref.read(liveMapControllerProvider.notifier);
+      if (controller.fleetSelection?.id != restoring) {
+        _restoringSelection = null;
+      } else {
+        final row =
+            widget.vehicles.where((v) => v.id == '$restoring').firstOrNull;
+        if (row != null) {
+          _restoringSelection = null;
+          _selection = row;
+          _selectedLiveVehicle = row;
+          _didFitBounds = true;
+          _cameraGeneration++;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _selection == row) {
+              _recenterVehicle(zoomToSelection: true);
+            }
+          });
+        }
+      }
+    }
 
     final selected = _selection;
     if (selected != null) {
@@ -572,6 +756,9 @@ class _LiveMapState extends ConsumerState<_LiveMap>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _pip.removeListener(_exitFloating);
+    _tileRetry?.cancel();
+    unawaited(_tileReset.close());
     _historyResize?.cancel();
     _viewportResize?.cancel();
     _overlayOwner.dispose();
@@ -1187,6 +1374,16 @@ class _LiveMapState extends ConsumerState<_LiveMap>
           ? widget.vehicles.firstOrNull
           : null;
 
+  // Match the exact frame painted by the animated marker. Sampling a new
+  // timestamp after layout can move the camera ahead of the vehicle.
+  DateTime get _trackingFrame {
+    final vehicle = _trackingVehicle;
+    return vehicle != null &&
+            _activeAnimationKeys.contains(_animatedVehicleKey(vehicle))
+        ? _vehicleMotionFrameNotifier.value
+        : DateTime.now();
+  }
+
   LatLng? _trackingPoint(DateTime now) {
     final vehicle = _trackingVehicle;
     if (vehicle == null || !hasRenderableFleetLocation(vehicle)) return null;
@@ -1197,7 +1394,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
 
   void _recenterVehicle({bool zoomToSelection = false}) {
     if (!_mapReady) return;
-    final point = _trackingPoint(DateTime.now());
+    final point = _trackingPoint(_trackingFrame);
     if (point == null) return;
     final camera = _mapController.camera;
     if (!_followVehicle) setState(() => _followVehicle = true);
@@ -1422,7 +1619,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     _followScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _followScheduled = false;
-      if (mounted) _followVehicleAt(DateTime.now());
+      if (mounted) _followVehicleAt(_trackingFrame);
     });
   }
 
@@ -1499,7 +1696,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     // Keep the single marker's animation alive even when the newest fix is
     // outside the viewport. Its interpolated point and follow camera catch up
     // together; culling by the destination would stop that animation early.
-    final layout = _isSingleVehicleMap
+    final layout = _isSingleVehicleMap || (_floating && _selection != null)
         ? FleetMarkerLayout(
             groups: [
               for (final vehicle in vehicles)
@@ -1611,8 +1808,9 @@ class _LiveMapState extends ConsumerState<_LiveMap>
       child: RepaintBoundary(
         child: _VehicleMarker(
           vehicle: vehicle,
-          showLabel: _visualSettings.vehicleLabel,
-          showRipple: _visualSettings.ripple &&
+          showLabel: !_floating && _visualSettings.vehicleLabel,
+          showRipple: !_floating &&
+              _visualSettings.ripple &&
               (showAmbientRipple || group.key == _selectedLiveVehicleKey),
           status: _vehicleMarkerStatus(vehicle),
           headingRadians: motion?.bearingAt(frameNow),
@@ -1901,7 +2099,13 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     final history = historyState.history;
     // The fleet layer derives viewport groups inside FlutterMap, where camera
     // changes rebuild that layer independently of drawers and static overlays.
-    final visibleMapVehicles = _visibleMapVehicles();
+    final visibleMapVehicles = _floating && _selection != null
+        ? <VehicleSummary>[
+            if (_selectedLiveVehicle case final vehicle?
+                when hasRenderableFleetLocation(vehicle))
+              vehicle,
+          ]
+        : _visibleMapVehicles();
     final replayActive = _replayOpen && _replayPoints.isNotEmpty;
     final replayRoadPolylines =
         replayActive ? _replayRoads : const <Polyline>[];
@@ -1949,6 +2153,8 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                   color: Theme.of(context).colorScheme.error),
     ];
     final liveState = ref.watch(liveMapControllerProvider);
+    final missingTarget = liveState.errorMessage ==
+        'This vehicle is unavailable or no longer assigned to your account.';
     final targetUnavailable = vehicleTarget != null &&
         !liveState.isInitialLoading &&
         widget.vehicles.isEmpty;
@@ -1997,6 +2203,9 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                 onPointerCancel:
                     _supportsMapCreate ? _onMapPointerCancel : null,
                 onMapEvent: (event) {
+                  if (event is MapEventNonRotatedSizeChange && _floating) {
+                    _fitFloatingOverview();
+                  }
                   if (event is MapEventNonRotatedSizeChange &&
                       liveState.fleet != null) {
                     // A resize changes the visible bounds without a camera move.
@@ -2033,6 +2242,9 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                     urlTemplate: _selectedMapLayer.url,
                     subdomains: _selectedMapLayer.subdomains,
                     userAgentPackageName: 'com.openvts.mobile',
+                    reset: _tileReset.stream,
+                    evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
+                    errorTileCallback: (_, __, ___) => _retryFloatingTiles(),
                     keepBuffer: 1),
                 if (_visualSettings.route ||
                     _visualSettings.poi ||
@@ -2118,7 +2330,20 @@ class _LiveMapState extends ConsumerState<_LiveMap>
             ),
           ),
         ),
-        if (!replayActive && !_historyOpen && _selection == null)
+        if (_floating)
+          Positioned(
+            left: 6,
+            right: 6,
+            bottom: 6,
+            child: Center(
+                child: _FloatingMapStatus(
+              vehicle: _trackingVehicle,
+              focused: _isSingleVehicleMap || _selection != null,
+              connected: liveState.isTelemetryConnected,
+              count: widget.allCount,
+            )),
+          ),
+        if (!_floating && !replayActive && !_historyOpen && _selection == null)
           Positioned.fill(
             child: SafeArea(
               child: Align(
@@ -2168,8 +2393,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                           )
                         else if (targetUnavailable)
                           _VehicleDetailsNotice(
-                            message: liveState.errorMessage ==
-                                    'This vehicle is unavailable or no longer assigned to your account.'
+                            message: missingTarget
                                 ? context.mobileText(
                                     'This vehicle is unavailable or no longer assigned to your account.')
                                 : context.mobileText(
@@ -2230,13 +2454,19 @@ class _LiveMapState extends ConsumerState<_LiveMap>
               ),
             ),
           ),
-        if (!_isDrawerOpen || replayActive)
+        if (!_floating && (!_isDrawerOpen || replayActive))
           Positioned.fill(
             child: SafeArea(
               bottom: _selection == null,
               child: _MapSideActionButtons(
                 replayActive: replayActive,
                 historyActive: _historyOpen,
+                onFloat: _pipSupported &&
+                        !_historyOpen &&
+                        history == null &&
+                        !replayActive
+                    ? _floatMap
+                    : null,
                 onRecenterTap: !_historyOpen &&
                         history == null &&
                         !replayActive &&
@@ -2256,7 +2486,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
           ),
         // Keep the close control under the list barrier too. A first tap
         // anywhere outside the list dismisses it without leaving the map.
-        if (_selection == null)
+        if (!_floating && _selection == null)
           Positioned.fill(
             child: SafeArea(
               child: Align(
@@ -2296,7 +2526,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                           onDate: (day) =>
                               _showHistory(historyState.request!.vehicle, day),
                           onClear: _clearHistory)))),
-        if (!replayActive && !_historyOpen)
+        if (!_floating && !replayActive && !_historyOpen)
           Positioned.fill(
             child: NotificationListener<SizeChangedLayoutNotification>(
                 onNotification: _listResized,
@@ -2310,7 +2540,8 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                   onVehicleSelected: _focusDirectoryVehicle,
                 )),
           ),
-        if (!_isDrawerOpen &&
+        if (!_floating &&
+            !_isDrawerOpen &&
             _selection == null &&
             !replayActive &&
             !_historyOpen &&
@@ -2353,21 +2584,40 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     final selected = _selection;
     final live = _selectedLiveVehicle;
     final vehicle = live == null ? null : effectiveLiveVehicle(live);
+    final selectionStatus = switch (liveState.fleet) {
+      _ when vehicle != null => FleetSelectionStatus.ready,
+      final fleet? => fleet.selectionStatus,
+      _ when liveState.isInitialLoading => FleetSelectionStatus.loading,
+      _ when missingTarget || vehicleTarget == null =>
+        FleetSelectionStatus.unavailable,
+      _ => FleetSelectionStatus.failed,
+    };
     return _VehicleSplitView(
       map: map,
+      floating: _floating,
       onClose: _closeVehicleDrawer,
       resetExtent: replayActive || _historyOpen || _isDrawerOpen,
       panel: selected == null
           ? null
           : (
-              title: vehicle == null
+              title: _floating
                   ? const SizedBox.shrink()
-                  : _MapVehicleTitle(vehicle),
+                  : vehicle != null
+                      ? _MapVehicleTitle(vehicle)
+                      : selectionStatus == FleetSelectionStatus.loading
+                          ? Text(context.mobileText('Loading vehicle…'),
+                              maxLines: 1, overflow: TextOverflow.ellipsis)
+                          : const SizedBox.shrink(),
               body: _VehicleBottomDrawer(
                 key:
                     ValueKey(selected.id.isEmpty ? selected.imei : selected.id),
                 selectedImei: selected.imei.trim(),
+                floating: _floating,
                 vehicle: vehicle,
+                selectionStatus: selectionStatus,
+                onRetry: () => ref
+                    .read(liveMapControllerProvider.notifier)
+                    .retrySelectedVehicle(),
                 onHistoryRequested: _showHistory,
                 onReplayReady: _openReplay,
               ),
@@ -2383,13 +2633,19 @@ class _VehicleBottomDrawer extends StatefulWidget {
   const _VehicleBottomDrawer({
     super.key,
     required this.selectedImei,
+    required this.floating,
     required this.vehicle,
+    required this.selectionStatus,
+    required this.onRetry,
     required this.onHistoryRequested,
     required this.onReplayReady,
   });
 
   final String selectedImei;
+  final bool floating;
   final VehicleSummary? vehicle;
+  final FleetSelectionStatus selectionStatus;
+  final VoidCallback onRetry;
   final void Function(VehicleSummary, DateTime) onHistoryRequested;
   final _ReplayReady onReplayReady;
 
@@ -2431,21 +2687,25 @@ class _VehicleBottomDrawerState extends State<_VehicleBottomDrawer>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.floating) return const SizedBox.shrink();
     final liveVehicle = widget.vehicle;
-    return liveVehicle == null
-        ? SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: _VehicleDetailsNotice(
-              message: context.mobileText(
-                'This vehicle is unavailable or no longer assigned to your account.',
-              ),
-              icon: Icons.location_off_outlined,
-            ),
-          )
-        : _tabs(context, liveVehicle);
-  }
-
-  Widget _tabs(BuildContext context, VehicleSummary liveVehicle) {
+    if (liveVehicle == null &&
+        widget.selectionStatus != FleetSelectionStatus.loading) {
+      final retry = widget.selectionStatus == FleetSelectionStatus.failed;
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: _VehicleDetailsNotice(
+          message: retry
+              ? context.mobileText('Unable to load this vehicle. Retry.')
+              : widget.selectionStatus == FleetSelectionStatus.unavailable
+                  ? context.mobileText(
+                      'This vehicle is unavailable or no longer assigned to your account.')
+                  : context.mobileText('The selection is no longer available.'),
+          icon: retry ? Icons.sync_rounded : Icons.location_off_outlined,
+          onRetry: retry ? widget.onRetry : null,
+        ),
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
@@ -2488,43 +2748,48 @@ class _VehicleBottomDrawerState extends State<_VehicleBottomDrawer>
               ),
           ],
         ),
-        Expanded(
-          child: TabBarView(
-            controller: _tabController,
-            children: [
-              _VehicleDetailsTab(
-                vehicle: liveVehicle,
-                scrollController: _detailsScroll,
-              ),
-              _VehicleLogsTab(
-                vehicle: liveVehicle,
-                isActive: _selectedTabIndex == 1,
-              ),
-              _VehicleReplaySetupTab(
-                vehicle: liveVehicle,
-                isActive: _selectedTabIndex == 2,
-                onReady: widget.onReplayReady,
-              ),
-              _HistorySetup(onDate: (day) {
-                if (!mounted) return;
-                widget.onHistoryRequested(liveVehicle, day);
-              }),
-              _VehicleEventsTab(
-                vehicle: liveVehicle,
-                isActive: _selectedTabIndex == 4,
-              ),
-              _VehicleSensorsTab(
-                vehicle: liveVehicle,
-                isActive: _selectedTabIndex == 5,
-              ),
-              _VehicleCommandsTab(
-                vehicle: liveVehicle,
-                fallbackImei: widget.selectedImei,
-                isActive: _selectedTabIndex == 6,
-              ),
-            ],
+        // Keep the tab selection, never the previous vehicle's live content
+        // or command controls, while the new session checks access.
+        if (liveVehicle == null)
+          const LinearProgressIndicator(minHeight: 2)
+        else
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _VehicleDetailsTab(
+                  vehicle: liveVehicle,
+                  scrollController: _detailsScroll,
+                ),
+                _VehicleLogsTab(
+                  vehicle: liveVehicle,
+                  isActive: _selectedTabIndex == 1,
+                ),
+                _VehicleReplaySetupTab(
+                  vehicle: liveVehicle,
+                  isActive: _selectedTabIndex == 2,
+                  onReady: widget.onReplayReady,
+                ),
+                _HistorySetup(onDate: (day) {
+                  if (!mounted) return;
+                  widget.onHistoryRequested(liveVehicle, day);
+                }),
+                _VehicleEventsTab(
+                  vehicle: liveVehicle,
+                  isActive: _selectedTabIndex == 4,
+                ),
+                _VehicleSensorsTab(
+                  vehicle: liveVehicle,
+                  isActive: _selectedTabIndex == 5,
+                ),
+                _VehicleCommandsTab(
+                  vehicle: liveVehicle,
+                  fallbackImei: widget.selectedImei,
+                  isActive: _selectedTabIndex == 6,
+                ),
+              ],
+            ),
           ),
-        ),
       ],
     );
   }
@@ -6665,6 +6930,23 @@ class _VehicleReplaySetupTabState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final status = _pending != null ? context.mobileText('Loading…') : _message;
+    final vehicle = widget.vehicle;
+    final imei = vehicle.imei.trim();
+    final details = widget.isActive &&
+            imei.isNotEmpty &&
+            !vehicle.licenseBlocked &&
+            !vehicle.serviceBlocked
+        ? ref.watch(liveMapVehicleDetailsProvider(imei)).asData?.value
+        : null;
+    final video = details != null &&
+        details.imei.trim() == imei &&
+        details.cameras.isNotEmpty;
+    final dates = _MapDayPicker(
+      forReplay: true,
+      selected: _selected,
+      onDate: _selectDay,
+      onOpenCalendar: _openingCalendar,
+    );
     return PopScope(
       onPopInvokedWithResult: (popped, _) {
         if (popped) _cancelPending();
@@ -6673,12 +6955,19 @@ class _VehicleReplaySetupTabState
         padding: const EdgeInsets.only(top: 10, bottom: 8),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _MapDayPicker(
-            forReplay: true,
-            selected: _selected,
-            onDate: _selectDay,
-            onOpenCalendar: _openingCalendar,
-          ),
+          if (video)
+            Row(children: [
+              VehicleCameras(
+                vehicleId: vehicle.id,
+                channels: details.cameras,
+                iconOnly: true,
+                replay: true,
+                onOpening: _openingCalendar,
+              ),
+              Expanded(child: dates),
+            ])
+          else
+            dates,
           if (status != null)
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 0),

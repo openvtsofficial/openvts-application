@@ -18,12 +18,14 @@ class _VehicleDrawerLayout extends InheritedWidget {
 class _VehicleSplitView extends StatefulWidget {
   const _VehicleSplitView({
     required this.map,
+    required this.floating,
     required this.panel,
     required this.onClose,
     required this.resetExtent,
   });
 
   final Widget map;
+  final bool floating;
   final _VehiclePanel? panel;
   final VoidCallback onClose;
   final bool resetExtent;
@@ -130,7 +132,7 @@ class _VehicleSplitViewState extends State<_VehicleSplitView>
                 if (panel != null)
                   SizedBox(
                     key: const ValueKey('vehicle-split-drawer'),
-                    height: fraction * height,
+                    height: widget.floating ? 0 : fraction * height,
                     child: IgnorePointer(
                       ignoring: widget.panel == null,
                       child: _panelContent(context, panel,

@@ -6,6 +6,7 @@ import 'package:open_vts/core/api/api_client.dart';
 import 'package:open_vts/core/socket/socket_service.dart';
 import 'package:open_vts/core/storage/token_storage.dart';
 import 'package:open_vts/features/live_map/controllers/live_map_fleet_controller.dart';
+import 'package:open_vts/features/live_map/models/live_map_fleet.dart';
 import 'package:open_vts/features/live_map/models/live_map_role_config.dart';
 import 'package:open_vts/features/live_map/services/live_map_events_service.dart';
 import 'package:open_vts/features/live_map/services/live_map_fleet_service.dart';
@@ -162,6 +163,8 @@ void main() {
       expect(await selection, isNotNull);
       controller.setScreenVisible(false);
       expect(controller.state.telemetry.vehicles, isEmpty);
+      expect(controller.state.fleet!.selectionStatus,
+          FleetSelectionStatus.loading);
       controller.setScreenVisible(true);
       await _flush(tester);
       final resumed = harness.sockets.connections.last..connect();
@@ -174,12 +177,64 @@ void main() {
           .$2;
       expect(interest['selectedId'], sameScope ? 1 : null);
       expect(controller.state.telemetry.vehicles, isEmpty);
+      expect(controller.state.fleet!.selectionStatus,
+          sameScope ? FleetSelectionStatus.loading : FleetSelectionStatus.idle);
       await _flush(tester);
       final reads = harness.requests
           .where((request) => request.uri.path.endsWith('/map/v2/vehicles/1'));
       expect(reads, hasLength(sameScope ? 2 : 1));
       expect(controller.state.telemetry.vehicles.map((vehicle) => vehicle.id),
           sameScope ? ['1'] : isEmpty);
+      expect(controller.state.fleet!.selectionStatus,
+          sameScope ? FleetSelectionStatus.ready : FleetSelectionStatus.idle);
+    });
+  }
+
+  for (final reset in [
+    'server-restart',
+    'projection-reset',
+    'session-revoked'
+  ]) {
+    _testWidgets('drawer revalidates after $reset only when allowed',
+        (tester) async {
+      final harness = _Harness(LiveMapRoleConfig.user());
+      await harness.start(tester);
+      harness.scene();
+      await tester.pump(const Duration(milliseconds: 130));
+      final controller = harness.controller;
+      final selection = controller
+          .selectFleetVehicle(controller.state.telemetry.vehicles.single);
+      await _flush(tester);
+      expect(await selection, isNotNull);
+      final revoked = reset == 'session-revoked';
+      harness.socket.event(
+          reset == 'projection-reset' ? 'map:scope-changed' : 'map:reset', {
+        ...fleetEnvelope(),
+        'projectionEpoch': 'second',
+        'reason': reset,
+        'retryable': !revoked,
+      });
+      expect(controller.state.telemetry.vehicles, isEmpty);
+      expect(
+          controller.state.fleet!.selectionStatus,
+          revoked
+              ? FleetSelectionStatus.unavailable
+              : FleetSelectionStatus.loading);
+      await tester.pump(const Duration(seconds: 2));
+      await _flush(tester);
+      if (revoked) {
+        expect(harness.sockets.connections, hasLength(1));
+        return;
+      }
+      final next = harness.sockets.connections.last..connect();
+      next.event('map:open', {
+        ...fleetEnvelope(scene: 0, interest: 0),
+        'projectionEpoch': 'second'
+      });
+      await _flush(tester);
+      expect(controller.state.telemetry.vehicles.single.id, '1');
+      expect(
+          controller.state.fleet!.selectionStatus, FleetSelectionStatus.ready);
     });
   }
 

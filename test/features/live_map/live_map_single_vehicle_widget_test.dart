@@ -2169,6 +2169,292 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  Future<_Connection> openFleetDrawer(
+      WidgetTester tester, _Harness harness) async {
+    await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
+    await _flush(tester);
+    final socket = harness.socket.maps.single..connect();
+    socket.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+    _sendFleetScene(socket, harness.clock, count: 1);
+    await _flush(tester);
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+    expect(find.byKey(const ValueKey('map-vehicle-overview')), findsOneWidget);
+    return socket;
+  }
+
+  const pip = MethodChannel('openvts/map_pip');
+  final floatButton = find.byKey(const ValueKey('map-picture-in-picture'));
+  final floatingStatus = find.byKey(const ValueKey('floating-map-status'));
+  void mockPip(WidgetTester tester, {bool allowed = true}) {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(pip, (call) async {
+      if (call.method == 'supported') return true;
+      expect(call.method, 'enter');
+      return allowed;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(pip, null));
+  }
+
+  Future<void> expandPip(WidgetTester tester) async {
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      pip.name,
+      const StandardMethodCodec()
+          .encodeMethodCall(const MethodCall('changed', false)),
+      (_) {},
+    );
+    await _flush(tester);
+  }
+
+  _testMap(
+      'floating map keeps the selected vehicle live, restores the tab and stops when hidden',
+      (tester, harness) async {
+    mockPip(tester);
+    final socket = await openFleetDrawer(tester, harness);
+    final controller = _controller(tester);
+    await tester.tap(find.text('Replay'));
+    await _flush(tester);
+    expect(tester.getSize(floatButton), const Size.square(48));
+    await tester.tap(floatButton);
+    await _flush(tester);
+    controller.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    tester.view.physicalSize = const Size(164, 123);
+    await _flush(tester);
+    expect(socket.disconnected, isFalse);
+    expect(floatingStatus, findsOneWidget);
+    expect(find.text('Vehicle 1'), findsOneWidget);
+    expect(find.text('Replay'), findsNothing);
+    expect(find.byTooltip('Zoom in'), findsNothing);
+    expect(tester.getSize(find.byType(FlutterMap)), const Size(164, 123));
+    final interest =
+        socket.emits.lastWhere((e) => e.$1 == 'map:set-interest').$2;
+    expect(interest['selectedId'], 1);
+    socket.event('map:state', {
+      ...fleetEnvelope(interest: interest['interestRevision'] as int),
+      'sequence': 1,
+      'states': [
+        fleetWireVehicle(1,
+            revision: 2, now: harness.clock.add(const Duration(seconds: 8)))
+          ..['latitude'] = 28.625
+          ..['speedKph'] = 61.0,
+      ],
+      'removeIds': [],
+    });
+    await _flush(tester);
+    expect(controller.state.telemetry.vehicles.single.latitude, 28.625);
+    expect(find.textContaining('61'), findsOneWidget);
+    tester.view.physicalSize = const Size(256, 192);
+    await _flush(tester);
+    expect(tester.getSize(find.byType(FlutterMap)), const Size(256, 192));
+    expect(harness.socket.maps, hasLength(1));
+    controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    tester.view.physicalSize = const Size(390, 844);
+    await expandPip(tester);
+    expect(floatingStatus, findsNothing);
+    expect(floatButton, findsOneWidget);
+    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
+    expect(socket.disconnected, isFalse);
+    controller.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    expect(socket.disconnected, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'floating map clears data during an access timeout and revalidates the same selection',
+      (tester, harness) async {
+    mockPip(tester);
+    final socket = await openFleetDrawer(tester, harness);
+    final auth =
+        ProviderScope.containerOf(tester.element(find.byType(LiveMapScreen)))
+            .read(authControllerProvider.notifier) as _Auth;
+    final user = auth.state.user!;
+    await tester.tap(floatButton);
+    await _flush(tester);
+    tester.view.physicalSize = const Size(174, 130);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    try {
+      auth.publish(user.copyWith(access: const MobileAccess.unavailable()));
+      await _flush(tester);
+      expect(socket.disconnected, isTrue);
+      expect(find.byType(FlutterMap), findsNothing);
+      expect(find.text('Vehicle 1'), findsNothing);
+      expect(find.text('Live tracking reconnecting…'), findsOneWidget);
+      auth.publish(user.copyWith(id: 'other'));
+      await _flush(tester);
+      expect(find.byType(FlutterMap), findsNothing);
+      expect(find.text('Vehicle 1'), findsNothing);
+      auth.publish(user);
+      await _flush(tester);
+      expect(floatingStatus, findsOneWidget);
+      expect(find.text('Vehicle 1'), findsNothing);
+      final next = harness.socket.maps.last..connect();
+      next.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+      await _flush(tester);
+      _sendFleetScene(next, harness.clock, count: 2);
+      await _flush(tester);
+      expect(
+          next.emits
+              .lastWhere((m) => m.$1 == 'map:set-interest')
+              .$2['selectedId'],
+          1);
+      expect(_markers(tester), hasLength(1));
+      expect(find.text('Vehicle 1'), findsOneWidget);
+      expect(find.byTooltip('Zoom in'), findsNothing);
+    } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    tester.view.physicalSize = const Size(390, 844);
+    await expandPip(tester);
+    expect(find.text('Details'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap('floating fleet fits and restores the original area after resizing',
+      (tester, harness) async {
+    mockPip(tester);
+    await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
+    await _flush(tester);
+    final socket = harness.socket.maps.single..connect();
+    socket.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+    _sendFleetScene(socket, harness.clock, count: 3);
+    await _flush(tester);
+    final previous = _camera(tester);
+    await tester.tap(floatButton);
+    await _flush(tester);
+    tester.view.physicalSize = const Size(180, 135);
+    await _flush(tester);
+    expect(floatingStatus, findsOneWidget);
+    expect(_camera(tester).zoom, lessThan(previous.zoom));
+    expect(_camera(tester).center.latitude,
+        closeTo(previous.center.latitude, 0.000001));
+    tester.view.physicalSize = const Size(390, 844);
+    await expandPip(tester);
+    _expectCamera(tester, previous);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'floating single vehicle receives fixes only while the map remains visible',
+      (tester, harness) async {
+    mockPip(tester);
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+      config: harness.config,
+      vehicleTarget: const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'),
+    )));
+    await _flush(tester);
+    final socket = harness.socket.telemetry.single..connect();
+    final controller = _controller(tester);
+    await tester.tap(floatButton);
+    await _flush(tester);
+    controller.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    socket.event('telemetry:update', harness.packet('2', latitude: 28.618));
+    await _flush(tester);
+    expect(socket.disconnected, isFalse);
+    expect(controller.state.telemetry.vehicles.single.latitude, 28.618);
+    expect(floatingStatus, findsOneWidget);
+    controller.didChangeAppLifecycleState(AppLifecycleState.hidden);
+    expect(socket.disconnected, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Android denying floating mode restores controls and normal background cleanup',
+      (tester, harness) async {
+    mockPip(tester, allowed: false);
+    final socket = await openFleetDrawer(tester, harness);
+    await tester.tap(floatButton);
+    await _flush(tester);
+    expect(floatButton, findsOneWidget);
+    expect(floatingStatus, findsNothing);
+    expect(
+        find.textContaining('picture-in-picture permission'), findsOneWidget);
+    _controller(tester).didChangeAppLifecycleState(AppLifecycleState.inactive);
+    expect(socket.disconnected, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  const unavailable =
+      'This vehicle is unavailable or no longer assigned to your account.';
+  for (final hidden in [false, true]) {
+    _testMap(
+        'selected drawer waits for fresh access after ${hidden ? "a covered map" : "a socket drop"}',
+        (tester, harness) async {
+      final socket = await openFleetDrawer(tester, harness);
+      final controller = _controller(tester);
+      await tester.tap(find.text('Replay'));
+      await _flush(tester);
+      final drawer = find.byKey(const ValueKey('vehicle-split-drawer'));
+      final size = tester.getSize(drawer);
+      if (hidden) {
+        controller.setScreenVisible(false);
+      } else {
+        socket.drop();
+      }
+      await tester.pump();
+      expect(controller.state.telemetry.vehicles, isEmpty);
+      expect(find.text(unavailable), findsNothing);
+      expect(find.text('Vehicle 1'), findsNothing);
+      expect(find.text('Replay'), findsOneWidget);
+      if (hidden) controller.setScreenVisible(true);
+      await tester.pump();
+      final resumed = harness.socket.maps.last..connect();
+      resumed.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+      await _flush(tester);
+      expect(find.text(unavailable), findsNothing);
+      expect(tester.getSize(drawer), size);
+      expect(controller.state.telemetry.vehicles.single.id, '1');
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final status in [404, 503]) {
+    _testMap('selected lookup returning $status after reconnect',
+        (tester, harness) async {
+      final socket = await openFleetDrawer(tester, harness);
+      late void Function() fail;
+      harness.dio.interceptors.insert(0,
+          InterceptorsWrapper(onRequest: (request, handler) {
+        if (request.uri.path.endsWith('/map/v2/vehicles/1')) {
+          fail = () => handler.reject(DioException(
+              requestOptions: request,
+              type: DioExceptionType.badResponse,
+              response: Response(requestOptions: request, statusCode: status)));
+        } else {
+          handler.next(request);
+        }
+      }));
+      socket.drop();
+      socket.connect();
+      socket.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+      _sendFleetScene(socket, harness.clock, count: 1, clusterOnly: true);
+      await _flush(tester);
+      expect(_controller(tester).state.isTelemetryConnected, isTrue);
+      expect(find.text(unavailable), findsNothing);
+      expect(find.text('Loading vehicle…'), findsOneWidget);
+      fail();
+      await _flush(tester);
+      expect(find.text('Loading vehicle…'), findsNothing);
+      expect(_controller(tester).state.telemetry.vehicles, isEmpty);
+      expect(find.byKey(const ValueKey('imei:imei-1')), findsNothing);
+      if (status == 404) {
+        expect(find.text(unavailable), findsOneWidget);
+        expect(find.text('Retry'), findsNothing);
+      } else {
+        expect(find.text(unavailable), findsNothing);
+        expect(
+            find.text('Unable to load this vehicle. Retry.'), findsOneWidget);
+        harness.dio.interceptors.removeAt(0);
+        await tester.tap(find.text('Retry'));
+        await _flush(tester);
+        expect(harness.socket.maps, hasLength(1));
+        expect(
+            find.byKey(const ValueKey('map-vehicle-overview')), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   _testMap('switching fleet markers keeps the chosen split and zoom',
       (tester, harness) async {
     await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
@@ -2497,6 +2783,20 @@ void main() {
     expect(find.text('Rear camera'), findsOneWidget);
     expect(harness.requests.any((r) => r.uri.path.contains('/video/live')),
         isFalse);
+    await tester.binding.handlePopRoute();
+    await _drawerAnimation(tester);
+    await tester.tap(find.text('Replay'));
+    await _drawerAnimation(tester);
+    await _flush(tester);
+    final replay = find.byKey(const ValueKey('map-dashcam-replay'));
+    expect(replay.hitTestable(), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    await tester.tap(replay);
+    await _drawerAnimation(tester);
+    expect(find.text('Front camera'), findsOneWidget);
+    expect(find.text('Rear camera'), findsOneWidget);
+    expect(
+        harness.requests.any((r) => r.uri.path.contains('/video/')), isFalse);
     expect(tester.takeException(), isNull);
   });
 
@@ -2886,6 +3186,7 @@ class _Harness {
 }
 
 class _Auth extends StateNotifier<AuthState> implements AuthController {
+  void publish(CurrentUser user) => state = AuthState.authenticated(user);
   _Auth(LiveMapRoleConfig config)
       : super(AuthState.authenticated(CurrentUser(
           id: 'operator',

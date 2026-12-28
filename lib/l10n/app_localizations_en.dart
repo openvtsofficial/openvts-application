@@ -9475,6 +9475,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get jobLoadError => 'Report could not be loaded.';
 
   @override
+  String get mapFloat => 'Open floating map';
+
+  @override
+  String get mapFloatError =>
+      'Cannot open the floating map. Check the picture-in-picture permission for OpenVTS in Android settings.';
+
+  @override
   String get cameraLive => 'Live video';
 
   @override
@@ -9490,6 +9497,38 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cameraFailed =>
       'Live video is unavailable. Check the camera and your access.';
+
+  @override
+  String get cameraReplay => 'Video replay';
+
+  @override
+  String get cameraRange => 'Choose a past interval of up to 24 hours.';
+
+  @override
+  String get cameraNoVideo =>
+      'No footage received. Check the time, recording quality and camera storage.';
+
+  @override
+  String get cameraBusy =>
+      'Camera busy or offline. Close other live or replay windows and try again.';
+
+  @override
+  String get cameraReplayEnd => 'End of selected recording';
+
+  @override
+  String get cameraPlay => 'Play video';
+
+  @override
+  String get cameraExpand => 'Full screen';
+
+  @override
+  String get cameraShrink => 'Exit full screen';
+
+  @override
+  String get cameraQuality => 'Recording quality';
+
+  @override
+  String get cameraOptimized => 'Optimized';
 
   @override
   String get mapReplayLabel => 'Replay';

@@ -22,8 +22,13 @@ class LiveMapFleetPage {
   final String scopeRevision;
 }
 
+/// A vehicle can be absent from the viewport even after the socket reconnects.
+/// Its own authorized lookup determines what the open drawer should show.
+enum FleetSelectionStatus { idle, loading, ready, failed, unavailable }
+
 class LiveMapFleetView {
   const LiveMapFleetView({
+    this.selectionStatus = FleetSelectionStatus.idle,
     this.directory = const [],
     this.page = const LiveMapFleetPage(),
     this.clusters = const [],
@@ -32,6 +37,7 @@ class LiveMapFleetView {
     this.directoryError,
   });
 
+  final FleetSelectionStatus selectionStatus;
   final List<VehicleSummary> directory;
   final LiveMapFleetPage page;
   final List<Map<String, dynamic>> clusters;

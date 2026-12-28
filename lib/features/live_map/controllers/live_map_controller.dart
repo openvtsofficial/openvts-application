@@ -75,6 +75,7 @@ class LiveMapController extends StateNotifier<LiveMapState>
   bool _initialized = false;
   bool _isForeground = true;
   bool _isScreenVisible = true;
+  bool _pictureInPicture = false;
   AppLifecycleState _lifecycle = AppLifecycleState.resumed;
   int _connectionGeneration = 0;
   bool _hasConnectedTelemetry = false;
@@ -124,14 +125,14 @@ class LiveMapController extends StateNotifier<LiveMapState>
       null;
   Future<VehicleSummary?> selectFleetVehicle(VehicleSummary? vehicle) async =>
       vehicle;
+  Future<void> retrySelectedVehicle() => refreshTelemetry();
+  ({int id, String scope})? get fleetSelection => null;
+  void restoreFleetSelection(({int id, String scope}) selection) {}
 
   void initialize() {
     if (_initialized) return;
     _initialized = true;
-    _lifecycle =
-        WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
-    _isForeground = _lifecycle == AppLifecycleState.resumed && _isScreenVisible;
-    WidgetsBinding.instance.addObserver(this);
+    _isForeground = observeMapVisibility();
     _maintenanceTimer = Timer.periodic(
       const Duration(seconds: 5),
       (_) => _maintainTelemetry(),
@@ -142,22 +143,38 @@ class LiveMapController extends StateNotifier<LiveMapState>
     unawaited(_connectNotificationsSocket());
   }
 
+  @protected
+  bool observeMapVisibility() {
+    _lifecycle =
+        WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    return _mapVisible;
+  }
+
+  // Android pauses the activity while PiP is visible. Only this map can
+  // opt in, and hidden, stopped or covered routes still release their sockets.
+  bool get _mapVisible =>
+      _isScreenVisible &&
+      (_lifecycle == AppLifecycleState.resumed ||
+          (_pictureInPicture && _lifecycle == AppLifecycleState.inactive));
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _lifecycle = state;
-    _updateActivity();
+    updateMapActivity(_mapVisible);
   }
 
   /// Navigator keeps covered routes mounted. Stop their fleet work as well as
   /// background app work, then obtain an authorized baseline before resuming.
-  void setScreenVisible(bool visible) {
+  void setScreenVisible(bool visible, {bool pictureInPicture = false}) {
     _isScreenVisible = visible;
-    _updateActivity();
+    _pictureInPicture = visible && pictureInPicture;
+    updateMapActivity(_mapVisible);
   }
 
-  void _updateActivity() {
+  @protected
+  void updateMapActivity(bool active) {
     if (!mounted) return;
-    final active = _isScreenVisible && _lifecycle == AppLifecycleState.resumed;
     if (_isForeground == active) return;
     _isForeground = active;
     if (active) {

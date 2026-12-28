@@ -17280,6 +17280,18 @@ abstract class AppLocalizations {
   /// **'Report could not be loaded.'**
   String get jobLoadError;
 
+  /// No description provided for @mapFloat.
+  ///
+  /// In en, this message translates to:
+  /// **'Open floating map'**
+  String get mapFloat;
+
+  /// No description provided for @mapFloatError.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot open the floating map. Check the picture-in-picture permission for OpenVTS in Android settings.'**
+  String get mapFloatError;
+
   /// No description provided for @cameraLive.
   ///
   /// In en, this message translates to:
@@ -17309,6 +17321,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Live video is unavailable. Check the camera and your access.'**
   String get cameraFailed;
+
+  /// No description provided for @cameraReplay.
+  ///
+  /// In en, this message translates to:
+  /// **'Video replay'**
+  String get cameraReplay;
+
+  /// No description provided for @cameraRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a past interval of up to 24 hours.'**
+  String get cameraRange;
+
+  /// No description provided for @cameraNoVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'No footage received. Check the time, recording quality and camera storage.'**
+  String get cameraNoVideo;
+
+  /// No description provided for @cameraBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera busy or offline. Close other live or replay windows and try again.'**
+  String get cameraBusy;
+
+  /// No description provided for @cameraReplayEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End of selected recording'**
+  String get cameraReplayEnd;
+
+  /// No description provided for @cameraPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play video'**
+  String get cameraPlay;
+
+  /// No description provided for @cameraExpand.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get cameraExpand;
+
+  /// No description provided for @cameraShrink.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit full screen'**
+  String get cameraShrink;
+
+  /// No description provided for @cameraQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording quality'**
+  String get cameraQuality;
+
+  /// No description provided for @cameraOptimized.
+  ///
+  /// In en, this message translates to:
+  /// **'Optimized'**
+  String get cameraOptimized;
 
   /// No description provided for @mapReplayLabel.
   ///

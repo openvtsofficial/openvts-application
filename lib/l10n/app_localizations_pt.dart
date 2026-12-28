@@ -9584,6 +9584,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get jobLoadError => 'Não foi possível carregar o relatório.';
 
   @override
+  String get mapFloat => 'Abrir mapa flutuante';
+
+  @override
+  String get mapFloatError =>
+      'Não foi possível abrir o mapa flutuante. Verifique a permissão de picture-in-picture do OpenVTS nas configurações do Android.';
+
+  @override
   String get cameraLive => 'Vídeo ao vivo';
 
   @override
@@ -9599,6 +9606,38 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get cameraFailed =>
       'Vídeo indisponível. Verifique a câmera e suas permissões.';
+
+  @override
+  String get cameraReplay => 'Rever vídeo';
+
+  @override
+  String get cameraRange => 'Escolha um período passado de até 24 horas.';
+
+  @override
+  String get cameraNoVideo =>
+      'Nenhum vídeo recebido. Verifique o horário, a qualidade e o armazenamento da câmera.';
+
+  @override
+  String get cameraBusy =>
+      'Câmera ocupada ou offline. Feche as outras janelas de vídeo e tente novamente.';
+
+  @override
+  String get cameraReplayEnd => 'Fim da gravação selecionada';
+
+  @override
+  String get cameraPlay => 'Reproduzir vídeo';
+
+  @override
+  String get cameraExpand => 'Tela cheia';
+
+  @override
+  String get cameraShrink => 'Sair da tela cheia';
+
+  @override
+  String get cameraQuality => 'Qualidade da gravação';
+
+  @override
+  String get cameraOptimized => 'Otimizada';
 
   @override
   String get mapReplayLabel => 'Reprodução';

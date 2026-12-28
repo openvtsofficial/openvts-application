@@ -9468,6 +9468,13 @@ class AppLocalizationsHi extends AppLocalizations {
   String get jobLoadError => 'रिपोर्ट लोड नहीं हो सकी।';
 
   @override
+  String get mapFloat => 'फ़्लोटिंग मैप खोलें';
+
+  @override
+  String get mapFloatError =>
+      'फ़्लोटिंग मैप नहीं खुल सका। Android सेटिंग में OpenVTS की पिक्चर-इन-पिक्चर अनुमति जाँचें।';
+
+  @override
   String get cameraLive => 'लाइव वीडियो';
 
   @override
@@ -9482,6 +9489,38 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get cameraFailed =>
       'लाइव वीडियो उपलब्ध नहीं है। कैमरा और अपनी अनुमति जाँचें।';
+
+  @override
+  String get cameraReplay => 'वीडियो रीप्ले';
+
+  @override
+  String get cameraRange => 'पिछले समय की अधिकतम 24 घंटे की अवधि चुनें।';
+
+  @override
+  String get cameraNoVideo =>
+      'वीडियो नहीं मिला। समय, रिकॉर्डिंग की गुणवत्ता और कैमरे का स्टोरेज जाँचें।';
+
+  @override
+  String get cameraBusy =>
+      'कैमरा व्यस्त या ऑफ़लाइन है। दूसरी लाइव या रीप्ले विंडो बंद करके फिर कोशिश करें।';
+
+  @override
+  String get cameraReplayEnd => 'चुनी हुई रिकॉर्डिंग समाप्त हुई';
+
+  @override
+  String get cameraPlay => 'वीडियो चलाएँ';
+
+  @override
+  String get cameraExpand => 'फ़ुल स्क्रीन';
+
+  @override
+  String get cameraShrink => 'फ़ुल स्क्रीन से बाहर आएँ';
+
+  @override
+  String get cameraQuality => 'रिकॉर्डिंग की गुणवत्ता';
+
+  @override
+  String get cameraOptimized => 'अनुकूलित';
 
   @override
   String get mapReplayLabel => 'रीप्ले';

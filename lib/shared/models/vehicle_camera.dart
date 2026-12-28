@@ -1,7 +1,9 @@
 class VehicleCamera {
-  const VehicleCamera(this.number, this.name);
+  const VehicleCamera(this.number, this.name, {this.profile = 'jt808'});
   final int number;
-  final String name;
+  final String name, profile;
+  bool get isTeltonika =>
+      profile == 'teltonika-keepcam' || profile == 'teltonika-procam';
   static const limits = {
     'jt808': 64,
     'teltonika-procam': 6,
@@ -18,6 +20,7 @@ class VehicleCamera {
         !RegExp(r'^(?!0{12}$)\d{12}$').hasMatch(terminal) ||
         (value['useVehicleImei'] ?? true) != (terminal == imei.trim()) ||
         channels is! List ||
+        profile is! String ||
         !limits.containsKey(profile) ||
         channels.length > limits[profile]!) {
       return const [];
@@ -29,7 +32,8 @@ class VehicleCamera {
       if (id is! int || id < 1 || id > 255 || !seen.add(id)) continue;
       final name =
           entry['name'] is String ? (entry['name'] as String).trim() : '';
-      result.add(VehicleCamera(id, String.fromCharCodes(name.runes.take(60))));
+      result.add(VehicleCamera(id, String.fromCharCodes(name.runes.take(60)),
+          profile: profile));
     }
     return List.unmodifiable(result);
   }
