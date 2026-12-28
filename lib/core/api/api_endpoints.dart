@@ -1,6 +1,11 @@
 class ApiEndpoints {
   const ApiEndpoints._();
 
+  static const videoLive = '/video/live';
+  static String videoViewer(String viewerId) =>
+      '/video/live/${Uri.encodeComponent(viewerId)}';
+  static String videoRenew(String viewerId) =>
+      '/video/live/${Uri.encodeComponent(viewerId)}/renew';
   static const auth = _AuthEndpoints();
   static const public = _PublicEndpoints();
   static const superadmin = _SuperadminEndpoints();
@@ -9,6 +14,11 @@ class ApiEndpoints {
 
   static const teamBootstrap = "/team/bootstrap";
   static const userPermissions = "/user/permissions";
+  static const fleetDirectory = '/map/v2/vehicles';
+  static const fleetSummary = '/map/v2/summary';
+  static const fleetMetrics = '/map/v2/metrics';
+  static const reverseGeocode = '/geocoding/reverse';
+  static const reverseGeocodeBulk = '/geocoding/reverse/bulk';
 }
 
 class _AuthEndpoints {
@@ -135,7 +145,6 @@ class _SuperadminEndpoints {
   String get dataRetentionPreview =>
       '/superadmin/settings/data-retention/preview';
   String get dataRetentionRun => '/superadmin/settings/data-retention/run';
-  String get reports => '/superadmin/reports';
   String get settings => '/superadmin/settings';
 
   String adminDetail(String id) =>
@@ -287,7 +296,6 @@ class _AdminEndpoints {
   String get profileEmailSubscription => '/admin/profile/email-subscription';
   String get profileEmailSubscribe =>
       '/admin/profile/email-subscription/subscribe';
-  String get reports => '/admin/reports';
   String get settings => '/admin/settings';
   String get logsOptions => '/admin/logs/options';
   String get logsActivity => '/admin/logs/activity';
@@ -387,9 +395,22 @@ class _UserEndpoints {
   String vehicleDetail(String id) => '/user/vehicles/$id';
   String get history => '/user/history';
   String get reportOptions => '/user/reports/options';
-  String reportByKey(String reportKey) =>
-      '/user/reports/${Uri.encodeComponent(reportKey)}';
-  String get reportTimelineMap => '/user/reports/timeline/map';
+  String get reportJobs => '/user/reports/jobs';
+  String reportJob(String id) =>
+      '/user/reports/jobs/${Uri.encodeComponent(id)}';
+  String reportRows(String id) =>
+      '/user/reports/jobs/${Uri.encodeComponent(id)}/rows';
+  String reportJourney(String id) =>
+      '/user/reports/jobs/${Uri.encodeComponent(id)}/journey';
+  String reportCancel(String id) =>
+      '/user/reports/jobs/${Uri.encodeComponent(id)}/cancel';
+  String reportDownload(String id) =>
+      '/user/reports/jobs/${Uri.encodeComponent(id)}/download';
+  String reportExport(String id) =>
+      '/user/reports/jobs/${Uri.encodeComponent(id)}/export';
+  String get reportSensors => '/user/reports/options/sensors';
+  String get reportLandmarks => '/user/reports/options/landmarks';
+  String get reportUsers => '/user/reports/options/users';
   String get notificationPreferences => '/user/notifications/preferences';
   String get testFcmMe => '/user/notifications/test-fcm-me';
   String get notifications => '/user/notifications';
@@ -397,7 +418,7 @@ class _UserEndpoints {
   String get notificationsReadAll => '/user/notifications/read-all';
   String get vehicleNotifications => '/user/notifications/vehicle';
   String vehicleNotificationRead(String id) =>
-      '/user/notifications/vehicle/$id/read';
+      '/user/notifications/vehicle/${Uri.encodeComponent(id)}/read';
   String get vehicleNotificationsReadAll =>
       '/user/notifications/vehicle/read-all';
   String get customCommands => '/user/customcommands';

@@ -27,7 +27,7 @@ class DriverAsyncBody<T> extends StatelessWidget {
     data: builder,
     loading: () => const Center(child: CircularProgressIndicator()),
     error: (error, _) => Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,

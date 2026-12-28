@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
@@ -61,16 +60,10 @@ class _TabChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final background = isSelected
-        ? OpenVtsColors.brandInk
-        : Theme.of(context).colorScheme.surface;
-    final foreground = isSelected
-        ? (isDark ? OpenVtsColors.darkTextPrimary : OpenVtsColors.white)
-        : Theme.of(context).colorScheme.onSurface;
-    final borderColor = isSelected
-        ? OpenVtsColors.brandInk
-        : Theme.of(context).colorScheme.outlineVariant;
+    final scheme = Theme.of(context).colorScheme;
+    final background = isSelected ? scheme.primary : scheme.surface;
+    final foreground = isSelected ? scheme.onPrimary : scheme.onSurface;
+    final borderColor = isSelected ? scheme.primary : scheme.outlineVariant;
 
     return Material(
       color: background,

@@ -9,6 +9,7 @@ import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/helpers/toast_helper.dart';
 import '../../../../../shared/models/user_role.dart';
@@ -425,15 +426,9 @@ class _AdminVehicleCommandsTabState
 
   String _safe(String value) => value.trim().isEmpty ? '-' : value.trim();
 
-  String _fmtDateTime(DateTime? value) {
-    if (value == null) return '-';
-    final local = value.toLocal();
-    final d =
-        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
-    final t =
-        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}:${local.second.toString().padLeft(2, '0')}';
-    return '$d $t';
-  }
+  String _fmtDateTime(DateTime? value) => value == null
+      ? '-'
+      : const DateTimeFormatter().formatDateTimeWithSeconds(value);
 }
 
 class _TargetVehicleCard extends StatelessWidget {
@@ -652,11 +647,8 @@ class _CommandHistoryCard extends StatelessWidget {
     );
   }
 
-  String _formatTime(DateTime? dt) {
-    if (dt == null) return '-';
-    final local = dt.toLocal();
-    return '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-  }
+  String _formatTime(DateTime? dt) =>
+      dt == null ? '-' : const DateTimeFormatter().formatDateTime(dt);
 }
 
 class _StatusChip extends StatelessWidget {

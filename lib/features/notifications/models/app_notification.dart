@@ -7,6 +7,8 @@ class AppNotification {
     this.category,
     this.contextLabel,
     this.vehicleImei,
+    this.vehicleId,
+    this.plateNumber,
     this.createdAt,
     this.readAt,
     this.severity,
@@ -25,6 +27,8 @@ class AppNotification {
   final String? category;
   final String? contextLabel;
   final String? vehicleImei;
+  final int? vehicleId;
+  final String? plateNumber;
   final DateTime? createdAt;
   final DateTime? readAt;
   final String? severity;
@@ -189,6 +193,25 @@ class AppNotification {
         metadataVehicle?['plateNumber'],
         metadataVehicle?['plate_number'],
       ]),
+      vehicleId: _asInt(json['vehicleId'] ??
+          json['vehicle_id'] ??
+          vehicle?['id'] ??
+          metadata['vehicleId'] ??
+          metadataVehicle?['id'] ??
+          payloadVehicle?['id'] ??
+          dataVehicle?['id'] ??
+          notificationVehicle?['id']),
+      plateNumber: _firstNonEmpty([
+        json['plateNumber'],
+        json['plate_number'],
+        vehicle?['plateNumber'],
+        vehicle?['plate_number'],
+        metadata['plateNumber'],
+        metadataVehicle?['plateNumber'],
+        payloadVehicle?['plateNumber'],
+        dataVehicle?['plateNumber'],
+        notificationVehicle?['plateNumber'],
+      ]),
       vehicleImei: _firstNonEmpty([
         json['imei'],
         json['vehicleImei'],
@@ -291,6 +314,8 @@ class AppNotification {
       contextLabel: identical(contextLabel, _unset)
           ? this.contextLabel
           : contextLabel as String?,
+      vehicleId: vehicleId,
+      plateNumber: plateNumber,
       vehicleImei: identical(vehicleImei, _unset)
           ? this.vehicleImei
           : vehicleImei as String?,

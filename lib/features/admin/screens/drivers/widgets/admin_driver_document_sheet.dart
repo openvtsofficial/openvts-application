@@ -6,6 +6,7 @@ import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../core/utils/validators.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/helpers/toast_helper.dart';
@@ -44,11 +45,9 @@ const List<String> _allowedDocumentExtensions = <String>[
 
 Future<void> showDriverDocumentSheet({
   required BuildContext context,
-  required AutoDisposeStateNotifierProvider<
-    AdminDriverDetailsController,
-    AdminDriverDetailsState
-  >
-  provider,
+  required AutoDisposeStateNotifierProvider<AdminDriverDetailsController,
+          AdminDriverDetailsState>
+      provider,
   required String driverId,
   required List<AdminDriverDocumentType> documentTypes,
   AdminDriverDocument? existing,
@@ -78,11 +77,8 @@ class _DriverDocumentSheet extends ConsumerStatefulWidget {
     required this.existing,
   });
 
-  final AutoDisposeStateNotifierProvider<
-    AdminDriverDetailsController,
-    AdminDriverDetailsState
-  >
-  provider;
+  final AutoDisposeStateNotifierProvider<AdminDriverDetailsController,
+      AdminDriverDetailsState> provider;
   final String driverId;
   final List<AdminDriverDocumentType> documentTypes;
   final AdminDriverDocument? existing;
@@ -203,9 +199,8 @@ class _DriverDocumentSheetState extends ConsumerState<_DriverDocumentSheet> {
                     label: context.mobileText('Cancel'),
                     height: 40,
                     variant: OpenVtsButtonVariant.secondary,
-                    onPressed: isSubmitting
-                        ? null
-                        : () => Navigator.of(context).pop(),
+                    onPressed:
+                        isSubmitting ? null : () => Navigator.of(context).pop(),
                   ),
                 ),
                 const SizedBox(width: OpenVtsSpacing.sm),
@@ -393,7 +388,12 @@ class _DocumentTypeField extends StatelessWidget {
                 ),
               )
               .toList(growable: false),
-          validator: context.localizedValidator((value) {if (value == null || value.trim().isEmpty) {return 'Document Type is required.';} return null;}),
+          validator: context.localizedValidator((value) {
+            if (value == null || value.trim().isEmpty) {
+              return 'Document Type is required.';
+            }
+            return null;
+          }),
           onChanged: onChanged,
         ),
       ],
@@ -490,9 +490,8 @@ class _ExpiryField extends StatelessWidget {
   final VoidCallback onPick;
   final VoidCallback onClear;
 
-  String _formatDate(DateTime date) {
-    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-  }
+  String _formatDate(DateTime date) =>
+      const DateTimeFormatter().formatDate(date);
 
   @override
   Widget build(BuildContext context) {

@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/theme/open_vts_colors.dart';
-import '../../core/theme/open_vts_radius.dart';
 import '../../core/theme/open_vts_spacing.dart';
 import '../../features/auth/controllers/auth_controller.dart';
 import '../helpers/widget_localizations.dart';
@@ -79,59 +77,38 @@ class _CloseablePageHeader extends StatelessWidget
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final titleStyle =
-        (theme.appBarTheme.titleTextStyle ?? theme.textTheme.titleSmall)
-            ?.copyWith(
-              color: isDark
-                  ? OpenVtsColors.darkTextPrimary
-                  : OpenVtsColors.textPrimary,
-              fontWeight: FontWeight.w600,
-            );
+    final scheme = theme.colorScheme;
+    final back = leading == null && onClose == null;
 
     return AppBar(
       automaticallyImplyLeading: false,
       toolbarHeight: preferredSize.height,
-      backgroundColor: isDark
-          ? OpenVtsColors.darkSurface
-          : OpenVtsColors.surfaceElevated,
+      backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,
-      shadowColor: Colors.black.withValues(alpha: isDark ? 0.22 : 0.12),
+      shape: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       elevation: 0,
       scrolledUnderElevation: 0,
-      leading: leading,
-      leadingWidth: leading == null ? null : 60,
-      titleSpacing: leading == null ? OpenVtsSpacing.sm : OpenVtsSpacing.xs,
-      title: Text(
-        title,
-        style: titleStyle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+      leading:
+          back ? BackButton(onPressed: () => _handleClose(context)) : leading,
+      leadingWidth: 56,
+      titleSpacing: back ? 0 : OpenVtsSpacing.sm,
+      title: Tooltip(
+          message: title,
+          excludeFromSemantics: true,
+          child: Text(title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.appBarTheme.titleTextStyle?.copyWith(
+                  fontWeight: FontWeight.w700, letterSpacing: -.35))),
       actions: [
         ...?actions,
-        Padding(
-          padding: const EdgeInsetsDirectional.only(end: OpenVtsSpacing.xs),
-          child: IconButton(
+        if (!back)
+          IconButton(
             tooltip: context.widgetL10n.close,
             onPressed: onClose ?? () => _handleClose(context),
-            style: IconButton.styleFrom(
-              backgroundColor: isDark
-                  ? OpenVtsColors.surfaceElevated
-                  : OpenVtsColors.brandInk,
-              foregroundColor: isDark
-                  ? OpenVtsColors.brandInk
-                  : OpenVtsColors.white,
-              minimumSize: const Size.square(48),
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.padded,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
-              ),
-            ),
-            icon: const Icon(Icons.close_rounded, size: 18),
+            icon: const Icon(Icons.close_rounded, size: 22),
           ),
-        ),
+        const SizedBox(width: 4),
       ],
     );
   }

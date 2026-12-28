@@ -35,6 +35,39 @@ void updateGlobalDateFormatConfig({
 class DateTimeFormatter {
   const DateTimeFormatter();
 
+  AppDateFormatter forLocale([String? locale]) => AppDateFormatter(
+        datePattern: _globalDatePattern,
+        use24Hour: _globalTimePattern == 'HH:mm',
+        locale: locale ?? _globalDisplayLocale,
+      );
+
+  String formatDateTimeWithSeconds(DateTime value) =>
+      forLocale().formatDateTimeWithSeconds(value);
+
+  String formatClock(int hour, int minute) =>
+      formatTime(DateTime(2000, 1, 1, hour, minute));
+
+  // Calendar and account-zone values already represent the intended wall
+  // clock. Converting them to device time would shift the scheduled day.
+  String formatWallDateTime(DateTime value, {String? locale}) {
+    final pattern = '$_globalDatePattern, $_globalTimePattern';
+    try {
+      return DateFormat(pattern, locale ?? _globalDisplayLocale).format(value);
+    } catch (_) {
+      return DateFormat(pattern, 'en').format(value);
+    }
+  }
+
+  String formatMonthDay(DateTime value) {
+    final pattern = _globalDatePattern.replaceFirst(
+        RegExp(r'^y+[^a-zA-Z]+|[^a-zA-Z]+y+$'), '');
+    try {
+      return DateFormat(pattern, _globalDisplayLocale).format(value);
+    } catch (_) {
+      return formatDate(value);
+    }
+  }
+
   String formatDateTime(DateTime value) {
     try {
       return DateFormat(

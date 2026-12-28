@@ -9,8 +9,8 @@ import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/widgets/open_vts_card.dart';
 
-typedef AdminDashboardListItemBuilder =
-    Widget Function(BuildContext context, int index);
+typedef AdminDashboardListItemBuilder = Widget Function(
+    BuildContext context, int index);
 
 class AdminDashboardListCard extends StatelessWidget {
   const AdminDashboardListCard({
@@ -375,10 +375,8 @@ class _ViewAllButton extends StatelessWidget {
 }
 
 String adminDashboardInitials(String value) {
-  final parts = value
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((part) => part.isNotEmpty);
+  final parts =
+      value.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty);
   final letters = parts.take(2).map((part) => part.characters.first).join();
   if (letters.isNotEmpty) {
     return letters.toUpperCase();
@@ -449,7 +447,7 @@ String adminDashboardRelativeDate(
     return formatter.formatDate(localValue);
   }
   // Fallback for non-Riverpod contexts (shouldn't happen with proper refactoring)
-  return DateFormat('dd MMM yyyy').format(localValue);
+  return const DateTimeFormatter().formatDate(localValue);
 }
 
 String adminDashboardContactLabel({

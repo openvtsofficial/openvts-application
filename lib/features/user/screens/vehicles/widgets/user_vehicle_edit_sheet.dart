@@ -8,6 +8,7 @@ import '../../../../../core/utils/validators.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/helpers/toast_helper.dart';
 import '../../../../../shared/helpers/validation_localizations.dart';
+import '../../../../../shared/models/vehicle_camera.dart';
 import '../../../../../shared/widgets/open_vts_button.dart';
 import '../../../../../shared/widgets/open_vts_card.dart';
 import '../../../../../shared/widgets/open_vts_searchable_dropdown.dart';
@@ -25,11 +26,8 @@ class UserVehicleEditSheet extends ConsumerStatefulWidget {
     super.key,
   });
 
-  final AutoDisposeStateNotifierProvider<
-    UserVehicleDetailsController,
-    UserVehicleDetailsState
-  >
-  provider;
+  final AutoDisposeStateNotifierProvider<UserVehicleDetailsController,
+      UserVehicleDetailsState> provider;
   final UserVehicleDetails vehicle;
 
   @override
@@ -56,10 +54,11 @@ class _UserVehicleEditSheetState extends ConsumerState<UserVehicleEditSheet> {
     _vinController.text = vehicle.vin;
     _vehicleTypeId = _blankToNull(vehicle.vehicleType?.id);
     _gmtOffset = _blankToNull(vehicle.gmtOffset);
-    if (vehicle.vehicleMeta.isEmpty) {
+    final editable = editableVehicleFields(vehicle.vehicleMeta);
+    if (editable.isEmpty) {
       _metaRows.add(_MetaRowController());
     } else {
-      for (final entry in vehicle.vehicleMeta.entries) {
+      for (final entry in editable.entries) {
         _metaRows.add(
           _MetaRowController(
             keyText: entry.key,
@@ -164,9 +163,8 @@ class _UserVehicleEditSheetState extends ConsumerState<UserVehicleEditSheet> {
                     label: context.mobileText('Cancel'),
                     height: 40,
                     variant: OpenVtsButtonVariant.secondary,
-                    onPressed: isSubmitting
-                        ? null
-                        : () => Navigator.of(context).pop(),
+                    onPressed:
+                        isSubmitting ? null : () => Navigator.of(context).pop(),
                   ),
                 ),
                 const SizedBox(width: OpenVtsSpacing.sm),
@@ -210,7 +208,12 @@ class _UserVehicleEditSheetState extends ConsumerState<UserVehicleEditSheet> {
     final duplicates = _metaRows.where((candidate) {
       return candidate.keyController.text.trim() == key;
     }).length;
-    if (duplicates > 1) return 'Keys must be unique.';
+    if (duplicates > 1 ||
+        isCameraField(key) ||
+        (widget.vehicle.vehicleMeta.containsKey(key) &&
+            widget.vehicle.vehicleMeta[key] is! String)) {
+      return 'Keys must be unique.';
+    }
     return null;
   }
 
@@ -225,9 +228,7 @@ class _UserVehicleEditSheetState extends ConsumerState<UserVehicleEditSheet> {
       return;
     }
 
-    final ok = await ref
-        .read(widget.provider.notifier)
-        .updateVehicle(
+    final ok = await ref.read(widget.provider.notifier).updateVehicle(
           UserVehicleUpdateRequest(
             name: _nameController.text.trim(),
             plateNumber: _plateController.text.trim(),
@@ -263,7 +264,7 @@ class _UserVehicleEditSheetState extends ConsumerState<UserVehicleEditSheet> {
       if (key.isEmpty && value.isEmpty) continue;
       payload[key] = value;
     }
-    return payload;
+    return vehicleMetadataForSave(widget.vehicle.vehicleMeta, payload);
   }
 }
 
@@ -492,8 +493,8 @@ class _MetaRowFields extends StatelessWidget {
 
 class _MetaRowController {
   _MetaRowController({String keyText = '', String valueText = ''})
-    : keyController = TextEditingController(text: keyText),
-      valueController = TextEditingController(text: valueText);
+      : keyController = TextEditingController(text: keyText),
+        valueController = TextEditingController(text: valueText);
 
   final TextEditingController keyController;
   final TextEditingController valueController;

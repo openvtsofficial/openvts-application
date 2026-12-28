@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../../core/router/route_paths.dart';
 import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../core/utils/permission_helper.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/widgets/open_vts_vehicle_tracking_button.dart';
@@ -24,27 +24,24 @@ class AdminVehicleCard extends ConsumerWidget {
   final AdminVehicleListItem vehicle;
   final VoidCallback onTap;
 
-  static final DateFormat _createdFormat = DateFormat('yyyy-MM-dd HH:mm');
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final canTrack = PermissionHelper.canAccessUserPath(
       ref.watch(authControllerProvider.select((state) => state.user)),
       RoutePaths.adminMap,
     );
-    final name = vehicle.name.trim().isEmpty
-        ? 'Untitled Vehicle'
-        : vehicle.name.trim();
+    final name =
+        vehicle.name.trim().isEmpty ? 'Untitled Vehicle' : vehicle.name.trim();
     final plate = vehicle.plateNumber.trim();
     final typeName = vehicle.vehicleTypeName.trim();
     final statusLabel = vehicle.isLicenseBlocked
         ? 'License Blocked'
         : vehicle.isActive
-        ? 'Active'
-        : 'Inactive';
+            ? 'Active'
+            : 'Inactive';
     final createdValue = vehicle.createdAt == null
         ? '-'
-        : _createdFormat.format(vehicle.createdAt!.toLocal());
+        : const DateTimeFormatter().formatDateTime(vehicle.createdAt!);
 
     return _RoundedSurface(
       onTap: onTap,
@@ -135,9 +132,9 @@ class _CardHeader extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.2,
-                    ),
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                        ),
                   ),
                   if (plate.isNotEmpty) _PlateBadge(plate: plate),
                 ],

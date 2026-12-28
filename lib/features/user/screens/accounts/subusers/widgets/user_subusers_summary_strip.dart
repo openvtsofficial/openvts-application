@@ -86,13 +86,14 @@ class _SummaryPill extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          Text(
+          Flexible(
+              child: Text(
             label,
             style: OpenVtsTypography.meta.copyWith(
               color: OpenVtsColors.textSecondary,
               fontWeight: FontWeight.w700,
             ),
-          ),
+          )),
         ],
       ),
     );

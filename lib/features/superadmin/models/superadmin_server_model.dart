@@ -13,6 +13,8 @@ class SuperadminServerOverview {
     required this.diskTotalGb,
     required this.diskLabel,
     required this.serverUptimeText,
+    required this.backendPendingRecordsEstimate,
+    required this.listenerPendingRecordsEstimate,
     required this.components,
   });
 
@@ -29,6 +31,8 @@ class SuperadminServerOverview {
   final double? diskTotalGb;
   final String diskLabel;
   final String serverUptimeText;
+  final int? backendPendingRecordsEstimate;
+  final int? listenerPendingRecordsEstimate;
   final List<SuperadminServerComponent> components;
 
   factory SuperadminServerOverview.fromJson(dynamic json) {
@@ -55,6 +59,16 @@ class SuperadminServerOverview {
         const <String, dynamic>{};
     final memoryMetric = _extractMemoryMetric(map, metrics);
     final diskMetric = _extractDiskMetric(map, metrics);
+    final diskPools =
+        _firstMap(map, const ['diskPools']) ?? const <String, dynamic>{};
+    final backendPool =
+        _firstMap(diskPools, const ['backend']) ?? const <String, dynamic>{};
+    final listenerPool =
+        _firstMap(diskPools, const ['listener']) ?? const <String, dynamic>{};
+    final backendPending =
+        _firstInt(backendPool, const ['pendingRecordsEstimate']);
+    final listenerPending =
+        _firstInt(listenerPool, const ['pendingRecordsEstimate']);
 
     final components = _mergeWithDefaults(_extractComponents(map, metrics));
     final listener = _componentById(components, 'listener');
@@ -112,6 +126,12 @@ class SuperadminServerOverview {
       diskTotalGb: diskMetric.totalGb,
       diskLabel: diskMetric.label ?? 'Disk',
       serverUptimeText: _extractServerUptimeText(map, metrics),
+      backendPendingRecordsEstimate:
+          backendPending != null && backendPending >= 0 ? backendPending : null,
+      listenerPendingRecordsEstimate:
+          listenerPending != null && listenerPending >= 0
+              ? listenerPending
+              : null,
       components: components,
     );
   }
@@ -131,6 +151,8 @@ class SuperadminServerOverview {
       diskTotalGb: 100,
       diskLabel: 'C:',
       serverUptimeText: '13d 19h 6m',
+      backendPendingRecordsEstimate: null,
+      listenerPendingRecordsEstimate: null,
       components: <SuperadminServerComponent>[
         const SuperadminServerComponent(
           id: 'frontend',

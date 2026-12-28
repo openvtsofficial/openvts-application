@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../shared/helpers/mobile_text.dart';
+import '../../shared/helpers/toast_helper.dart';
+
 /// Always-visible credit for the standard OpenStreetMap layer.
 ///
 /// Other providers require their own approved branding, data attributions and
@@ -65,10 +68,8 @@ class OpenVtsMapAttribution extends StatelessWidget {
     }
 
     if (context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(
-            content: Text('Unable to open map licence information.')),
-      );
+      ToastHelper.showError(context.mobileText('Could not open link.'),
+          context: context);
     }
   }
 }

@@ -14,6 +14,7 @@ import '../../superadmin/services/superadmin_map_overlay_service.dart';
 import '../../superadmin/services/superadmin_vehicle_service.dart';
 import '../models/live_map_role_config.dart';
 import '../models/live_map_vehicle_target.dart';
+import '../models/map_history_timeline.dart';
 
 // ---------------------------------------------------------------------------
 // Role-neutral model aliases.
@@ -253,7 +254,7 @@ class LiveMapVehicleService {
         vehicle.imei.isEmpty ||
         vehicle.serviceBlocked ||
         vehicle.licenseBlocked ||
-        row['id'].toString() != vehicle.id ||
+        (row['vehicleId'] ?? row['id']).toString() != vehicle.id ||
         row['imei'] != vehicle.imei) {
       return null;
     }
@@ -266,6 +267,7 @@ class LiveMapVehicleService {
     final response = await _get<Map<String, dynamic>>('/map/v2/metrics',
         queryParameters: {
           'ids': vehicle.id,
+          'purpose': 'detail',
           'dayKey': dayKey,
           'dayStart': dayStart.toUtc().toIso8601String()
         },
@@ -284,20 +286,50 @@ class LiveMapVehicleService {
       if (metric['vehicleId'].toString() != vehicle.id ||
           metric['imei'] != vehicle.imei ||
           metric['bindingVersion'] != row['bindingVersion'] ||
-          metric['serviceRevision'] != row['serviceRevision'] ||
-          metric['metricsAvailable'] != true ||
-          metric['telemetry'] is! Map) {
+          metric['serviceRevision'] != row['serviceRevision']) {
         continue;
       }
+      // The server attaches motion after the daily counters are read. A
+      // missing odometer/history baseline does not invalidate this evidence.
+      final counters =
+          metric['metricsAvailable'] == true && metric['telemetry'] is Map;
+      final motion = motionDetail(metric);
+      if (!counters && motion == null) continue;
       return parseTelemetryVehiclePayload({
-        ...row,
-        'telemetry': {
-          ...(row['state'] as Map? ?? {}),
-          ...metric['telemetry'] as Map
-        }
+        'id': vehicle.id,
+        'imei': vehicle.imei,
+        'bindingVersion': row['bindingVersion'],
+        if (motion != null) '_deviceStatus': motion,
+        if (counters)
+          'telemetry': {
+            'serverTime': vehicle.serverTime?.toIso8601String(),
+            ...metric['telemetry'] as Map,
+          },
       });
     }
     return null;
+  }
+
+  // Only a complete pair can establish a transition. Never combine the
+  // state from an HTTP detail with a timestamp from another snapshot.
+  static Map<String, dynamic>? motionDetail(Map row) {
+    bool complete(String key) =>
+        (row[key] == 'running' || row[key] == 'stop') &&
+        row['${key}Since'] != null;
+    final confirmed = complete('motionState');
+    final pending = complete('pendingMotionState');
+    if (!confirmed && !pending) return null;
+    return {
+      if (confirmed) ...{
+        'motionState': row['motionState'],
+        'motionStateSince': row['motionStateSince'],
+        'motionStateSinceIsMinimum': row['motionStateSinceIsMinimum'] == true,
+        'motionStateObservedThrough': row['motionStateObservedThrough'],
+      },
+      'pendingMotionState': pending ? row['pendingMotionState'] : null,
+      'pendingMotionStateSince':
+          pending ? row['pendingMotionStateSince'] : null,
+    };
   }
 
   static Map<String, dynamic> _unwrapMapData(dynamic input) {
@@ -446,6 +478,7 @@ class LiveMapVehicleService {
       from: request.from,
       to: request.to,
       stopMin: request.stopMinutes,
+      overspeedKph: request.overspeedKph,
       maxPoints: maxPoints,
       cancelToken: cancelToken,
     );
@@ -455,7 +488,7 @@ class LiveMapVehicleService {
     required String imei,
     required DateTime from,
     required DateTime to,
-    int stopMin = 5,
+    int stopMin = historyStopMinutes,
     int maxPoints = 5000,
     int? overspeedKph,
     CancelToken? cancelToken,
@@ -467,7 +500,8 @@ class LiveMapVehicleService {
 
     final normalizedFrom = from.isAfter(to) ? to : from;
     final normalizedTo = to.isBefore(from) ? from : to;
-    final normalizedStopMin = stopMin < 1 ? 1 : stopMin;
+    final normalizedStopMin =
+        stopMin < historyStopMinutes ? historyStopMinutes : stopMin;
     final normalizedMaxPoints = maxPoints < 1 ? 1 : maxPoints;
 
     final request = SuperadminVehicleHistoryRequest(
@@ -475,6 +509,7 @@ class LiveMapVehicleService {
       from: normalizedFrom,
       to: normalizedTo,
       stopMinutes: normalizedStopMin,
+      overspeedKph: overspeedKph,
     );
 
     final response = await _get<LiveMapVehicleHistory>(
@@ -545,7 +580,7 @@ class LiveMapVehicleService {
       queryParameters: <String, dynamic>{
         'rk': refreshKey ?? DateTime.now().millisecondsSinceEpoch.toString(),
       },
-      options: _readOptions,
+      options: lowPriorityOptions(),
       parser: _overlayParsers.parseGeofencesPayload,
     );
     return response.data;
@@ -562,7 +597,7 @@ class LiveMapVehicleService {
       queryParameters: <String, dynamic>{
         'rk': refreshKey ?? DateTime.now().millisecondsSinceEpoch.toString(),
       },
-      options: _readOptions,
+      options: lowPriorityOptions(),
       parser: _overlayParsers.parsePoisPayload,
     );
     return response.data;
@@ -580,7 +615,7 @@ class LiveMapVehicleService {
         'includeGeodata': true,
         'rk': refreshKey ?? DateTime.now().millisecondsSinceEpoch.toString(),
       },
-      options: _readOptions,
+      options: lowPriorityOptions(),
       parser: _overlayParsers.parseRoutesPayload,
     );
     return response.data;

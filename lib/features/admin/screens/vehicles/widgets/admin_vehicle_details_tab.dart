@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
+import '../../../../../shared/models/vehicle_camera.dart';
 import '../../../../../shared/widgets/open_vts_button.dart';
 import '../../../../../shared/widgets/open_vts_card.dart';
+import '../../../../live_map/screens/live_video_screen.dart';
 import '../../../models/admin_vehicle_model.dart';
 import '../../../widgets/admin_action_gate.dart';
 
@@ -28,8 +31,14 @@ class AdminVehicleDetailsOverviewTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final metadata = Map<String, dynamic>.from(vehicle.vehicleMeta)
+      ..removeWhere((k, _) => isCameraField(k));
     return Column(
       children: [
+        if (!vehicle.isLicenseBlocked)
+          VehicleCameras(
+              vehicleId: vehicle.id,
+              channels: VehicleCamera.parse(vehicle.vehicleMeta, vehicle.imei)),
         OpenVtsCard(
           padding: const EdgeInsets.all(OpenVtsSpacing.md),
           child: _Section(
@@ -118,13 +127,13 @@ class AdminVehicleDetailsOverviewTab extends StatelessWidget {
             ],
           ),
         ),
-        if (vehicle.vehicleMeta.isNotEmpty) ...[
+        if (metadata.isNotEmpty) ...[
           const SizedBox(height: OpenVtsSpacing.sm),
           OpenVtsCard(
             padding: const EdgeInsets.all(OpenVtsSpacing.md),
             child: _Section(
               title: context.mobileText('Metadata'),
-              items: vehicle.vehicleMeta.entries
+              items: metadata.entries
                   .map(
                     (e) => _SectionItem(
                       label: e.key,
@@ -188,12 +197,7 @@ class AdminVehicleDetailsOverviewTab extends StatelessWidget {
 
   String _date(DateTime? value) {
     if (value == null) return '-';
-    return value
-        .toLocal()
-        .toIso8601String()
-        .replaceFirst('T', ' ')
-        .split('.')
-        .first;
+    return const DateTimeFormatter().formatDateTimeWithSeconds(value);
   }
 
   String _num(num? value) => value == null ? '-' : value.toString();

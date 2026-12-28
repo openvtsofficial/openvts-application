@@ -5,6 +5,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/api_options.dart';
+import '../../../shared/utils/localization_patch.dart';
 import '../models/user_settings_model.dart';
 
 class UserSettingsService {
@@ -176,11 +177,15 @@ class UserSettingsService {
   }
 
   Future<UserLocalizationSettings> updateLocalization(
-    UserLocalizationSettings settings,
-  ) async {
+    UserLocalizationSettings settings, {
+    UserLocalizationSettings? previous,
+  }) async {
+    final patch = changedLocalizationFields(
+        settings.toPatchJson(), previous?.toPatchJson());
+    if (patch.isEmpty) return settings;
     final response = await _apiClient.patch<dynamic>(
       ApiEndpoints.user.localization,
-      data: settings.toPatchJson(),
+      data: patch,
       options: _mutationOptions,
       parser: (json) => json,
     );

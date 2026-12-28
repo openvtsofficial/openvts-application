@@ -73,8 +73,8 @@ class _SettingsTabChip extends StatelessWidget {
     final backgroundColor = selected ? scheme.primary : scheme.surfaceContainer;
     final foregroundColor = selected ? scheme.onPrimary : scheme.onSurface;
 
-    return SizedBox(
-      height: 44,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -101,7 +101,7 @@ class _SettingsTabChip extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 14, color: foregroundColor),
+                  Icon(icon, size: 18, color: foregroundColor),
                   const SizedBox(width: 6),
                   Text(
                     label,

@@ -508,7 +508,10 @@ class UserSettingsController extends StateNotifier<UserSettingsState> {
     );
 
     try {
-      final saved = await _service.updateLocalization(draft);
+      final saved = await _service.updateLocalization(
+        draft,
+        previous: state.localization,
+      );
       if (!mounted) return true;
 
       // Increment epoch so controllers re-hydrate from the canonical saved

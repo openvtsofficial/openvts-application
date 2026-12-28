@@ -63,11 +63,15 @@ class OpenVtsTextField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ExcludeSemantics(child: Text(label, style: OpenVtsTypography.label)),
+        ExcludeSemantics(
+            child: Text(label,
+                style: OpenVtsTypography.label
+                    .copyWith(fontWeight: FontWeight.w600))),
         const SizedBox(height: OpenVtsSpacing.xs),
         Semantics(
           label: label,
           child: TextFormField(
+            onTapOutside: (_) => FocusScope.of(context).unfocus(),
             enabled: enabled,
             readOnly: readOnly,
             onChanged: onChanged,

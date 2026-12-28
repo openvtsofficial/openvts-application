@@ -1,4 +1,5 @@
 import '../../../core/access/mobile_access.dart';
+import '../../../core/access/report_catalog.dart';
 
 /// Direct denies are distinct from the parent's effective access. Unknown or
 /// missing inherited access must never produce an editable, default-on switch.
@@ -21,6 +22,8 @@ class UserSubUserPermissions {
       source = source['data'];
     }
     if (source is! Map ||
+        (source.containsKey('catalogVersion') &&
+            source['catalogVersion'] != reportCatalogVersion) ||
         source['availableFeatures'] is! Map ||
         source['availableReports'] is! Map ||
         source['disabledFeatures'] is! List ||

@@ -16,6 +16,8 @@ class AuthState {
     this.user,
     this.errorMessage,
     this.isDemo = false,
+    this.checkingAccess = false,
+    this.previewRoutes = const {},
     this.mfaChallenge,
     this.isVerifyingMfa = false,
   });
@@ -27,10 +29,14 @@ class AuthState {
   const AuthState.authenticated(
     CurrentUser user, {
     bool isDemo = false,
+    bool checkingAccess = false,
+    Set<String> previewRoutes = const {},
   }) : this(
           status: AuthStatus.authenticated,
           user: user,
           isDemo: isDemo,
+          checkingAccess: checkingAccess,
+          previewRoutes: previewRoutes,
         );
 
   const AuthState.mfaRequired(
@@ -48,10 +54,15 @@ class AuthState {
   final CurrentUser? user;
   final String? errorMessage;
   final bool isDemo;
+  final bool checkingAccess;
+  // Only used to draw disabled home tiles. Never consulted by the router.
+  final Set<String> previewRoutes;
 
   bool get isAuthenticated =>
       status == AuthStatus.authenticated && user != null;
   bool get isRealSession => isAuthenticated && !isDemo;
+
+  bool get hasVerifiedAccess => isRealSession && user?.accessLoaded == true;
   UserRole? get activeRole => user?.role;
   UserRole? get role => user?.role;
 }

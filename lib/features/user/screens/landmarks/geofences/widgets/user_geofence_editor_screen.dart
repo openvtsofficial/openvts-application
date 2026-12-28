@@ -1735,7 +1735,11 @@ class _VertexControls extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: OpenVtsSpacing.xs),
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 6,
+          runSpacing: 4,
           children: [
             Text(
               context.mobileText("{value1} point{value2}", {
@@ -1744,7 +1748,6 @@ class _VertexControls extends StatelessWidget {
               }),
               style: OpenVtsTypography.meta.copyWith(color: textColor),
             ),
-            const Spacer(),
             if (selected != null)
               TextButton.icon(
                 style: TextButton.styleFrom(

@@ -1,425 +1,261 @@
-enum UserReportKey {
-  distance,
-  driven,
-  overspeed,
-  geofence,
-  sensor,
-  alerts,
-  logs,
-  timeline,
-  details,
+import '../../../core/access/report_catalog.dart';
+export '../../../core/access/report_catalog.dart';
+
+typedef Json = Map<String, dynamic>;
+
+Json object(Object? raw) {
+  if (raw is! Map) throw const FormatException('Expected a report object');
+  return Json.from(raw);
 }
 
-extension UserReportKeyMetadata on UserReportKey {
-  String get apiValue => name;
+List<Json> objects(Object? raw) {
+  if (raw is! List) throw const FormatException('Expected a report list');
+  return raw.map(object).toList(growable: false);
+}
 
-  String get label {
-    switch (this) {
-      case UserReportKey.distance:
-        return 'Distance';
-      case UserReportKey.driven:
-        return 'Driven';
-      case UserReportKey.overspeed:
-        return 'Overspeed';
-      case UserReportKey.geofence:
-        return 'Geofence';
-      case UserReportKey.sensor:
-        return 'Sensor';
-      case UserReportKey.alerts:
-        return 'Alerts';
-      case UserReportKey.logs:
-        return 'Device logs';
-      case UserReportKey.timeline:
-        return 'Timeline';
-      case UserReportKey.details:
-        return 'Details';
+String dayKey(DateTime date) => date.toIso8601String().split('T').first;
+
+class ReportInput {
+  const ReportInput(
+      {required this.report,
+      required this.start,
+      required this.end,
+      this.scope,
+      this.filters = const {},
+      this.timed = false});
+  final UserReportKey report;
+  final DateTime start, end;
+  final bool timed;
+  final Json? scope;
+  final Json filters;
+
+  static const qualityLimits = <String, (int, int, int)>{
+    'gapMinutes': (2, 1, 60),
+    'delayMinutes': (2, 1, 60),
+    'quietHours': (6, 3, 24),
+    'jumpKph': (200, 80, 500),
+    'driftMeters': (100, 50, 1000),
+  };
+  static bool validId(Object? id) => (int.tryParse(id.toString()) ?? 0) > 0;
+  bool get valid {
+    if (end.isBefore(start) || (timed && end == start)) return false;
+    final low = filters['dailyStart'], high = filters['dailyEnd'];
+    if (low != null || high != null) {
+      final pattern = RegExp(r'^([01][0-9]|2[0-3]):[0-5][0-9]$');
+      if (low is! String ||
+          high is! String ||
+          !pattern.hasMatch(low) ||
+          !pattern.hasMatch(high) ||
+          low == high) {
+        return false;
+      }
+      if (report == UserReportKey.r08 &&
+          low.compareTo(high) > 0 &&
+          high != '00:00') {
+        return false;
+      }
+    }
+    if (report == UserReportKey.r11) {
+      final users = filters['userScope'];
+      if (users is! Map || scope != null) return false;
+      final ids = users['userIds'];
+      return ['self', 'all'].contains(users['mode']) ||
+          (users['mode'] == 'selected' &&
+              ids is List &&
+              ids.isNotEmpty &&
+              ids.length <= 1000 &&
+              ids.toSet().length == ids.length &&
+              ids.every(validId));
+    }
+    final ids = scope?['vehicleIds'];
+    if (!(switch (scope?['mode']) {
+      'single' => validId(scope?['vehicleId']),
+      'all' => true,
+      'multiple' => ids is List && ids.isNotEmpty && ids.every(validId),
+      'group' => validId(scope?['groupId']),
+      _ => false,
+    })) {
+      return false;
+    }
+    switch (report) {
+      case UserReportKey.r03:
+        final keys = filters['landmarkKeys'];
+        final radius = filters['poiRadius'] ?? 100;
+        return keys is List &&
+            keys.isNotEmpty &&
+            keys.length <= 50 &&
+            radius is int &&
+            radius >= 1 &&
+            radius <= 10000;
+      case UserReportKey.r04:
+      case UserReportKey.r10:
+        final limit = filters['speedLimit'];
+        return limit is num &&
+            limit.isFinite &&
+            (report == UserReportKey.r10
+                ? limit is int && limit >= 1 && limit <= 250
+                : limit > 0 &&
+                    limit <= 999 &&
+                    (limit * 100 - (limit * 100).round()).abs() < 0.000001);
+      case UserReportKey.r06:
+        final sensors = filters['selections'];
+        if (sensors is! List || sensors.isEmpty || sensors.length > 64) {
+          return false;
+        }
+        for (final sensor in sensors) {
+          if (sensor is! Map ||
+              !validId(sensor['id']) ||
+              sensor['updatedAt'] == null) {
+            return false;
+          }
+          final min = sensor['low'], max = sensor['high'];
+          if (min != null && (min is! num || !min.isFinite) ||
+              max != null && (max is! num || !max.isFinite)) {
+            return false;
+          }
+          if (min is num && max is num && min >= max) return false;
+        }
+        return true;
+      case UserReportKey.r08:
+        return !timed &&
+            scope?['mode'] == 'single' &&
+            dayKey(start) == dayKey(end);
+      case UserReportKey.r09:
+        return qualityLimits.entries.every((entry) {
+          final value = filters[entry.key];
+          return value is int &&
+              value >= entry.value.$2 &&
+              value <= entry.value.$3;
+        });
+      default:
+        return true;
     }
   }
 
-  bool get usesDateOnly =>
-      this == UserReportKey.distance ||
-      this == UserReportKey.timeline ||
-      this == UserReportKey.details;
-
-  bool get requiresSingleVehicle =>
-      this == UserReportKey.sensor || this == UserReportKey.logs;
-
-  int get maxDays {
-    switch (this) {
-      case UserReportKey.overspeed:
-      case UserReportKey.timeline:
-      case UserReportKey.logs:
-        return 7;
-      case UserReportKey.sensor:
-        return 30;
-      case UserReportKey.distance:
-      case UserReportKey.driven:
-      case UserReportKey.details:
-        return 31;
-      case UserReportKey.geofence:
-      case UserReportKey.alerts:
-        return 90;
+  Json payload(String zone) {
+    if (!valid || zone.trim().isEmpty) {
+      throw const FormatException('Invalid report settings');
     }
+    final from = start.toUtc().toIso8601String(),
+        to = end.toUtc().toIso8601String();
+    return {
+      if (scope != null) 'vehicleScope': scope,
+      'dateRange': timed
+          ? {'mode': 'dateTime', 'fromISO': from, 'toISO': to}
+          : {
+              'mode': 'dateOnly',
+              'startDate': dayKey(start),
+              'endDate': dayKey(end)
+            },
+      if (timed) ...{'from': from, 'to': to},
+      'filters': filters,
+      'timeZone': zone,
+    };
   }
+}
 
-  String? get chartMetric {
-    switch (this) {
-      case UserReportKey.distance:
-      case UserReportKey.driven:
-        return 'distanceKm';
-      case UserReportKey.overspeed:
-        return 'maxSpeedKmh';
-      case UserReportKey.geofence:
-      case UserReportKey.alerts:
-      case UserReportKey.logs:
-        return null;
-      case UserReportKey.sensor:
-        return 'value';
-      case UserReportKey.timeline:
-        return 'durationSeconds';
-      case UserReportKey.details:
-        return 'distanceKm';
+class ReportJob {
+  const ReportJob(
+      {required this.id,
+      required this.key,
+      required this.status,
+      required this.progress,
+      required this.count,
+      required this.createdAt,
+      this.warning,
+      this.message,
+      this.period = '',
+      this.zone = ''});
+  final String id, status, period, zone;
+  final UserReportKey key;
+  final double progress;
+  final int count;
+  final String? warning, message;
+  final DateTime createdAt;
+  bool get active => const {'QUEUED', 'RUNNING', 'CANCELLING'}.contains(status);
+  bool get done => status == 'COMPLETED';
+
+  factory ReportJob.parse(dynamic value) {
+    final data = object(value);
+    final key = UserReportKey.parse(data['reportKey']);
+    final id = data['id']?.toString() ?? '';
+    final status = data['status'];
+    final date = DateTime.tryParse(data['createdAt'].toString());
+    if (key == null ||
+        date == null ||
+        !RegExp(r'^[a-zA-Z0-9_-]{1,100}$').hasMatch(id) ||
+        !const {
+          'QUEUED',
+          'RUNNING',
+          'CANCELLING',
+          'CANCELLED',
+          'COMPLETED',
+          'FAILED'
+        }.contains(status)) {
+      throw const FormatException('Invalid saved report');
     }
+    final query = data['query'] as Map?;
+    final range = query?['dateRange'] as Map?;
+    final first = range?['startDate'] ?? range?['fromISO'];
+    final last = range?['endDate'] ?? range?['toISO'];
+    return ReportJob(
+        id: id,
+        key: key,
+        status: status,
+        createdAt: date.toLocal(),
+        count: (data['rowCount'] as num?)?.toInt() ?? 0,
+        progress: ((data['progress'] as num?) ?? 0).clamp(0, 100) / 100,
+        message: data['message']?.toString(),
+        warning: data['warning']?.toString(),
+        period: first == null
+            ? ''
+            : first == last
+                ? '$first'
+                : '$first – $last',
+        zone: query?['timeZone']?.toString() ?? '');
   }
+}
 
-  String? get chartCategory {
-    switch (this) {
-      case UserReportKey.geofence:
-        return 'event';
-      case UserReportKey.alerts:
-        return 'severity';
-      case UserReportKey.logs:
-        return 'level';
-      case UserReportKey.distance:
-      case UserReportKey.driven:
-      case UserReportKey.overspeed:
-      case UserReportKey.sensor:
-      case UserReportKey.timeline:
-      case UserReportKey.details:
-        return null;
+class ReportPage {
+  const ReportPage(this.rows, this.next, {this.warning});
+  final List<Json> rows;
+  final String? next, warning;
+  factory ReportPage.parse(dynamic value, {String? after}) {
+    final data = object(value), meta = object(data['meta']);
+    final cursor =
+        meta['hasMore'] == true ? meta['nextCursor']?.toString() : null;
+    if (meta['hasMore'] == true &&
+        (cursor == null ||
+            (int.tryParse(cursor) ?? -1) <=
+                (int.tryParse(after ?? '') ?? -1))) {
+      throw const FormatException('Invalid saved report cursor');
     }
-  }
-
-  Map<String, String> get columnLabels => const {
-        'vehicleName': 'Vehicle',
-        'vehicleNumber': 'Vehicle No.',
-        'date': 'Date',
-        'distanceKm': 'Distance (km)',
-        'engineHoursSeconds': 'Engine Hours (s)',
-        'firstMovement': 'First Movement',
-        'lastMovement': 'Last Movement',
-        'startAddress': 'Start Address',
-        'endAddress': 'End Address',
-        'startLat': 'Start Lat',
-        'startLon': 'Start Lon',
-        'endLat': 'End Lat',
-        'endLon': 'End Lon',
-        'odometerStartKm': 'Odometer Start (km)',
-        'odometerEndKm': 'Odometer End (km)',
-        'durationSeconds': 'Duration (s)',
-        'maxSpeedKmh': 'Max Speed (km/h)',
-        'avgSpeedKmh': 'Avg Speed (km/h)',
-        'startedAt': 'Started At',
-        'endedAt': 'Ended At',
-        'address': 'Address',
-        'lat': 'Latitude',
-        'lon': 'Longitude',
-        'configuredLimitKmh': 'Speed Limit (km/h)',
-        'excessKmh': 'Excess (km/h)',
-        'geofenceName': 'Geofence',
-        'event': 'Event',
-        'timestamp': 'Time',
-        'sensorLabel': 'Sensor',
-        'sensorId': 'Sensor ID',
-        'value': 'Value',
-        'state': 'State',
-        'unit': 'Unit',
-        'id': 'ID',
-        'vehicleId': 'Vehicle ID',
-        'alertType': 'Alert Type',
-        'severity': 'Severity',
-        'message': 'Message',
-        'acknowledged': 'Acknowledged',
-        'speedKmh': 'Speed (km/h)',
-        'category': 'Category',
-        'level': 'Level',
-        'direction': 'Direction',
-        'protocol': 'Protocol',
-        'rawPayload': 'Payload',
-        'payload': 'Payload',
-        'dayDistanceKm': 'Day Distance (km)',
-        'nightDistanceKm': 'Night Distance (km)',
-        'dayEngineHoursSeconds': 'Day Engine Hours (s)',
-        'nightEngineHoursSeconds': 'Night Engine Hours (s)',
-        'totalTrips': 'Trips',
-        'lastLocation': 'Last Location',
-      };
-
-  List<String> get preferredColumns {
-    switch (this) {
-      case UserReportKey.distance:
-        return const [
-          'vehicleName',
-          'date',
-          'distanceKm',
-          'startAddress',
-          'endAddress',
-        ];
-      case UserReportKey.driven:
-        return const [
-          'vehicleName',
-          'date',
-          'durationSeconds',
-          'distanceKm',
-          'maxSpeedKmh',
-          'avgSpeedKmh',
-        ];
-      case UserReportKey.overspeed:
-        return const [
-          'vehicleName',
-          'startedAt',
-          'endedAt',
-          'durationSeconds',
-          'maxSpeedKmh',
-          'address',
-        ];
-      case UserReportKey.geofence:
-        return const [
-          'vehicleName',
-          'geofenceName',
-          'event',
-          'timestamp',
-          'address',
-        ];
-      case UserReportKey.sensor:
-        return const [
-          'vehicleName',
-          'sensorLabel',
-          'value',
-          'state',
-          'unit',
-          'timestamp',
-        ];
-      case UserReportKey.alerts:
-        return const [
-          'vehicleName',
-          'alertType',
-          'severity',
-          'message',
-          'timestamp',
-          'acknowledged',
-        ];
-      case UserReportKey.logs:
-        return const [
-          'timestamp',
-          'category',
-          'level',
-          'direction',
-          'event',
-          'message',
-          'protocol',
-        ];
-      case UserReportKey.timeline:
-        return const [
-          'vehicleName',
-          'state',
-          'startedAt',
-          'endedAt',
-          'durationSeconds',
-          'distanceKm',
-          'maxSpeedKmh',
-        ];
-      case UserReportKey.details:
-        return const [
-          'vehicleName',
-          'date',
-          'distanceKm',
-          'engineHoursSeconds',
-          'maxSpeedKmh',
-          'lastLocation',
-        ];
-    }
+    return ReportPage(objects(data['rows']), cursor,
+        warning: meta['warning']?.toString());
   }
 }
 
-class UserReportVehicleOption {
-  const UserReportVehicleOption({
-    required this.id,
-    required this.name,
-    required this.imei,
-    this.plateNumber,
-  });
+enum ReportFile { csv, jsonl, xlsx, pdf, html }
 
-  final String id;
-  final String name;
-  final String imei;
-  final String? plateNumber;
-
-  String get displayName {
-    final plate = plateNumber?.trim();
-    return plate == null || plate.isEmpty ? name : '$name · $plate';
+Json? journeyQuery(UserReportKey key, Json row) {
+  if (!key.supportsJourney ||
+      !ReportInput.validId(row['vehicleId']) ||
+      row['date'] is! String) {
+    return null;
   }
-
-  factory UserReportVehicleOption.fromJson(dynamic json) {
-    final map = reportMap(json);
-    return UserReportVehicleOption(
-      id: reportText(map['id']),
-      name: reportText(map['name'], fallback: 'Vehicle'),
-      imei: reportText(map['imei']),
-      plateNumber: reportNullableText(map['plateNumber']),
-    );
+  final field = switch (key) {
+    UserReportKey.r02 => 'tripId',
+    UserReportKey.r03 => 'visitId',
+    UserReportKey.r04 => 'speedId',
+    UserReportKey.r05 => 'segmentId',
+    _ => null
+  };
+  if (field != null && (row[field] == null || row[field].toString().isEmpty)) {
+    return null;
   }
-}
-
-class UserReportGroupOption {
-  const UserReportGroupOption({
-    required this.id,
-    required this.name,
-    required this.vehicleCount,
-  });
-
-  final String id;
-  final String name;
-  final int vehicleCount;
-
-  factory UserReportGroupOption.fromJson(dynamic json) {
-    final map = reportMap(json);
-    return UserReportGroupOption(
-      id: reportText(map['id']),
-      name: reportText(map['name'], fallback: 'Group'),
-      vehicleCount: reportInt(map['vehicleCount']),
-    );
-  }
-}
-
-class UserReportOptions {
-  const UserReportOptions({
-    required this.vehicles,
-    required this.groups,
-  });
-
-  final List<UserReportVehicleOption> vehicles;
-  final List<UserReportGroupOption> groups;
-
-  factory UserReportOptions.fromJson(dynamic json) {
-    final map = reportMap(json);
-    return UserReportOptions(
-      vehicles: reportList(map['vehicles'])
-          .map(UserReportVehicleOption.fromJson)
-          .where((vehicle) => vehicle.id.isNotEmpty)
-          .toList(growable: false),
-      groups: reportList(map['groups'])
-          .map(UserReportGroupOption.fromJson)
-          .where((group) => group.id.isNotEmpty)
-          .toList(growable: false),
-    );
-  }
-}
-
-class UserReportPage {
-  const UserReportPage({
-    required this.rows,
-    required this.generatedAt,
-    required this.hasMore,
-    this.nextCursor,
-    this.warning,
-    this.source,
-  });
-
-  final List<Map<String, dynamic>> rows;
-  final DateTime? generatedAt;
-  final bool hasMore;
-  final String? nextCursor;
-  final String? warning;
-  final String? source;
-
-  factory UserReportPage.fromJson(dynamic json) {
-    var map = reportMap(json);
-    for (var depth = 0; depth < 3; depth++) {
-      if (map['rows'] is List && map['meta'] is Map) break;
-      if (map['data'] is! Map) break;
-      map = reportMap(map['data']);
-    }
-    if (map['rows'] is! List || map['meta'] is! Map) {
-      throw const FormatException('Invalid report response');
-    }
-    final meta = reportMap(map['meta']);
-    return UserReportPage(
-      rows: reportList(map['rows'])
-          .map(reportMap)
-          .where((row) => row.isNotEmpty)
-          .toList(growable: false),
-      generatedAt: DateTime.tryParse(reportText(meta['generatedAt'])),
-      hasMore: reportBool(meta['hasMore']),
-      nextCursor: reportNullableText(meta['nextCursor']),
-      warning: reportNullableText(meta['warning']),
-      source: reportNullableText(meta['source']),
-    );
-  }
-}
-
-class UserTimelinePoint {
-  const UserTimelinePoint({
-    required this.timestamp,
-    required this.latitude,
-    required this.longitude,
-  });
-
-  final DateTime? timestamp;
-  final double latitude;
-  final double longitude;
-
-  factory UserTimelinePoint.fromJson(dynamic json) {
-    final map = reportMap(json);
-    return UserTimelinePoint(
-      timestamp: DateTime.tryParse(reportText(map['t'])),
-      latitude: reportDouble(map['lat']),
-      longitude: reportDouble(map['lon']),
-    );
-  }
-
-  bool get isValid =>
-      latitude >= -90 &&
-      latitude <= 90 &&
-      longitude >= -180 &&
-      longitude <= 180;
-}
-
-Map<String, dynamic> reportMap(dynamic value) {
-  if (value is Map<String, dynamic>) {
-    return value;
-  }
-  if (value is Map) {
-    return value.map((key, item) => MapEntry(key.toString(), item));
-  }
-  return <String, dynamic>{};
-}
-
-List<dynamic> reportList(dynamic value) =>
-    value is List ? value : const <dynamic>[];
-
-String reportText(dynamic value, {String fallback = ''}) {
-  final text = value?.toString().trim();
-  return text == null || text.isEmpty ? fallback : text;
-}
-
-String? reportNullableText(dynamic value) {
-  final text = value?.toString().trim();
-  return text == null || text.isEmpty ? null : text;
-}
-
-int reportInt(dynamic value) {
-  if (value is num) return value.toInt();
-  return int.tryParse(value?.toString() ?? '') ?? 0;
-}
-
-double reportDouble(dynamic value) {
-  if (value is num) return value.toDouble();
-  return double.tryParse(value?.toString() ?? '') ?? 0;
-}
-
-bool reportBool(dynamic value) {
-  if (value is bool) return value;
-  final normalized = value?.toString().trim().toLowerCase();
-  return normalized == 'true' || normalized == '1' || normalized == 'yes';
+  return {
+    'vehicleId': row['vehicleId'],
+    'date': row['date'],
+    if (field != null) field: row[field]
+  };
 }

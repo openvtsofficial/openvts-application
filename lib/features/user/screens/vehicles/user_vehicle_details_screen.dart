@@ -26,10 +26,12 @@ class UserVehicleDetailsScreen extends ConsumerWidget {
     super.key,
     required this.vehicleId,
     this.initialVehicle,
+    this.openSensors = false,
   });
 
   final String vehicleId;
   final UserVehicleListItem? initialVehicle;
+  final bool openSensors;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,6 +39,9 @@ class UserVehicleDetailsScreen extends ConsumerWidget {
       UserVehicleDetailsProviderArgs(
         vehicleId: vehicleId,
         initialVehicle: initialVehicle,
+        initialTab: openSensors
+            ? UserVehicleDetailsTab.sensors
+            : UserVehicleDetailsTab.details,
       ),
     );
     final state = ref.watch(provider);
@@ -114,6 +119,9 @@ class UserVehicleDetailsScreen extends ConsumerWidget {
               UserVehicleDetailsProviderArgs(
                 vehicleId: vehicleId,
                 initialVehicle: initialVehicle,
+                initialTab: openSensors
+                    ? UserVehicleDetailsTab.sensors
+                    : UserVehicleDetailsTab.details,
               ),
             ),
           ),

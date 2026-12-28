@@ -1,62 +1,83 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, PlatformException, MissingPluginException;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:latlong2/latlong.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/access/workspace_scope_provider.dart';
+import '../../../core/api/api_client.dart' show ApiReadCancellation;
 import '../../../core/api/api_exception.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../../core/router/route_paths.dart';
 import '../../../core/socket/socket_service.dart';
 import '../../../core/utils/date_time_formatter.dart';
 import '../../../core/utils/unit_formatter.dart';
 import '../../../shared/helpers/mobile_text.dart';
 import '../../../shared/helpers/toast_helper.dart';
-import '../../../shared/helpers/validation_localizations.dart';
+import '../../../shared/helpers/widget_localizations.dart';
+import '../../../shared/models/user_role.dart';
 import '../../../shared/models/vehicle_summary.dart';
-import '../../../shared/utils/command_catalogue_utils.dart';
+import '../../../shared/utils/live_map_command_types.dart';
 import '../../../shared/utils/live_vehicle_icon.dart';
 import '../../../shared/utils/live_vehicle_presentation.dart';
-import '../../../shared/widgets/open_vts_bottom_sheet.dart';
 import '../../../shared/widgets/open_vts_button.dart';
-import '../../../shared/widgets/open_vts_date_time_range_selector.dart';
-import '../../../shared/widgets/open_vts_text_field.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../notifications/models/app_notification.dart';
 import '../../superadmin/models/superadmin_map_overlay_model.dart';
 import '../../superadmin/models/superadmin_vehicle_history_model.dart';
 import '../../superadmin/models/superadmin_vehicle_model.dart';
 import '../../superadmin/services/superadmin_vehicle_service.dart';
+import '../../user/controllers/user_providers.dart'
+    show userLandmarkServiceProvider, userRoutesControllerProvider;
+import '../../user/models/user_landmark_model.dart'
+    show UserGeoPoint, UserLineGeoData, CreateUserRouteRequest;
+import '../../user/services/report_share_web.dart'
+    if (dart.library.io) '../../user/services/report_share_native.dart';
+import '../controllers/live_map_address_provider.dart';
 import '../controllers/live_map_controller.dart';
+import '../controllers/live_map_motion_provider.dart';
 import '../controllers/live_map_providers.dart';
-import '../models/live_map_fleet.dart';
+import '../controllers/live_map_scene_store.dart';
 import '../models/live_map_role_config.dart';
 import '../models/live_map_vehicle_target.dart';
+import '../models/map_history_export.dart';
+import '../models/map_history_timeline.dart';
+import '../models/replay_stops.dart';
 import '../rendering/fleet_marker_layout.dart';
+import '../rendering/live_marker_motion.dart';
+import 'live_video_screen.dart';
 
 part 'markers/map_markers.dart';
 part 'panels/fleet_vehicles_tab.dart';
 part 'panels/map_drawers.dart';
+part 'panels/vehicle_split_view.dart';
+part 'panels/map_history.dart';
+part 'panels/map_history_actions.dart';
+part 'panels/map_history_exports.dart';
+part 'panels/vehicle_overview.dart';
 part 'replay/replay_widgets.dart';
 part 'widgets/map_controls.dart';
+part 'widgets/landmark_layers.dart';
 
 const DateTimeFormatter _mapFmt = DateTimeFormatter();
 const double _mapDrawerMinChildSize = 0.28;
 const double _mapDrawerInitialChildSize = 0.42;
 const double _mapDrawerMaxChildSize = 0.78;
-const double _vehicleMarkerMinMoveMeters = 2;
-const Duration _vehicleMarkerMinMotionDuration = Duration(milliseconds: 700);
-const Duration _vehicleMarkerMaxMotionDuration = Duration(milliseconds: 3000);
-const double _vehicleMarkerTimestampDurationScale = 0.90;
-const double _vehicleMarkerSnapDistanceMeters = 5000;
 
 class LiveMapScreen extends ConsumerWidget {
   const LiveMapScreen({
@@ -101,16 +122,15 @@ class LiveMapScreen extends ConsumerWidget {
           final telemetry = liveState.telemetry;
           final vehicles = telemetry.vehicles;
 
-          return _MapPageFrame(
-            onClose: () => _handleClose(context),
-            child: _LiveMap(
+          return Scaffold(
+            backgroundColor: Colors.black,
+            body: _LiveMap(
+              onClose: () => _handleClose(context),
               vehicles: vehicles,
               allCount: telemetry.allCount,
               runningCount: telemetry.runningCount,
               stopCount: telemetry.stopCount,
               inactiveCount: telemetry.inactiveCount,
-              alerts: liveState.alerts,
-              isAlertsLoading: liveState.isAlertsLoading,
               onCreatePoiAt: scopedConfig.supportsPoi ? onCreatePoiAt : null,
               onCreateGeofenceAt:
                   scopedConfig.supportsGeofence ? onCreateGeofenceAt : null,
@@ -131,36 +151,6 @@ class LiveMapScreen extends ConsumerWidget {
   }
 }
 
-class _MapPageFrame extends StatelessWidget {
-  const _MapPageFrame({required this.child, required this.onClose});
-
-  final Widget child;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          Positioned.fill(child: child),
-          Positioned.fill(
-            child: SafeArea(
-              child: Align(
-                alignment: Alignment.topRight,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 16, right: 16),
-                  child: _CloseMapButton(onPressed: onClose),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _CloseMapButton extends StatelessWidget {
   const _CloseMapButton({required this.onPressed});
 
@@ -168,42 +158,15 @@ class _CloseMapButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Tooltip(
-      message: context.mobileText('Close map'),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          onTap: onPressed,
-          customBorder: const CircleBorder(),
-          child: Ink(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: isDark ? scheme.surface : const Color(0xFF111827),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: isDark
-                    ? scheme.outline
-                    : Colors.white.withValues(alpha: 0.10),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.22),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Icon(
-              Icons.close_rounded,
-              size: 20,
-              color: isDark ? scheme.onSurface : Colors.white,
-            ),
-          ),
+    return _MapControlSurface(
+      emphasized: true,
+      child: SizedBox.square(
+        dimension: 48,
+        child: IconButton(
+          tooltip: context.mobileText('Close map'),
+          onPressed: onPressed,
+          color: Theme.of(context).colorScheme.onPrimary,
+          icon: const Icon(Icons.close_rounded, size: 18),
         ),
       ),
     );
@@ -211,76 +174,38 @@ class _CloseMapButton extends StatelessWidget {
 }
 
 class _MapDrawerCloseButton extends StatelessWidget {
-  const _MapDrawerCloseButton({required this.onPressed});
-
+  const _MapDrawerCloseButton(
+      {required this.onPressed, this.icon = Icons.keyboard_arrow_down_rounded});
+  final IconData icon;
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Tooltip(
-      message: context.mobileText('Close drawer'),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          onTap: onPressed,
-          customBorder: const CircleBorder(),
-          child: Ink(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: isDark
-                  ? scheme.surfaceContainerHighest
-                  : const Color(0xFF111827),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: isDark
-                    ? scheme.outline
-                    : Colors.white.withValues(alpha: 0.10),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.18),
-                  blurRadius: 12,
-                  offset: const Offset(0, 5),
-                ),
-              ],
-            ),
-            child: Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 20,
-              color: isDark ? scheme.onSurface : Colors.white,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => IconButton(
+        tooltip: context.mobileText('Close drawer'),
+        onPressed: onPressed,
+        style: IconButton.styleFrom(minimumSize: const Size.square(48)),
+        icon: Icon(icon, size: 20),
+      );
 }
 
 class _LiveMap extends ConsumerStatefulWidget {
   const _LiveMap({
+    required this.onClose,
     required this.vehicles,
     required this.allCount,
     required this.runningCount,
     required this.stopCount,
     required this.inactiveCount,
-    required this.alerts,
-    required this.isAlertsLoading,
     this.onCreatePoiAt,
     this.onCreateGeofenceAt,
   });
 
+  final VoidCallback onClose;
   final List<VehicleSummary> vehicles;
   final int allCount;
   final int runningCount;
   final int stopCount;
   final int inactiveCount;
-  final List<AppNotification> alerts;
-  final bool isAlertsLoading;
   final void Function(LatLng point)? onCreatePoiAt;
   final void Function(LatLng point)? onCreateGeofenceAt;
 
@@ -389,11 +314,17 @@ class _LiveMapState extends ConsumerState<_LiveMap>
   Animation<double>? _historyCameraZoomAnimation;
   SuperadminVehicleHistory? _lastAutoFocusedHistory;
   String? _selectedHistorySegmentId;
+  bool _historyOpen = false;
+  MapHistoryTimeline? _timeline;
+  List<Polyline> _historyRoads = const [];
+  List<Polyline> _highlightedRoads = const [];
+  final _historySurfaceKey = GlobalKey();
+  Timer? _historyResize;
   bool _didFitBounds = false;
   bool _mapReady = false;
   bool _fitScheduled = false;
   bool _followScheduled = false;
-  bool _followSingleVehicle = true;
+  bool _followVehicle = true;
   int _cameraGeneration = 0;
   int? _historyRequestCameraGeneration;
   MapCamera? _savedLiveCamera;
@@ -401,28 +332,42 @@ class _LiveMapState extends ConsumerState<_LiveMap>
   MapCamera? _preReplayCamera;
   SuperadminVehicleHistory? _preReplayHistory;
   bool _isDrawerOpen = false;
-  String? _selectedLiveVehicleKey;
+  final _listSurfaceKey = GlobalKey();
+  final _mapHeaderKey = GlobalKey();
+  String? _focusedListVehicle;
+  Timer? _listResizeTimer;
+  VehicleSummary? _selection;
+  VehicleSummary? _selectedLiveVehicle;
+  String? get _selectedLiveVehicleKey => _selection == null
+      ? null
+      : _animatedVehicleKey(_selectedLiveVehicle ?? _selection!);
+  Timer? _viewportResize;
   bool _replayOpen = false;
-  bool _replayLoading = false;
-  String? _replayError;
   String? _replayVehicleName;
   List<SuperadminReplayPoint> _replayPoints = const <SuperadminReplayPoint>[];
   int _replayIndex = 0;
   bool _replayPlaying = false;
   double _replaySpeed = 1;
   Timer? _replayTimer;
-  CancelToken? _replayRequestToken;
   List<double> _replayCumulativeDistanceKm = const <double>[];
-  List<SuperadminReplayStopMarker> _replayStopMarkers =
-      const <SuperadminReplayStopMarker>[];
-  SuperadminReplayStopMarker? _selectedReplayStopMarker;
+  _ReplayStopLayer? _replayStopLayer;
+  List<Polyline> _replayRoads = const [];
+  bool _inspectingReplayStop = false;
+  final _replayHudKey = GlobalKey();
+  final _replayDockKey = GlobalKey();
   bool _isVehicleAnimationTickerActive = false;
   double _currentZoom = 11;
-  double _currentMapRotation = 0;
+  static const double _minZoom = 0;
+  static const double _maxZoom = 24;
+  static final _interactions = InteractionOptions(
+    flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+    cursorKeyboardRotationOptions: CursorKeyboardRotationOptions.disabled(),
+  );
+  bool _viewportScheduled = false;
   _MapFilter _selectedFilter = _MapFilter.all;
   _MapLayerOption _selectedMapLayer = _primaryMapLayerOptions.first;
-  Map<String, _AnimatedVehicleMotion> _animatedVehicleMotions =
-      <String, _AnimatedVehicleMotion>{};
+  Map<String, LiveMarkerMotion> _animatedVehicleMotions =
+      <String, LiveMarkerMotion>{};
   Set<String> _motionEligibleVehicleKeys = <String>{};
   Set<String> _activeAnimationKeys = <String>{};
   Duration? _lastVehicleAnimationFrame;
@@ -500,22 +445,51 @@ class _LiveMapState extends ConsumerState<_LiveMap>
       return;
     }
 
+    final previous = _selection == null
+        ? oldWidget.vehicles.firstOrNull
+        : _selectedLiveVehicle;
     _syncAnimatedVehicles(widget.vehicles, animateChanges: true);
 
-    if (_isSingleVehicleMap) {
-      _scheduleFitVehicles();
-      _scheduleSingleVehicleFollow();
-      return;
+    final selected = _selection;
+    if (selected != null) {
+      _selectedLiveVehicle = _resolveLiveVehicleSummary(
+        selectedImei: selected.imei,
+        selectedVehicle: selected,
+        liveVehicles: widget.vehicles,
+      );
     }
+    final current = _trackingVehicle;
+    if (!_followVehicle &&
+        !_historyOpen &&
+        !_replayOpen &&
+        previous != null &&
+        current != null &&
+        _hasNewTrackedFix(previous, current)) {
+      _followVehicle = true;
+    }
+    _scheduleVehicleFollow();
+  }
 
-    // Scene replacement can switch between clusters and leaves. It must never
-    // reset a camera already chosen by initial fit, cluster navigation or pan.
+  // A manual pan lasts until this vehicle reports another GPS fix. Heartbeats,
+  // address lookups and changes to other vehicles must leave the camera alone.
+  bool _hasNewTrackedFix(VehicleSummary previous, VehicleSummary current) {
+    if (!_mapPositionAvailable(previous) ||
+        !_mapPositionAvailable(current) ||
+        previous.id != current.id) {
+      return false;
+    }
+    final before = previous.locationServerTime;
+    final after = current.locationServerTime;
+    if (after != null && before != null) return after.isAfter(before);
+    return current.latitude != previous.latitude ||
+        current.longitude != previous.longitude;
   }
 
   // --- 2-second hold-to-create logic ---------------------------------------
 
   bool get _supportsMapCreate =>
-      widget.onCreatePoiAt != null || widget.onCreateGeofenceAt != null;
+      !_historyOpen &&
+      (widget.onCreatePoiAt != null || widget.onCreateGeofenceAt != null);
 
   void _onMapPointerDown(PointerDownEvent event, LatLng point) {
     if (!_supportsMapCreate) return;
@@ -598,10 +572,12 @@ class _LiveMapState extends ConsumerState<_LiveMap>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _historyResize?.cancel();
+    _viewportResize?.cancel();
     _overlayOwner.dispose();
+    _listResizeTimer?.cancel();
     _holdTimer?.cancel();
     _replayTimer?.cancel();
-    _replayRequestToken?.cancel('Map closed');
     _historyCameraAnimationController
       ..removeListener(_handleHistoryCameraAnimationTick)
       ..removeStatusListener(_handleCameraAnimationStatus)
@@ -628,22 +604,20 @@ class _LiveMapState extends ConsumerState<_LiveMap>
 
   List<VehicleSummary> _visibleVehiclesFor(List<VehicleSummary> vehicles) {
     // A status change must never hide the vehicle being tracked.
-    if (_isSingleVehicleMap) return vehicles;
-    return switch (_selectedFilter) {
-      _MapFilter.all => vehicles,
-      _MapFilter.running => vehicles
-          .where((vehicle) => !_isInactiveVehicle(vehicle))
-          .where(_isRunningVehicle)
-          .toList(growable: false),
-      _MapFilter.stop => vehicles
-          .where(
-            (vehicle) =>
-                !_isRunningVehicle(vehicle) && !_isInactiveVehicle(vehicle),
-          )
-          .toList(growable: false),
-      _MapFilter.inactive =>
-        vehicles.where(_isInactiveVehicle).toList(growable: false),
-    };
+    if (_isSingleVehicleMap || _selectedFilter == _MapFilter.all) {
+      return vehicles;
+    }
+    return vehicles.where((vehicle) {
+      if (identical(vehicle, _selectedLiveVehicle)) return true;
+      return switch (_selectedFilter) {
+        _MapFilter.all => true,
+        _MapFilter.running =>
+          !_isInactiveVehicle(vehicle) && _isRunningVehicle(vehicle),
+        _MapFilter.stop =>
+          !_isInactiveVehicle(vehicle) && !_isRunningVehicle(vehicle),
+        _MapFilter.inactive => _isInactiveVehicle(vehicle),
+      };
+    }).toList(growable: false);
   }
 
   List<VehicleSummary> _visibleMapVehicles() {
@@ -661,7 +635,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     required bool animateChanges,
   }) {
     final now = DateTime.now();
-    final nextMotions = <String, _AnimatedVehicleMotion>{};
+    final nextMotions = <String, LiveMarkerMotion>{};
     final seenKeys = <String>{};
 
     for (final vehicle in vehicles) {
@@ -673,62 +647,9 @@ class _LiveMapState extends ConsumerState<_LiveMap>
       final currentMotion = _animatedVehicleMotions[key];
       final shouldAnimate =
           animateChanges && _motionEligibleVehicleKeys.contains(key);
-      if (currentMotion != null && identical(currentMotion.vehicle, vehicle)) {
-        nextMotions[key] =
-            shouldAnimate ? currentMotion : currentMotion.settledAt(now);
-        continue;
-      }
-      if (currentMotion == null ||
-          !vehicle.hasValidLocation ||
-          !currentMotion.vehicle.hasValidLocation) {
-        nextMotions[key] = _AnimatedVehicleMotion.immediate(
-          vehicle,
-          bearingRadians: _seedVehicleBearingRadians(vehicle),
-        );
-        continue;
-      }
-
-      if (_isInactiveVehicle(vehicle)) {
-        nextMotions[key] = _AnimatedVehicleMotion.immediate(
-          vehicle,
-          bearingRadians: _seedVehicleBearingRadians(vehicle) ??
-              currentMotion.bearingRadians,
-        );
-        continue;
-      }
-
-      final settledMotion = currentMotion.settledAt(now);
-      // The controller validates GPS freshness and plausibility. Applying a
-      // second rejection here can strand the marker behind accepted telemetry.
-
-      if (!shouldAnimate) {
-        nextMotions[key] = _AnimatedVehicleMotion.immediate(
-          vehicle,
-          bearingRadians: _seedVehicleBearingRadians(vehicle) ??
-              settledMotion.bearingRadians,
-        );
-        continue;
-      }
-
-      final currentPosition = settledMotion.positionAt(now);
-      final duration = _vehicleMotionDuration(
-        fromVehicle: settledMotion.vehicle,
-        toVehicle: vehicle,
-        fromPosition: currentPosition,
-      );
-      nextMotions[key] = duration == Duration.zero
-          ? _AnimatedVehicleMotion.immediate(
-              vehicle,
-              bearingRadians: settledMotion.bearingRadians,
-            )
-          : _AnimatedVehicleMotion.animated(
-              vehicle: vehicle,
-              startLatitude: currentPosition.latitude,
-              startLongitude: currentPosition.longitude,
-              startedAt: now,
-              duration: duration,
-              previousBearingRadians: settledMotion.bearingRadians,
-            );
+      nextMotions[key] =
+          currentMotion?.update(vehicle, now, animate: shouldAnimate) ??
+              LiveMarkerMotion.initial(vehicle);
     }
 
     _animatedVehicleMotions = nextMotions;
@@ -764,7 +685,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     // map layers (tiles, geofences, POIs, routes, history, replay) do not
     // rebuild on every animation frame.
     _vehicleMotionFrameNotifier.value = now;
-    _followSingleVehicleAt(now);
+    _followVehicleAt(now);
 
     _activeAnimationKeys.removeWhere(
       (key) => _animatedVehicleMotions[key]?.isAnimatingAt(now) != true,
@@ -793,31 +714,28 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     _isVehicleAnimationTickerActive = false;
   }
 
-  bool get _isMapOrientationDefault =>
-      _normalizedMapRotation(_currentMapRotation).abs() < 0.5;
+  void _zoomBy(double step) {
+    if (!_mapReady) return;
+    final camera = _mapController.camera;
+    final zoom = (camera.zoom + step).clamp(_minZoom, _maxZoom).toDouble();
+    if (zoom == camera.zoom) return;
 
-  double _normalizedMapRotation(double rotation) {
-    if (!rotation.isFinite) {
-      return 0;
-    }
-
-    final normalized = ((rotation + 180) % 360) - 180;
-    return normalized == -180 ? 180 : normalized;
+    // Changing magnification alone should not pause vehicle follow.
+    _mapController.move(camera.center, zoom, id: 'map-zoom-step');
+    _rememberCameraChoice(_mapController.camera, follow: _followVehicle);
   }
 
-  void _resetMapOrientation() {
-    try {
-      final didReset = _mapController.rotate(0, id: 'north-reset');
-      if (!mounted || (!didReset && _isMapOrientationDefault)) {
-        return;
-      }
-
-      setState(() {
-        _currentMapRotation = 0;
-      });
-    } catch (_) {
-      // Future-proof fallback: if rotation is disabled or unsupported by the
-      // active flutter_map configuration, leave the current camera unchanged.
+  void _rememberCameraChoice(MapCamera position, {required bool follow}) {
+    _cancelHold();
+    _historyCameraAnimationController.stop();
+    _cameraGeneration++;
+    // Do not overwrite a manual camera change when GPS or history arrives.
+    _didFitBounds = true;
+    if (_savedLiveCamera == null || _replayOpen) return;
+    final historyState = ref.read(liveMapVehicleHistoryControllerProvider);
+    if (historyState.isLoading && historyState.history == null) {
+      _savedLiveCamera = position;
+      _savedLiveFollow = follow;
     }
   }
 
@@ -838,7 +756,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
   }
 
   void _openDrawer() {
-    if (_isDrawerOpen) {
+    if (!mounted || _isDrawerOpen) {
       return;
     }
 
@@ -853,157 +771,135 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     }
 
     FocusScope.of(context).unfocus();
+    _listResizeTimer?.cancel();
+    _focusedListVehicle = null;
     setState(() {
       _isDrawerOpen = false;
     });
   }
 
-  Future<void> _openVehicleDrawer(VehicleSummary vehicle) {
-    if (!mounted) return Future<void>.value();
-    final selectedImei = vehicle.imei.trim();
-    final container = ProviderScope.containerOf(context, listen: false);
-    return OpenVtsBottomSheet.show<void>(
-      context: context,
-      initialChildSize: 0.52,
-      minChildSize: 0.34,
-      maxChildSize: 0.92,
-      snap: true,
-      draggableChildBuilder: (context, scrollController) {
-        return _ScopedMapOverlay(
-          owner: _overlayOwner,
-          container: container,
-          child: _VehicleBottomDrawer(
-            selectedImei: selectedImei,
-            initialVehicle: vehicle,
-            onReplayRequested: _handleReplayRequested,
-            replayLoading: _replayLoading,
-            replayError: _replayError,
-            scrollController: scrollController,
-          ),
-        );
-      },
+  void _closeVehicleDrawer() {
+    if (_selection == null) return;
+    FocusScope.of(context).unfocus();
+    _historyCameraAnimationController.stop();
+    _cameraGeneration++;
+    setState(() {
+      _selection = null;
+      _selectedLiveVehicle = null;
+    });
+    if (!_isSingleVehicleMap) {
+      unawaited(ref
+          .read(liveMapControllerProvider.notifier)
+          .selectFleetVehicle(null));
+    }
+  }
+
+  void _openReplay(VehicleSummary vehicle, List<SuperadminReplayPoint> points) {
+    // Ignore a request that finishes during the panel's exit animation.
+    if (!mounted || _selection == null || points.isEmpty) return;
+    _closeVehicleDrawer();
+    final cameraGeneration = _cameraGeneration;
+    final imei = vehicle.imei.trim();
+    _replayTimer?.cancel();
+    _saveLiveCamera();
+    if (_isSingleVehicleMap && _mapReady) {
+      _preReplayCamera = _mapController.camera;
+      _preReplayHistory =
+          ref.read(liveMapVehicleHistoryControllerProvider).history;
+    }
+    final cumulativeDistanceKm = _buildReplayCumulativeDistanceKm(points);
+    final stopLayer = _buildReplayStops(points, imei);
+    final roads = _replayRoadPolylines(points);
+    setState(() {
+      _isDrawerOpen = false;
+      _replayOpen = true;
+      _replayVehicleName = _vehicleDisplayName(vehicle);
+      _replayPoints = points;
+      _replayIndex = 0;
+      _replayPlaying = false;
+      _replaySpeed = 1;
+      _replayCumulativeDistanceKm = cumulativeDistanceKm;
+      _replayStopLayer = stopLayer;
+      _replayRoads = roads;
+    });
+
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          cameraGeneration != _cameraGeneration ||
+          !_replayOpen ||
+          !identical(_replayPoints, points)) {
+        return;
+      }
+
+      _focusReplayPoints(points);
+    });
+  }
+
+  _ReplayStopLayer? _buildReplayStops(
+      List<SuperadminReplayPoint> points, String imei) {
+    final history = ref.read(liveMapVehicleHistoryControllerProvider);
+    final request = history.hasHistory ? history.request : null;
+    final minutes = request != null && request.imei == imei
+        ? request.stopMinutes
+        : historyStopMinutes;
+    final stops = replayStopLocations(points,
+        minimumSeconds: math.max(historyStopMinutes, minutes) * 60);
+    if (stops.isEmpty) return null;
+    return _ReplayStopLayer(
+      stops: stops,
+      onTap: (location) => _inspectReplayStop(location, imei),
     );
   }
 
-  Future<_ReplayRequestResult> _handleReplayRequested(
-    _ReplayRequest request,
-  ) async {
-    if (!mounted) {
-      return const _ReplayRequestResult(
-        errorMessage: 'This tracking view is closed.',
-      );
-    }
-    final imei = request.vehicle.imei.trim();
-    if (imei.isEmpty) {
-      const message = 'Vehicle IMEI is required to get replay.';
-      if (mounted) {
-        setState(() {
-          _replayLoading = false;
-          _replayError = message;
-        });
-      }
-      return const _ReplayRequestResult(errorMessage: message);
-    }
-
-    final cameraGeneration = _cameraGeneration;
-    _replayRequestToken?.cancel('Replay selection changed');
-    final token = _replayRequestToken = CancelToken();
-    setState(() {
-      _replayLoading = true;
-      _replayError = null;
-      _selectedReplayStopMarker = null;
-    });
-
+  Future<void> _inspectReplayStop(
+      ReplayStopLocation location, String imei) async {
+    if (!mounted || !_replayOpen || _inspectingReplayStop) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    _inspectingReplayStop = true;
+    _historyCameraAnimationController.stop();
     try {
-      final replay = await ref
-          .read(liveMapVehicleControllerProvider)
-          .getVehicleReplayByImei(
-            imei: imei,
-            from: request.from,
-            to: request.to,
-            maxPoints: 5000,
-            cancelToken: token,
-          );
-
-      if (!mounted ||
-          token.isCancelled ||
-          !identical(token, _replayRequestToken)) {
-        return const _ReplayRequestResult(errorMessage: null);
-      }
-
-      final points = replay.points;
-      if (points.isEmpty) {
-        const message = 'No replay data found for this range.';
-        setState(() {
-          _replayLoading = false;
-          _replayError = message;
-          _selectedReplayStopMarker = null;
-        });
-        return const _ReplayRequestResult(errorMessage: message);
-      }
-
-      _replayTimer?.cancel();
-      _saveLiveCamera();
-      if (_isSingleVehicleMap && _mapReady) {
-        _preReplayCamera = _mapController.camera;
-        _preReplayHistory =
-            ref.read(liveMapVehicleHistoryControllerProvider).history;
-      }
-      final cumulativeDistanceKm = _buildReplayCumulativeDistanceKm(points);
-      final stopMarkers = _deriveReplayStopMarkers(points);
-      setState(() {
-        _isDrawerOpen = false;
-        _replayOpen = true;
-        _replayLoading = false;
-        _replayError = null;
-        _replayVehicleName = _vehicleDisplayName(request.vehicle);
-        _replayPoints = points;
-        _replayIndex = 0;
-        _replayPlaying = false;
-        _replaySpeed = 1;
-        _replayCumulativeDistanceKm = cumulativeDistanceKm;
-        _replayStopMarkers = stopMarkers;
-        _selectedReplayStopMarker = null;
-      });
-
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (!mounted ||
-            cameraGeneration != _cameraGeneration ||
-            !_replayOpen ||
-            !identical(_replayPoints, points)) {
-          return;
-        }
-
-        _focusReplayPoints(points);
-      });
-
-      return const _ReplayRequestResult(started: true);
-    } catch (error) {
-      if (token.isCancelled || !identical(token, _replayRequestToken)) {
-        return const _ReplayRequestResult();
-      }
-      final message = _replayLoadErrorMessage(error);
-      if (mounted) {
-        setState(() {
-          _replayLoading = false;
-          _replayError = message;
-        });
-      }
-      return _ReplayRequestResult(errorMessage: message);
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: false,
+        constraints: BoxConstraints(
+            maxWidth: 540, maxHeight: MediaQuery.sizeOf(context).height * .65),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+        builder: (_) => _ScopedMapOverlay(
+          owner: _overlayOwner,
+          container: container,
+          child: _ReplayStopDetails(location: location, imei: imei),
+        ),
+      );
+    } finally {
+      _inspectingReplayStop = false;
     }
   }
 
   void _focusReplayPoints(List<SuperadminReplayPoint> points) {
-    _focusHistoryPoints(
-      _replayPathLatLngs(points),
-      singleZoom: 17,
-      maxZoom: 17,
-      padding: const EdgeInsets.all(56),
+    final size = _mapController.camera.nonRotatedSize;
+    final safe = MediaQuery.paddingOf(context);
+    final hud = _replayHudKey.currentContext?.size?.height ?? 0;
+    final dock = _replayDockKey.currentContext?.size?.height ?? 0;
+    // Keep the pin head (48 dp above its coordinate) below the HUD.
+    final padding = EdgeInsets.fromLTRB(
+      math.min(size.x * .24, safe.left + 42),
+      math.min(size.y * .44, safe.top + hud + 54),
+      math.min(size.x * .30, safe.right + 92),
+      math.min(size.y * .44, safe.bottom + dock + 30),
     );
+    _focusHistoryPoints(_replayPathLatLngs(points),
+        singleZoom: 17, maxZoom: 17, padding: padding);
   }
 
   void _focusReplayPointAtIndex(int index, {bool immediate = false}) {
-    if (!mounted || !_replayOpen || _replayPoints.isEmpty) {
+    if (!mounted ||
+        !_replayOpen ||
+        _inspectingReplayStop ||
+        _replayPoints.isEmpty) {
       return;
     }
 
@@ -1146,16 +1042,14 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     _preReplayHistory = null;
     setState(() {
       _replayOpen = false;
-      _replayLoading = false;
-      _replayError = null;
       _replayVehicleName = null;
       _replayPoints = const <SuperadminReplayPoint>[];
       _replayIndex = 0;
       _replayPlaying = false;
       _replaySpeed = 1;
       _replayCumulativeDistanceKm = const <double>[];
-      _replayStopMarkers = const <SuperadminReplayStopMarker>[];
-      _selectedReplayStopMarker = null;
+      _replayStopLayer = null;
+      _replayRoads = const [];
       if (!_isSingleVehicleMap) _didFitBounds = false;
     });
     if (_isSingleVehicleMap) {
@@ -1184,52 +1078,136 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     }
   }
 
-  Future<void> _handleVehicleMarkerTap(VehicleSummary vehicle) async {
-    final controller = ref.read(liveMapControllerProvider.notifier);
-    final current = await controller.selectFleetVehicle(vehicle);
-    if (!mounted || current == null) return;
-    vehicle = current;
-    _focusVehicle(vehicle);
-    setState(() {
-      _selectedLiveVehicleKey = _animatedVehicleKey(vehicle);
-    });
-    try {
-      await _openVehicleDrawer(vehicle);
-    } finally {
-      if (mounted) {
-        unawaited(controller.selectFleetVehicle(null));
-        setState(() {
-          _selectedLiveVehicleKey = null;
-        });
-        _scheduleSingleVehicleFollow();
-      }
-    }
-  }
-
-  void _focusVehicle(VehicleSummary vehicle) {
-    if (!vehicle.hasValidLocation) {
+  void _focusDirectoryVehicle(VehicleSummary vehicle) {
+    if (!_isDrawerOpen || !_mapReady) return;
+    if (!_mapPositionAvailable(vehicle)) {
+      FocusScope.of(context).unfocus();
+      ToastHelper.showInfo(
+        vehicle.licenseBlocked || vehicle.serviceBlocked
+            ? context.widgetL10n.fleetRestricted
+            : context.widgetL10n.mobileVehicleNoLocation,
+        context: context,
+      );
       return;
     }
 
-    final targetZoom = _isSingleVehicleMap
-        ? _mapController.camera.zoom
-        : math.max(_currentZoom, 16.6);
-    final targetCenter = LatLng(vehicle.latitude, vehicle.longitude);
+    // Keep search, paging and scroll position alive for the next selection.
+    FocusScope.of(context).unfocus();
+    _listResizeTimer?.cancel();
+    _focusedListVehicle = fleetVehicleKey(vehicle);
+    final camera = _mapController.camera;
+    _rememberCameraChoice(camera, follow: _followVehicle);
     _animateMapCameraTo(
-      targetCenter,
-      targetZoom,
-      offset: _vehicleFocusOffset(),
+      LatLng(vehicle.latitude, vehicle.longitude),
+      _isSingleVehicleMap ? camera.zoom : math.max(camera.zoom, 18.0),
+      offset: _listFocusOffset(),
     );
   }
 
-  Offset _vehicleFocusOffset() {
-    final size = MediaQuery.sizeOf(context);
-    final heightFactor = size.height < 760 ? 0.11 : 0.14;
-    final maxShift = size.width < 390 ? 96.0 : 124.0;
-    final shift = (size.height * heightFactor).clamp(56.0, maxShift);
+  // Compute the center of the exposed map, including safe areas and the
+  // actual height of the list. The camera itself still fills the entire map.
+  Offset _listFocusOffset() {
+    final map = context.findRenderObject();
+    final sheet = _listSurfaceKey.currentContext?.findRenderObject();
+    final header = _mapHeaderKey.currentContext?.findRenderObject();
+    if (map is! RenderBox ||
+        sheet is! RenderBox ||
+        header is! RenderBox ||
+        !map.hasSize ||
+        !sheet.hasSize ||
+        !header.hasSize) {
+      return Offset.zero;
+    }
+    final top =
+        header.localToGlobal(Offset(0, header.size.height), ancestor: map).dy;
+    final bottom = sheet.localToGlobal(Offset.zero, ancestor: map).dy;
+    return Offset(0, (math.min(top, bottom) + bottom - map.size.height) / 2);
+  }
 
-    // Negative Y offset keeps the marker in the visible area above drawers.
-    return Offset(0, -shift);
+  @override
+  void didChangeMetrics() {
+    // A single result can keep its height even while the keyboard hides.
+    _scheduleListFocus();
+  }
+
+  bool _listResized(SizeChangedLayoutNotification notification) {
+    _scheduleListFocus();
+    return false;
+  }
+
+  void _scheduleListFocus() {
+    final key = _focusedListVehicle;
+    if (!_isDrawerOpen || key == null) return;
+    // Let a drag or the keyboard transition settle before moving the camera.
+    _listResizeTimer?.cancel();
+    _listResizeTimer = Timer(const Duration(milliseconds: 120), () {
+      if (!mounted ||
+          !_isDrawerOpen ||
+          !_mapReady ||
+          key != _focusedListVehicle ||
+          _replayOpen) {
+        return;
+      }
+      final rows = ref.read(liveMapControllerProvider).fleet?.directory ??
+          widget.vehicles;
+      final current =
+          rows.where((row) => fleetVehicleKey(row) == key).firstOrNull;
+      if (current == null || !_mapPositionAvailable(current)) return;
+      final camera = _mapController.camera;
+      _animateMapCameraTo(
+        LatLng(current.latitude, current.longitude),
+        _isSingleVehicleMap ? camera.zoom : math.max(camera.zoom, 18.0),
+        offset: _listFocusOffset(),
+      );
+    });
+  }
+
+  void _handleVehicleMarkerTap(VehicleSummary vehicle) {
+    if (!_mapReady || _historyOpen || _replayOpen) return;
+    _cancelHold();
+    final changed = _selectedLiveVehicleKey != _animatedVehicleKey(vehicle);
+    setState(() {
+      _selection = vehicle;
+      _selectedLiveVehicle = vehicle;
+      _followVehicle = true;
+    });
+    _recenterVehicle(zoomToSelection: changed && !_isSingleVehicleMap);
+    // The marker is already in the current authorized scene. Enrich it
+    // independently so a slow response can never take control of the camera.
+    if (changed && !_isSingleVehicleMap) {
+      unawaited(ref
+          .read(liveMapControllerProvider.notifier)
+          .selectFleetVehicle(vehicle));
+    }
+  }
+
+  VehicleSummary? get _trackingVehicle => _selection != null
+      ? _selectedLiveVehicle
+      : _isSingleVehicleMap
+          ? widget.vehicles.firstOrNull
+          : null;
+
+  LatLng? _trackingPoint(DateTime now) {
+    final vehicle = _trackingVehicle;
+    if (vehicle == null || !hasRenderableFleetLocation(vehicle)) return null;
+    return _animatedVehicleMotions[_animatedVehicleKey(vehicle)]
+            ?.positionAt(now) ??
+        LatLng(vehicle.latitude, vehicle.longitude);
+  }
+
+  void _recenterVehicle({bool zoomToSelection = false}) {
+    if (!_mapReady) return;
+    final point = _trackingPoint(DateTime.now());
+    if (point == null) return;
+    final camera = _mapController.camera;
+    if (!_followVehicle) setState(() => _followVehicle = true);
+    _rememberCameraChoice(camera, follow: true);
+    // Fleet overview can span a whole region. Focus at street level once,
+    // without undoing a closer zoom or changing it on subsequent packets.
+    final zoom = zoomToSelection ? math.max(camera.zoom, 17.0) : camera.zoom;
+    if (camera.center != point || camera.zoom != zoom) {
+      _animateMapCameraTo(point, zoom);
+    }
   }
 
   Future<void> _openLayerDrawer() {
@@ -1317,16 +1295,36 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     );
   }
 
+  EdgeInsets _fleetFitPadding() {
+    final size = _mapController.camera.nonRotatedSize;
+    final safe = MediaQuery.paddingOf(context);
+    final header = _mapHeaderKey.currentContext?.findRenderObject();
+    final headerHeight = header is RenderBox && header.hasSize
+        ? math.max(64.0, header.size.height)
+        : 64.0;
+    // Leave space for marker edges outside the filters, side controls
+    // and list button. Cap insets for short screens and split view.
+    final margin = size.x >= 1100 ? 72.0 : 32.0;
+    return EdgeInsets.fromLTRB(
+      math.min(size.x * .3, safe.left + margin),
+      math.min(size.y * .4, safe.top + headerHeight + margin),
+      math.min(size.x * .3, safe.right + 64 + margin),
+      math.min(size.y * .35, safe.bottom + 62 + margin),
+    );
+  }
+
   void _scheduleFitVehicles() {
-    final visibleVehicles = _visibleMapVehicles();
-    final fleetBounds = ref.read(liveMapControllerProvider).fleet?.bounds;
+    final fleet = ref.read(liveMapControllerProvider).fleet;
     if (!_mapReady ||
         _replayOpen ||
+        _historyOpen ||
         ref.read(liveMapVehicleHistoryControllerProvider).isLoading ||
         ref.read(liveMapVehicleHistoryControllerProvider).history != null ||
         _didFitBounds ||
         _fitScheduled ||
-        (visibleVehicles.isEmpty && fleetBounds == null)) {
+        (fleet != null
+            ? fleet.bounds == null
+            : _visibleMapVehicles().isEmpty)) {
       return;
     }
 
@@ -1337,34 +1335,37 @@ class _LiveMapState extends ConsumerState<_LiveMap>
       if (!mounted ||
           generation != _cameraGeneration ||
           _replayOpen ||
+          _historyOpen ||
           ref.read(liveMapVehicleHistoryControllerProvider).isLoading ||
           ref.read(liveMapVehicleHistoryControllerProvider).history != null) {
         return;
       }
-      final currentVehicles = _visibleMapVehicles();
-      final fleetBounds = ref.read(liveMapControllerProvider).fleet?.bounds;
-      if (currentVehicles.isEmpty && fleetBounds == null) {
-        return;
+      // A map-v2 scene contains only the current viewport. Only its matching
+      // summary describes the whole fleet, including offscreen clusters.
+      final fleet = ref.read(liveMapControllerProvider).fleet;
+      final fleetBounds = fleet?.bounds;
+      final LatLngBounds bounds;
+      if (fleet != null) {
+        if (fleetBounds == null) return;
+        bounds = LatLngBounds(LatLng(fleetBounds[1], fleetBounds[0]),
+            LatLng(fleetBounds[3], fleetBounds[2]));
+      } else {
+        final points = _visibleMapVehicles()
+            .map((vehicle) => LatLng(vehicle.latitude, vehicle.longitude))
+            .toList(growable: false);
+        if (points.isEmpty) return;
+        if (points.length == 1) {
+          _mapController.move(points.first, _isSingleVehicleMap ? 16 : 13.4);
+          _didFitBounds = true;
+          return;
+        }
+        bounds = LatLngBounds.fromPoints(points);
       }
 
-      final points = currentVehicles
-          .map((vehicle) => LatLng(vehicle.latitude, vehicle.longitude))
-          .toList(growable: false);
-
-      if (points.length == 1 && fleetBounds == null) {
-        _mapController.move(points.first, _isSingleVehicleMap ? 16 : 13.4);
-        _didFitBounds = true;
-        return;
-      }
-
-      final isWide = MediaQuery.sizeOf(context).width >= 1100;
       _mapController.fitCamera(
         CameraFit.bounds(
-          bounds: fleetBounds == null
-              ? LatLngBounds.fromPoints(points)
-              : LatLngBounds(LatLng(fleetBounds[1], fleetBounds[0]),
-                  LatLng(fleetBounds[3], fleetBounds[2])),
-          padding: isWide ? const EdgeInsets.all(72) : const EdgeInsets.all(40),
+          bounds: bounds,
+          padding: _fleetFitPadding(),
           maxZoom: 14.5,
         ),
       );
@@ -1374,6 +1375,20 @@ class _LiveMapState extends ConsumerState<_LiveMap>
 
   bool get _isSingleVehicleMap =>
       ref.read(currentLiveMapVehicleTargetProvider) != null;
+
+  // Gestures and camera animations can emit multiple positions per frame.
+  // The fleet controller only needs the last camera, never intermediate ones.
+  void _scheduleFleetViewport() {
+    if (_viewportScheduled ||
+        ref.read(liveMapControllerProvider).fleet == null) {
+      return;
+    }
+    _viewportScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _viewportScheduled = false;
+      if (mounted) _sendFleetViewport();
+    });
+  }
 
   void _sendFleetViewport() {
     if (!_mapReady || !mounted) return;
@@ -1393,78 +1408,56 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     );
   }
 
-  bool get _canFollowSingleVehicle =>
-      _isSingleVehicleMap &&
+  bool get _canFollowVehicle =>
+      (_isSingleVehicleMap || _selection != null) &&
       _mapReady &&
       _didFitBounds &&
-      _followSingleVehicle &&
+      _followVehicle &&
       !_replayOpen &&
+      !_historyOpen &&
       ref.read(liveMapVehicleHistoryControllerProvider).history == null;
 
-  void _scheduleSingleVehicleFollow() {
-    if (!_canFollowSingleVehicle || _followScheduled) return;
+  void _scheduleVehicleFollow() {
+    if (!_canFollowVehicle || _followScheduled) return;
     _followScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _followScheduled = false;
-      if (mounted) _followSingleVehicleAt(DateTime.now());
+      if (mounted) _followVehicleAt(DateTime.now());
     });
   }
 
-  void _followSingleVehicleAt(DateTime now) {
-    if (!_canFollowSingleVehicle ||
-        _historyCameraAnimationController.isAnimating) {
+  void _followVehicleAt(DateTime now) {
+    if (!_canFollowVehicle || _historyCameraAnimationController.isAnimating) {
       return;
     }
-    final vehicles = _visibleMapVehicles();
-    if (vehicles.isEmpty) return;
-    final vehicle = vehicles.first;
-    final point =
-        _animatedVehicleMotions[_animatedVehicleKey(vehicle)]?.positionAt(
-              now,
-            ) ??
-            LatLng(vehicle.latitude, vehicle.longitude);
+    final point = _trackingPoint(now);
+    if (point == null) return;
     final camera = _mapController.camera;
-    _mapController.move(
-      point,
-      camera.zoom,
-      offset:
-          _selectedLiveVehicleKey == null ? Offset.zero : _vehicleFocusOffset(),
-      id: 'single-vehicle-follow',
-    );
-  }
-
-  void _toggleSingleVehicleFollow() {
-    _historyCameraAnimationController.stop();
-    _cameraGeneration++;
-    setState(() => _followSingleVehicle = !_followSingleVehicle);
-    if (_followSingleVehicle) {
-      // Recenter at the user's zoom even when GPS first arrived after a pan.
-      _didFitBounds = true;
-      _followSingleVehicleAt(DateTime.now());
-    }
+    if (camera.center == point) return;
+    _mapController.move(point, camera.zoom, id: 'live-vehicle-follow');
   }
 
   void _saveLiveCamera() {
-    if (!_isSingleVehicleMap ||
+    if ((!_isSingleVehicleMap && !_historyOpen) ||
         !_mapReady ||
         !_didFitBounds ||
         _savedLiveCamera != null) {
       return;
     }
     _savedLiveCamera = _mapController.camera;
-    _savedLiveFollow = _followSingleVehicle;
+    _savedLiveFollow = _followVehicle;
   }
 
   void _restoreLiveCamera() {
     final camera = _savedLiveCamera;
-    if (!_isSingleVehicleMap || !_mapReady || camera == null) return;
+    if (!_mapReady || camera == null) return;
     _historyCameraAnimationController.stop();
     _cameraGeneration++;
     _savedLiveCamera = null;
-    _followSingleVehicle = _savedLiveFollow;
+    _followVehicle = _savedLiveFollow;
     _mapController.rotate(camera.rotation);
     _mapController.move(camera.center, camera.zoom, id: 'restore-live-camera');
-    _scheduleSingleVehicleFollow();
+    _scheduleVehicleFollow();
   }
 
   void _focusCluster(FleetMarkerGroup cluster) {
@@ -1472,6 +1465,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
       return;
     }
 
+    _closeVehicleDrawer();
     // Coincident depot vehicles cannot be separated by zooming. Expose the
     // full searchable list so each vehicle remains accessible.
     final coincident =
@@ -1621,7 +1615,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
           showRipple: _visualSettings.ripple &&
               (showAmbientRipple || group.key == _selectedLiveVehicleKey),
           status: _vehicleMarkerStatus(vehicle),
-          headingRadians: motion?.bearingRadians,
+          headingRadians: motion?.bearingAt(frameNow),
           motionProgress: motion?.progressAt(frameNow) ?? 1,
           isInMotion: motion?.isAnimatingAt(frameNow) ?? false,
           onTap: replayActive ? () {} : () => _handleVehicleMarkerTap(vehicle),
@@ -1635,6 +1629,14 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     SuperadminVehicleHistoryState next,
   ) {
     final history = next.history;
+    if (!identical(_timeline?.history, history)) {
+      _timeline = history == null ? null : MapHistoryTimeline(history);
+      _highlightedRoads = const [];
+      _historyRoads = [
+        if (history != null)
+          for (final leg in historyLegs(history)) ..._historyRoadPolylines(leg)
+      ];
+    }
     if (next.isLoading && previous?.isLoading != true) {
       _historyRequestCameraGeneration = _cameraGeneration;
       _saveLiveCamera();
@@ -1645,7 +1647,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     }
 
     if (history == null) {
-      if (!next.isLoading && _isSingleVehicleMap) {
+      if (!next.isLoading && _isSingleVehicleMap && !_historyOpen) {
         _restoreLiveCamera();
         _scheduleFitVehicles();
       }
@@ -1681,6 +1683,10 @@ class _LiveMapState extends ConsumerState<_LiveMap>
         return;
       }
 
+      if (_historyOpen) {
+        _focusTimeline();
+        return;
+      }
       _focusHistoryPoints(
         _historyPathLatLngs(history),
         singleZoom: 17,
@@ -1706,7 +1712,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
 
   void _handleCameraAnimationStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed && mounted) {
-      _scheduleSingleVehicleFollow();
+      _scheduleVehicleFollow();
     }
   }
 
@@ -1776,8 +1782,10 @@ class _LiveMapState extends ConsumerState<_LiveMap>
       return;
     }
 
-    if (points.length == 1) {
-      _animateMapCameraTo(points.first, singleZoom);
+    if (points.length == 1 || points.every((point) => point == points.first)) {
+      _animateMapCameraTo(points.first, singleZoom,
+          offset: Offset((padding.left - padding.right) / 2,
+              (padding.top - padding.bottom) / 2));
       return;
     }
 
@@ -1796,22 +1804,89 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     }
   }
 
-  void _selectHistoryTarget(String id, List<LatLng> focusPoints) {
-    if (_selectedHistorySegmentId != id) {
-      setState(() {
-        _selectedHistorySegmentId = id;
-      });
+  void _showHistory(VehicleSummary vehicle, DateTime day) {
+    if (!mounted) return;
+    _closeVehicleDrawer();
+    final range = historyDay(day, DateTime.now());
+    final options = _historyOpen
+        ? ref.read(liveMapVehicleHistoryControllerProvider).request
+        : null;
+    _historyCameraAnimationController.stop();
+    _historyResize?.cancel();
+    if (!_historyOpen) {
+      _cancelHold();
+      setState(() => _historyOpen = true);
+      _saveLiveCamera();
     }
-
-    _focusHistoryPoints(focusPoints);
+    unawaited(ref
+        .read(liveMapVehicleHistoryControllerProvider.notifier)
+        .loadHistory(SuperadminVehicleHistoryRequest(
+            vehicle: vehicle,
+            from: range.from,
+            to: range.to,
+            stopMinutes: options?.stopMinutes ?? historyStopMinutes,
+            overspeedKph: options?.overspeedKph)));
   }
 
-  void _handleHistoryEntrySelected(_HistoryTimelineEntry entry) {
-    if (entry.focusPoints.isEmpty) {
-      return;
-    }
+  void _clearHistory() {
+    _historyResize?.cancel();
+    _historyCameraAnimationController.stop();
+    setState(() => _historyOpen = false);
+    ref.read(liveMapVehicleHistoryControllerProvider.notifier).clearHistory();
+    _restoreLiveCamera();
+    _scheduleFitVehicles();
+  }
 
-    _selectHistoryTarget(_historyTimelineEntryId(entry), entry.focusPoints);
+  EdgeInsets _historyPadding() {
+    final map = context.findRenderObject();
+    final sheet = _historySurfaceKey.currentContext?.findRenderObject();
+    if (map is! RenderBox ||
+        sheet is! RenderBox ||
+        !map.hasSize ||
+        !sheet.hasSize) {
+      return const EdgeInsets.all(76);
+    }
+    final bottom = sheet.localToGlobal(Offset.zero, ancestor: map).dy;
+    final top = math.min(bottom * .42, MediaQuery.paddingOf(context).top + 72);
+    final margin = math.min(60.0, (bottom - top) * .24);
+    return EdgeInsets.fromLTRB(38, top + margin, map.size.width < 270 ? 24 : 38,
+        map.size.height - bottom + margin);
+  }
+
+  void _focusTimeline() {
+    final timeline = _timeline;
+    if (!_historyOpen || timeline == null) return;
+    final row = timeline.byId[_selectedHistorySegmentId];
+    _focusHistoryPoints(timeline.focus(row), padding: _historyPadding());
+  }
+
+  bool _historyResized(SizeChangedLayoutNotification notification) {
+    _historyResize?.cancel();
+    final generation = _cameraGeneration;
+    _historyResize = Timer(const Duration(milliseconds: 140), () {
+      if (mounted && generation == _cameraGeneration) _focusTimeline();
+    });
+    return false;
+  }
+
+  void _selectHistoryTarget(String id) {
+    setState(() => _selectedHistorySegmentId =
+        _selectedHistorySegmentId == id ? null : id);
+    final selected = _timeline?.byId[_selectedHistorySegmentId];
+    _highlightedRoads = [
+      if (selected != null && selected.running)
+        for (final leg in historyLegs(_timeline!.history, selected))
+          ..._historyRoadPolylines(leg, selected: true),
+    ];
+    if (_historyOpen) {
+      _focusTimeline();
+    } else {
+      final timeline = _timeline;
+      if (timeline != null) {
+        _focusHistoryPoints(
+            timeline.focus(timeline.byId[_selectedHistorySegmentId]));
+      }
+    }
   }
 
   @override
@@ -1822,37 +1897,17 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     );
     final vehicleTarget = ref.watch(currentLiveMapVehicleTargetProvider);
 
-    final history = ref.watch(liveMapVehicleHistoryControllerProvider).history;
-    final geofencesAsync = _visualSettings.geofence
-        ? ref.watch(liveMapGeofencesProvider)
-        : const AsyncData<List<SuperadminMapGeofence>>(
-            <SuperadminMapGeofence>[],
-          );
-    final poisAsync = _visualSettings.poi
-        ? ref.watch(liveMapPoisProvider)
-        : const AsyncData<List<SuperadminMapPoi>>(<SuperadminMapPoi>[]);
-    final routesAsync = _visualSettings.route
-        ? ref.watch(liveMapRoutesProvider)
-        : const AsyncData<List<SuperadminMapRoute>>(<SuperadminMapRoute>[]);
-
-    final geofences =
-        geofencesAsync.valueOrNull ?? const <SuperadminMapGeofence>[];
-    final pois = poisAsync.valueOrNull ?? const <SuperadminMapPoi>[];
-    final routes = routesAsync.valueOrNull ?? const <SuperadminMapRoute>[];
+    final historyState = ref.watch(liveMapVehicleHistoryControllerProvider);
+    final history = historyState.history;
     // The fleet layer derives viewport groups inside FlutterMap, where camera
     // changes rebuild that layer independently of drawers and static overlays.
     final visibleMapVehicles = _visibleMapVehicles();
     final replayActive = _replayOpen && _replayPoints.isNotEmpty;
-    final replayPathPoints =
-        replayActive ? _replayPathLatLngs(_replayPoints) : const <LatLng>[];
-    final replayVisitedPoints = replayActive
-        ? _replayVisitedPathLatLngs(_replayPoints, _replayIndex)
-        : const <LatLng>[];
-    final replayRoadPolylines = _historyRoadPolylines(replayPathPoints);
-    final replayVisitedRoadPolylines = _historyRoadPolylines(
-      replayVisitedPoints,
-      selected: true,
-    );
+    final replayRoadPolylines =
+        replayActive ? _replayRoads : const <Polyline>[];
+    final replayVisitedRoadPolylines = replayActive
+        ? _replayRoadPolylines(_replayPoints, through: _replayIndex)
+        : const <Polyline>[];
     final replayStartPoint = replayActive ? _replayPoints.first : null;
     final replayEndPoint = replayActive ? _replayPoints.last : null;
     final replayCurrentPoint = replayActive
@@ -1871,70 +1926,28 @@ class _LiveMapState extends ConsumerState<_LiveMap>
             point: replayCurrentPoint,
             cumulativeDistanceKm: replayCumulativeTripDistanceKm,
           );
-    final selectedReplayStopMarker =
-        replayActive && _replayStopMarkers.contains(_selectedReplayStopMarker)
-            ? _selectedReplayStopMarker
-            : null;
-    final routePolylines = routes
-        .where((route) => route.hasPath)
-        .map(
-          (route) => Polyline(
-            points: route.path,
-            strokeWidth: 4.5,
-            color: const Color(0xFF155EEF).withValues(alpha: 0.88),
-          ),
-        )
-        .toList(growable: false);
-    final geofencePolygons = geofences
-        .where((geofence) => !geofence.isCircle && geofence.points.length >= 3)
-        .map(
-          (geofence) => Polygon(
-            points: geofence.points,
-            color: const Color(0xFF16A34A).withValues(alpha: 0.12),
-            borderColor: const Color(0xFF15803D).withValues(alpha: 0.88),
-            borderStrokeWidth: 2.2,
-          ),
-        )
-        .toList(growable: false);
-    final geofenceCircles = geofences
-        .where(
-          (geofence) =>
-              geofence.isCircle &&
-              geofence.center != null &&
-              (geofence.radiusMeters ?? 0) > 0,
-        )
-        .map(
-          (geofence) => CircleMarker(
-            point: geofence.center!,
-            radius: geofence.radiusMeters!,
-            useRadiusInMeter: true,
-            color: const Color(0xFF16A34A).withValues(alpha: 0.1),
-            borderColor: const Color(0xFF15803D).withValues(alpha: 0.8),
-            borderStrokeWidth: 2,
-          ),
-        )
-        .toList(growable: false);
-    final poiMarkers = pois
-        .map(
-          (poi) => Marker(
-            point: poi.position,
-            width: 36,
-            height: 36,
-            child: _PoiMarker(poi: poi),
-          ),
-        )
-        .toList(growable: false);
-    final historyPathPoints =
-        replayActive ? const <LatLng>[] : _historyPathLatLngs(history);
-    final historyRoadPolylines = _historyRoadPolylines(historyPathPoints);
-    final selectedHistoryRoadPolylines = replayActive
-        ? const <Polyline>[]
-        : _selectedHistoryRoadPolylines(history, _selectedHistorySegmentId);
-    final historyStartPoint = replayActive ? null : history?.startPoint;
-    final historyEndPoint = replayActive ? null : history?.endPoint;
-    final historyStopMarkers = replayActive
-        ? const <_HistoryDerivedStopMarker>[]
-        : _historyDerivedStopMarkers(history);
+    final timeline = replayActive ? null : _timeline;
+    final selectedEntry = timeline?.byId[_selectedHistorySegmentId];
+    final historyRoadPolylines =
+        timeline == null ? const <Polyline>[] : _historyRoads;
+    final selectedHistoryRoadPolylines =
+        timeline == null ? const <Polyline>[] : _highlightedRoads;
+    final speedLines = <Polyline>[
+      if (timeline != null && historyState.request?.overspeedKph != null)
+        for (final s in timeline.history.overspeedSegments)
+          if (s.startIndex != null &&
+              s.startIndex! >= 0 &&
+              s.endIndex != null &&
+              s.endIndex! > s.startIndex!)
+            for (final leg in historyLegs(
+                timeline.history,
+                MapHistoryEntry(s.id, 'Overspeed', s.startTime,
+                    first: s.startIndex, last: s.endIndex)))
+              Polyline(
+                  points: leg,
+                  strokeWidth: 5,
+                  color: Theme.of(context).colorScheme.error),
+    ];
     final liveState = ref.watch(liveMapControllerProvider);
     final targetUnavailable = vehicleTarget != null &&
         !liveState.isInitialLoading &&
@@ -1958,74 +1971,60 @@ class _LiveMapState extends ConsumerState<_LiveMap>
             visibleMapVehicles.first.longitude,
           );
 
-    return Stack(
+    final map = Stack(
       children: [
         Positioned.fill(
           child: ColoredBox(
-            color: const Color(0xFFE8EEF5),
+            color: const Color(0xFFF2F2F2),
             child: FlutterMap(
               mapController: _mapController,
               options: MapOptions(
                 initialCenter: center,
                 initialZoom: _currentZoom,
+                minZoom: _minZoom,
+                maxZoom: _maxZoom,
+                interactionOptions: _interactions,
                 onMapReady: () {
                   _mapReady = true;
                   _scheduleFitVehicles();
                   _sendFleetViewport();
                 },
+                onTap: _selection == null
+                    ? null
+                    : (_, __) => _closeVehicleDrawer(),
                 onPointerDown: _supportsMapCreate ? _onMapPointerDown : null,
                 onPointerUp: _supportsMapCreate ? _onMapPointerUp : null,
                 onPointerCancel:
                     _supportsMapCreate ? _onMapPointerCancel : null,
+                onMapEvent: (event) {
+                  if (event is MapEventNonRotatedSizeChange &&
+                      liveState.fleet != null) {
+                    // A resize changes the visible bounds without a camera move.
+                    _viewportResize?.cancel();
+                    _viewportResize = Timer(
+                        const Duration(milliseconds: 160), _sendFleetViewport);
+                  }
+                },
                 onPositionChanged: (position, hasGesture) {
-                  _sendFleetViewport();
-                  // Cancel any in-progress hold when the map is being dragged.
-                  final pauseFollow =
-                      hasGesture && _isSingleVehicleMap && _followSingleVehicle;
+                  _scheduleFleetViewport();
+                  final pauseFollow = hasGesture &&
+                      (_isSingleVehicleMap || _selection != null) &&
+                      _followVehicle;
                   if (hasGesture) {
-                    _cancelHold();
-                    _historyCameraAnimationController.stop();
-                    _cameraGeneration++;
-                    // A camera chosen while waiting for GPS belongs to the user.
-                    _didFitBounds = true;
-                    final historyState = ref.read(
-                      liveMapVehicleHistoryControllerProvider,
-                    );
-                    if (_savedLiveCamera != null &&
-                        !_replayOpen &&
-                        historyState.isLoading &&
-                        historyState.history == null) {
-                      // A failed or delayed query must not undo a camera the
-                      // user chose while its result was still pending.
-                      _savedLiveCamera = position;
-                      _savedLiveFollow = false;
-                    }
+                    _rememberCameraChoice(position, follow: false);
                   }
 
-                  final nextZoom = position.zoom;
-                  final nextRotation = position.rotation;
-                  final shouldUpdateZoom =
-                      (nextZoom - _currentZoom).abs() >= 0.01;
-                  final shouldUpdateRotation = _normalizedMapRotation(
-                        nextRotation - _currentMapRotation,
-                      ).abs() >=
-                      0.1;
-
-                  if (!shouldUpdateZoom &&
-                      !shouldUpdateRotation &&
-                      !pauseFollow) {
-                    return;
+                  // Marker layers listen to MapCamera directly. Only rebuild
+                  // the controls when follow or a zoom limit changes.
+                  final limitsChanged = (_currentZoom < _maxZoom) !=
+                          (position.zoom < _maxZoom) ||
+                      (_currentZoom > _minZoom) != (position.zoom > _minZoom);
+                  _currentZoom = position.zoom;
+                  if (pauseFollow || limitsChanged) {
+                    setState(() {
+                      if (pauseFollow) _followVehicle = false;
+                    });
                   }
-
-                  setState(() {
-                    if (pauseFollow) _followSingleVehicle = false;
-                    if (shouldUpdateZoom) {
-                      _currentZoom = nextZoom;
-                    }
-                    if (shouldUpdateRotation) {
-                      _currentMapRotation = nextRotation;
-                    }
-                  });
                 },
               ),
               children: [
@@ -2035,13 +2034,10 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                     subdomains: _selectedMapLayer.subdomains,
                     userAgentPackageName: 'com.openvts.mobile',
                     keepBuffer: 1),
-                if (routePolylines.isNotEmpty)
-                  PolylineLayer(polylines: routePolylines),
-                if (geofencePolygons.isNotEmpty)
-                  PolygonLayer(polygons: geofencePolygons),
-                if (geofenceCircles.isNotEmpty)
-                  CircleLayer(circles: geofenceCircles),
-                if (poiMarkers.isNotEmpty) MarkerLayer(markers: poiMarkers),
+                if (_visualSettings.route ||
+                    _visualSettings.poi ||
+                    _visualSettings.geofence)
+                  _LandmarkLayers(settings: _visualSettings),
                 if (_tempCreationMarker != null)
                   MarkerLayer(
                     markers: [
@@ -2054,13 +2050,14 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                       ),
                     ],
                   ),
-                Builder(
-                  builder: (context) => _buildFleetMarkerLayers(
-                    MapCamera.of(context),
-                    visibleMapVehicles,
-                    replayActive: replayActive,
+                if (!_historyOpen)
+                  Builder(
+                    builder: (context) => _buildFleetMarkerLayers(
+                      MapCamera.of(context),
+                      visibleMapVehicles,
+                      replayActive: replayActive,
+                    ),
                   ),
-                ),
                 if (replayRoadPolylines.isNotEmpty)
                   PolylineLayer(polylines: replayRoadPolylines),
                 if (replayVisitedRoadPolylines.isNotEmpty)
@@ -2073,48 +2070,6 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                         width: 42,
                         height: 42,
                         child: const _ReplayEndpointMarker(isStart: true),
-                      ),
-                    ],
-                  ),
-                if (_replayStopMarkers.isNotEmpty)
-                  MarkerLayer(
-                    markers: _replayStopMarkers
-                        .map(
-                          (stop) => Marker(
-                            point: LatLng(stop.latitude, stop.longitude),
-                            width: 38,
-                            height: 38,
-                            child: _ReplayStopMarkerWidget(
-                              isSelected: _selectedReplayStopMarker == stop,
-                              onTap: () {
-                                setState(() {
-                                  _selectedReplayStopMarker = stop;
-                                });
-                              },
-                            ),
-                          ),
-                        )
-                        .toList(growable: false),
-                  ),
-                if (selectedReplayStopMarker != null)
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: LatLng(
-                          selectedReplayStopMarker.latitude,
-                          selectedReplayStopMarker.longitude,
-                        ),
-                        width: 220,
-                        height: 118,
-                        alignment: Alignment.topCenter,
-                        child: _ReplayStopPopup(
-                          stop: selectedReplayStopMarker,
-                          onClose: () {
-                            setState(() {
-                              _selectedReplayStopMarker = null;
-                            });
-                          },
-                        ),
                       ),
                     ],
                   ),
@@ -2142,120 +2097,64 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                       ),
                     ],
                   ),
+                // Paint and hit-test pins above the moving vehicle and endpoints.
+                if (replayActive && _replayStopLayer != null) _replayStopLayer!,
                 if (historyRoadPolylines.isNotEmpty)
                   PolylineLayer(polylines: historyRoadPolylines),
                 if (selectedHistoryRoadPolylines.isNotEmpty)
                   PolylineLayer(polylines: selectedHistoryRoadPolylines),
-                if (historyStartPoint != null)
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: _historyPointLatLng(historyStartPoint),
-                        width: 50,
-                        height: 50,
-                        child: _HistoryMapMarker(
-                          kind: _HistoryMapMarkerKind.start,
-                          isSelected: _selectedHistorySegmentId == 'start',
-                          onTap: () => _selectHistoryTarget('start', [
-                            _historyPointLatLng(historyStartPoint),
-                          ]),
-                        ),
-                      ),
-                    ],
-                  ),
-                if (historyStopMarkers.isNotEmpty)
-                  MarkerLayer(
-                    markers: historyStopMarkers
-                        .map(
-                          (stop) => Marker(
-                            point: stop.point,
-                            width: 50,
-                            height: 50,
-                            child: _HistoryMapMarker(
-                              kind: _HistoryMapMarkerKind.stop,
-                              isSelected: _selectedHistorySegmentId ==
-                                  _historyStopSegmentId(stop.segment),
-                              onTap: () {
-                                final id = _historyStopSegmentId(stop.segment);
-                                final focusPoints = _historyStopFocusLatLngs(
-                                  history!,
-                                  stop.segment,
-                                );
-                                _selectHistoryTarget(
-                                  id,
-                                  focusPoints.isEmpty
-                                      ? [stop.point]
-                                      : focusPoints,
-                                );
-                              },
-                            ),
-                          ),
-                        )
-                        .toList(growable: false),
-                  ),
-                if (historyEndPoint != null)
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: _historyPointLatLng(historyEndPoint),
-                        width: 50,
-                        height: 50,
-                        child: _HistoryMapMarker(
-                          kind: _HistoryMapMarkerKind.end,
-                          isSelected: _selectedHistorySegmentId == 'end',
-                          onTap: () => _selectHistoryTarget('end', [
-                            _historyPointLatLng(historyEndPoint),
-                          ]),
-                        ),
-                      ),
-                    ],
-                  ),
+                if (speedLines.isNotEmpty) PolylineLayer(polylines: speedLines),
+                if (timeline != null)
+                  _HistoryEndpoints(timeline, _selectedHistorySegmentId,
+                      _selectHistoryTarget),
+                if (timeline != null && timeline.pins.isNotEmpty)
+                  _ReplayStopLayer(
+                      stops: timeline.pins,
+                      history: true,
+                      selectedNumber: selectedEntry?.number,
+                      onTap: (pin) => _selectHistoryTarget(
+                          timeline.byNumber[pin.first.number]!.id)),
               ],
             ),
           ),
         ),
-        if (!replayActive)
+        if (!replayActive && !_historyOpen && _selection == null)
           Positioned.fill(
             child: SafeArea(
               child: Align(
                 alignment: Alignment.topLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 12, left: 12),
-                  child: vehicleTarget != null
-                      ? _SingleVehicleTrackingStatus(
-                          vehicle: widget.vehicles.firstOrNull,
-                          isConnected: liveState.isTelemetryConnected,
-                        )
-                      : _MapTelemetryFilters(
-                          selectedFilter: _selectedFilter,
-                          allCount: widget.allCount,
-                          runningCount: widget.runningCount,
-                          stopCount: widget.stopCount,
-                          inactiveCount: widget.inactiveCount,
-                          onSelected: _selectFilter,
-                        ),
-                ),
-              ),
-            ),
-          ),
-        if (!replayActive &&
-            (liveState.isInitialLoading ||
-                targetUnavailable ||
-                targetHasNoLocation ||
-                liveState.errorMessage != null ||
-                !liveState.isTelemetryConnected))
-          Positioned.fill(
-            child: SafeArea(
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 64, left: 12, right: 12),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 300),
+                child: Container(
+                  key: _mapHeaderKey,
+                  // Keep the vehicle at map centre tappable at large text sizes.
+                  constraints: BoxConstraints(
+                      maxWidth: 440,
+                      maxHeight: vehicleTarget == null
+                          ? double.infinity
+                          : math.max(
+                              48.0,
+                              MediaQuery.sizeOf(context).height * .5 -
+                                  MediaQuery.paddingOf(context).top -
+                                  32)),
+                  padding: const EdgeInsets.only(top: 12, left: 12, right: 72),
+                  child: SingleChildScrollView(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 8,
                       children: [
+                        vehicleTarget != null
+                            ? _SingleVehicleTrackingStatus(
+                                vehicle: widget.vehicles.firstOrNull,
+                                isConnected: liveState.isTelemetryConnected,
+                              )
+                            : _MapTelemetryFilters(
+                                selectedFilter: _selectedFilter,
+                                allCount: widget.allCount,
+                                runningCount: widget.runningCount,
+                                stopCount: widget.stopCount,
+                                inactiveCount: widget.inactiveCount,
+                                onSelected: _selectFilter,
+                              ),
                         if (liveState.isInitialLoading)
                           _MapOverlayStatusPanel(
                             items: [
@@ -2318,6 +2217,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                 child: Align(
                   alignment: Alignment.topLeft,
                   child: Padding(
+                    key: _replayHudKey,
                     padding: const EdgeInsets.only(left: 12, top: 12),
                     child: _ReplayInfoHud(
                       vehicleName: _replayVehicleTitle(_replayVehicleName),
@@ -2330,57 +2230,103 @@ class _LiveMapState extends ConsumerState<_LiveMap>
               ),
             ),
           ),
-        Positioned.fill(
-          child: SafeArea(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 14),
-                child: _MapSideActionButtons(
-                  followEnabled: vehicleTarget != null &&
-                          history == null &&
-                          !replayActive &&
-                          !targetHasNoLocation &&
-                          !targetUnavailable
-                      ? _followSingleVehicle
-                      : null,
-                  onFollowTap: _toggleSingleVehicleFollow,
-                  showNorthReset: !_isMapOrientationDefault,
-                  onNorthResetTap: _resetMapOrientation,
-                  onLayerTap: _openLayerDrawer,
-                  onSettingsTap: _openSettingsDrawer,
+        if (!_isDrawerOpen || replayActive)
+          Positioned.fill(
+            child: SafeArea(
+              bottom: _selection == null,
+              child: _MapSideActionButtons(
+                replayActive: replayActive,
+                historyActive: _historyOpen,
+                onRecenterTap: !_historyOpen &&
+                        history == null &&
+                        !replayActive &&
+                        vehicleTarget != null &&
+                        _trackingVehicle != null &&
+                        _mapPositionAvailable(_trackingVehicle!)
+                    ? _recenterVehicle
+                    : null,
+                following: _followVehicle,
+                split: _selection != null,
+                onZoomIn: _currentZoom < _maxZoom ? () => _zoomBy(1) : null,
+                onZoomOut: _currentZoom > _minZoom ? () => _zoomBy(-1) : null,
+                onLayerTap: _openLayerDrawer,
+                onSettingsTap: _openSettingsDrawer,
+              ),
+            ),
+          ),
+        // Keep the close control under the list barrier too. A first tap
+        // anywhere outside the list dismisses it without leaving the map.
+        if (_selection == null)
+          Positioned.fill(
+            child: SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 16, right: 16),
+                  child: _CloseMapButton(
+                      onPressed: _historyOpen ? _clearHistory : widget.onClose),
                 ),
               ),
             ),
           ),
-        ),
-        if (!replayActive)
+        if (_isDrawerOpen && !replayActive)
           Positioned.fill(
-            child: _PersistentMapBottomDrawer(
-              isOpen: _isDrawerOpen,
-              vehicles: _isDrawerOpen
-                  ? (liveState.fleet?.directory ?? _visibleVehicles())
-                  : const [],
-              alerts: widget.alerts,
-              isAlertsLoading: widget.isAlertsLoading,
-              onClose: _closeDrawer,
-              onVehicleSelected: liveState.fleet == null
-                  ? _focusVehicle
-                  : (vehicle) {
-                      unawaited(_handleVehicleMarkerTap(vehicle));
-                    },
-              selectedHistorySegmentId: _selectedHistorySegmentId,
-              onHistoryEntrySelected: _handleHistoryEntrySelected,
+            child: ModalBarrier(
+              key: const ValueKey('map-list-backdrop'),
+              dismissible: true,
+              semanticsLabel: context.mobileText('Close drawer'),
+              onDismiss: _closeDrawer,
             ),
           ),
-        if (!_isDrawerOpen && !replayActive)
+        if (_historyOpen && historyState.request != null)
+          Positioned.fill(
+              child: PopScope(
+                  canPop: false,
+                  onPopInvokedWithResult: (popped, _) {
+                    if (!popped) _clearHistory();
+                  },
+                  child: NotificationListener<SizeChangedLayoutNotification>(
+                      onNotification: _historyResized,
+                      child: _MapHistoryPanel(
+                          surfaceKey: _historySurfaceKey,
+                          state: historyState,
+                          timeline: timeline,
+                          selected: _selectedHistorySegmentId,
+                          onSelect: _selectHistoryTarget,
+                          onDate: (day) =>
+                              _showHistory(historyState.request!.vehicle, day),
+                          onClear: _clearHistory)))),
+        if (!replayActive && !_historyOpen)
+          Positioned.fill(
+            child: NotificationListener<SizeChangedLayoutNotification>(
+                onNotification: _listResized,
+                child: _PersistentMapBottomDrawer(
+                  surfaceKey: _listSurfaceKey,
+                  isOpen: _isDrawerOpen,
+                  vehicles: _isDrawerOpen
+                      ? (liveState.fleet?.directory ?? _visibleVehicles())
+                      : const [],
+                  onClose: _closeDrawer,
+                  onVehicleSelected: _focusDirectoryVehicle,
+                )),
+          ),
+        if (!_isDrawerOpen &&
+            _selection == null &&
+            !replayActive &&
+            !_historyOpen &&
+            (vehicleTarget == null || targetVehicle != null))
           Positioned.fill(
             child: SafeArea(
               child: Align(
                 alignment: Alignment.bottomCenter,
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 14),
-                  child: _BottomDrawerButton(onTap: _openDrawer),
+                  child: _BottomDrawerButton(
+                    single: vehicleTarget != null,
+                    onTap: targetVehicle == null
+                        ? _openDrawer
+                        : () => _handleVehicleMarkerTap(targetVehicle),
+                  ),
                 ),
               ),
             ),
@@ -2388,6 +2334,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
         if (replayActive)
           Positioned.fill(
             child: _ReplayControlDrawer(
+              surfaceKey: _replayDockKey,
               points: _replayPoints,
               index: _replayIndex,
               isPlaying: _replayPlaying,
@@ -2402,62 +2349,64 @@ class _LiveMapState extends ConsumerState<_LiveMap>
           ),
       ],
     );
+
+    final selected = _selection;
+    final live = _selectedLiveVehicle;
+    final vehicle = live == null ? null : effectiveLiveVehicle(live);
+    return _VehicleSplitView(
+      map: map,
+      onClose: _closeVehicleDrawer,
+      resetExtent: replayActive || _historyOpen || _isDrawerOpen,
+      panel: selected == null
+          ? null
+          : (
+              title: vehicle == null
+                  ? const SizedBox.shrink()
+                  : _MapVehicleTitle(vehicle),
+              body: _VehicleBottomDrawer(
+                key:
+                    ValueKey(selected.id.isEmpty ? selected.imei : selected.id),
+                selectedImei: selected.imei.trim(),
+                vehicle: vehicle,
+                onHistoryRequested: _showHistory,
+                onReplayReady: _openReplay,
+              ),
+            ),
+    );
   }
 }
 
-typedef _ReplayRequestHandler = Future<_ReplayRequestResult> Function(
-    _ReplayRequest request);
+typedef _ReplayReady = void Function(
+    VehicleSummary vehicle, List<SuperadminReplayPoint> points);
 
-class _ReplayRequest {
-  const _ReplayRequest({
-    required this.vehicle,
-    required this.from,
-    required this.to,
-  });
-
-  final VehicleSummary vehicle;
-  final DateTime from;
-  final DateTime to;
-}
-
-class _ReplayRequestResult {
-  const _ReplayRequestResult({this.started = false, this.errorMessage});
-
-  final bool started;
-  final String? errorMessage;
-}
-
-class _VehicleBottomDrawer extends ConsumerStatefulWidget {
+class _VehicleBottomDrawer extends StatefulWidget {
   const _VehicleBottomDrawer({
+    super.key,
     required this.selectedImei,
-    required this.initialVehicle,
-    required this.onReplayRequested,
-    required this.replayLoading,
-    required this.replayError,
-    this.scrollController,
+    required this.vehicle,
+    required this.onHistoryRequested,
+    required this.onReplayReady,
   });
 
   final String selectedImei;
-  final VehicleSummary initialVehicle;
-  final _ReplayRequestHandler onReplayRequested;
-  final bool replayLoading;
-  final String? replayError;
-  final ScrollController? scrollController;
+  final VehicleSummary? vehicle;
+  final void Function(VehicleSummary, DateTime) onHistoryRequested;
+  final _ReplayReady onReplayReady;
 
   @override
-  ConsumerState<_VehicleBottomDrawer> createState() =>
-      _VehicleBottomDrawerState();
+  State<_VehicleBottomDrawer> createState() => _VehicleBottomDrawerState();
 }
 
-class _VehicleBottomDrawerState extends ConsumerState<_VehicleBottomDrawer>
+class _VehicleBottomDrawerState extends State<_VehicleBottomDrawer>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  final _detailsScroll = ScrollController();
   var _selectedTabIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 6, vsync: this);
+    _tabController = TabController(length: 7, vsync: this);
     _tabController.addListener(_handleTabChanged);
   }
 
@@ -2465,6 +2414,7 @@ class _VehicleBottomDrawerState extends ConsumerState<_VehicleBottomDrawer>
   void dispose() {
     _tabController.removeListener(_handleTabChanged);
     _tabController.dispose();
+    _detailsScroll.dispose();
     super.dispose();
   }
 
@@ -2481,22 +2431,9 @@ class _VehicleBottomDrawerState extends ConsumerState<_VehicleBottomDrawer>
 
   @override
   Widget build(BuildContext context) {
-    final liveVehicles = ref.watch(
-      liveMapControllerProvider.select((state) => state.telemetry.vehicles),
-    );
-    final resolvedVehicle = _resolveLiveVehicleSummary(
-      selectedImei: widget.selectedImei,
-      selectedVehicle: widget.initialVehicle,
-      liveVehicles: liveVehicles,
-    );
-    if (resolvedVehicle == null) {
-      return Column(
-        children: [
-          OpenVtsBottomSheet.dragRegion(
-            context: context,
-            child: const SizedBox(height: 28, width: double.infinity),
-          ),
-          Padding(
+    final liveVehicle = widget.vehicle;
+    return liveVehicle == null
+        ? SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: _VehicleDetailsNotice(
               message: context.mobileText(
@@ -2504,100 +2441,52 @@ class _VehicleBottomDrawerState extends ConsumerState<_VehicleBottomDrawer>
               ),
               icon: Icons.location_off_outlined,
             ),
-          ),
-        ],
-      );
-    }
-    final liveVehicle = effectiveLiveVehicle(resolvedVehicle);
+          )
+        : _tabs(context, liveVehicle);
+  }
 
+  Widget _tabs(BuildContext context, VehicleSummary liveVehicle) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
-        OpenVtsBottomSheet.dragRegion(
-          context: context,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-            child: Row(
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: _vehicleMarkerColor(
-                      _vehicleMarkerStatus(liveVehicle),
-                    ),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _vehicleDisplayName(liveVehicle),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        _buildVehicleDrawerSubtitle(
-                          liveVehicle,
-                          ref.watch(appDateFormatterProvider),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+        TabBar(
+          controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          labelColor: scheme.onSurface,
+          unselectedLabelColor: scheme.onSurfaceVariant,
+          indicatorColor: scheme.onSurface,
+          indicatorSize: TabBarIndicatorSize.label,
+          dividerColor: scheme.outlineVariant,
+          labelPadding: EdgeInsets.zero,
+          labelStyle: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
           ),
-        ),
-        OpenVtsBottomSheet.dragRegion(
-          context: context,
-          child: Builder(
-            builder: (context) {
-              final scheme = Theme.of(context).colorScheme;
-              return TabBar(
-                controller: _tabController,
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                labelColor: scheme.onSurface,
-                unselectedLabelColor: scheme.onSurfaceVariant,
-                indicatorColor: scheme.onSurface,
-                indicatorSize: TabBarIndicatorSize.label,
-                dividerColor: scheme.outlineVariant,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 12),
-                labelStyle: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-                unselectedLabelStyle: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-                tabs: [
-                  Tab(text: context.mobileText('Details')),
-                  Tab(text: context.mobileText('Logs')),
-                  const Tab(text: 'replay'),
-                  const Tab(text: 'events'),
-                  Tab(text: context.mobileText('Sensors')),
-                  Tab(text: context.mobileText('Commands')),
-                ],
-              );
-            },
+          unselectedLabelStyle: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
           ),
+          tabs: [
+            for (final label in [
+              context.mobileText('Details'),
+              context.mobileText('Logs'),
+              context.widgetL10n.mapReplayLabel,
+              context.mobileText('History'),
+              context.widgetL10n.mapEventsLabel,
+              context.mobileText('Sensors'),
+              context.mobileText('Commands'),
+            ])
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 48),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                      horizontal:
+                          MediaQuery.sizeOf(context).width < 380 ? 7 : 10),
+                  child: Tab(height: 48, text: label),
+                ),
+              ),
+          ],
         ),
         Expanded(
           child: TabBarView(
@@ -2605,8 +2494,7 @@ class _VehicleBottomDrawerState extends ConsumerState<_VehicleBottomDrawer>
             children: [
               _VehicleDetailsTab(
                 vehicle: liveVehicle,
-                scrollController:
-                    _selectedTabIndex == 0 ? widget.scrollController : null,
+                scrollController: _detailsScroll,
               ),
               _VehicleLogsTab(
                 vehicle: liveVehicle,
@@ -2614,24 +2502,25 @@ class _VehicleBottomDrawerState extends ConsumerState<_VehicleBottomDrawer>
               ),
               _VehicleReplaySetupTab(
                 vehicle: liveVehicle,
-                initialLoading: widget.replayLoading,
-                initialError: widget.replayError,
-                onReplayRequested: widget.onReplayRequested,
-                scrollController:
-                    _selectedTabIndex == 2 ? widget.scrollController : null,
+                isActive: _selectedTabIndex == 2,
+                onReady: widget.onReplayReady,
               ),
+              _HistorySetup(onDate: (day) {
+                if (!mounted) return;
+                widget.onHistoryRequested(liveVehicle, day);
+              }),
               _VehicleEventsTab(
                 vehicle: liveVehicle,
-                isActive: _selectedTabIndex == 3,
+                isActive: _selectedTabIndex == 4,
               ),
               _VehicleSensorsTab(
                 vehicle: liveVehicle,
-                isActive: _selectedTabIndex == 4,
+                isActive: _selectedTabIndex == 5,
               ),
               _VehicleCommandsTab(
                 vehicle: liveVehicle,
                 fallbackImei: widget.selectedImei,
-                isActive: _selectedTabIndex == 5,
+                isActive: _selectedTabIndex == 6,
               ),
             ],
           ),
@@ -3000,7 +2889,6 @@ class _VehicleLogsTabState extends ConsumerState<_VehicleLogsTab> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final imei = _imei;
     if (imei.isEmpty) {
       return _VehicleDrawerPlaceholderTab(
@@ -3013,118 +2901,171 @@ class _VehicleLogsTabState extends ConsumerState<_VehicleLogsTab> {
     }
 
     final logs = _visibleLogs;
-    final statusLabel = _socketConnected ? 'Live' : 'Connecting';
-    final statusColor =
-        _socketConnected ? const Color(0xFF20B15A) : scheme.onSurfaceVariant;
+    return _VehicleActivityList(
+      controller: _scrollController,
+      connected: _socketConnected,
+      countLabel: context.mobileText('{value1} rows', {
+        'value1': logs.length.toString(),
+      }),
+      loading: _loadingInitial,
+      loadingOlder: _loadingOlder,
+      loadOlder: _nextCursor == null ? null : () => unawaited(_loadOlderLogs()),
+      error: _errorMessage ?? _socketErrorMessage,
+      retry: _errorMessage == null ? null : () => unawaited(_loadInitialLogs()),
+      emptyState: _DrawerEmptyState(
+        icon: Icons.receipt_long_rounded,
+        title: context.mobileText('No logs yet'),
+        message: context.mobileText(
+          'Database and live telemetry logs will appear here.',
+        ),
+      ),
+      itemCount: logs.length,
+      itemBuilder: (context, index) => _VehicleLogListRow(
+        log: logs[index],
+        onTap: () => _showVehicleLogDetails(context, logs[index]),
+      ),
+    );
+  }
+}
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-          child: Row(
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: statusColor,
-                  shape: BoxShape.circle,
+// The drawer can be shorter than its toolbar. Keep the status, notices and
+// lazy rows in one scrollable so even the smallest tab has no fixed chrome.
+class _VehicleActivityList extends StatelessWidget {
+  const _VehicleActivityList({
+    required this.controller,
+    required this.connected,
+    required this.countLabel,
+    required this.loading,
+    required this.loadingOlder,
+    required this.loadOlder,
+    required this.error,
+    required this.retry,
+    required this.emptyState,
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  final ScrollController controller;
+  final bool connected;
+  final String countLabel;
+  final bool loading;
+  final bool loadingOlder;
+  final VoidCallback? loadOlder;
+  final String? error;
+  final VoidCallback? retry;
+  final Widget emptyState;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final statusColor =
+        connected ? const Color(0xFF20B15A) : scheme.onSurfaceVariant;
+    return CustomScrollView(
+      controller: controller,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.circle, size: 7, color: statusColor),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        connected ? 'Live' : 'Connecting',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: statusColor,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                statusLabel,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: statusColor,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                context.mobileText("{value1} rows", {
-                  'value1': (logs.length).toString(),
-                }),
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: _nextCursor == null || _loadingOlder
-                    ? null
-                    : () => unawaited(_loadOlderLogs()),
-                icon: _loadingOlder
-                    ? const SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.keyboard_double_arrow_down_rounded),
-                label: Text(
-                  _loadingOlder
-                      ? context.mobileText('Loading')
-                      : context.mobileText('Older'),
-                ),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  foregroundColor: scheme.onSurface,
-                  textStyle: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
+                Text(
+                  countLabel,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        if (_errorMessage != null || _socketErrorMessage != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
-            child: _VehicleDetailsNotice(
-              message: _errorMessage ?? _socketErrorMessage!,
-              icon: Icons.error_outline_rounded,
-              onRetry: _errorMessage == null
-                  ? null
-                  : () => unawaited(_loadInitialLogs()),
+                _VehicleOlderButton(
+                    loading: loadingOlder, onPressed: loadOlder),
+              ],
             ),
           ),
-        Expanded(
-          child: _loadingInitial && logs.isEmpty
-              ? const Center(
-                  child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.4),
-                  ),
-                )
-              : logs.isEmpty
-                  ? _VehicleDrawerPlaceholderTab(
-                      icon: Icons.receipt_long_rounded,
-                      title: context.mobileText('No logs yet'),
-                      message: context.mobileText(
-                        'Database and live telemetry logs will appear here.',
-                      ),
-                    )
-                  : ListView.separated(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
-                      itemCount: logs.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 6),
-                      itemBuilder: (context, index) {
-                        return _VehicleLogListRow(
-                          log: logs[index],
-                          onTap: () =>
-                              _showVehicleLogDetails(context, logs[index]),
-                        );
-                      },
-                    ),
         ),
+        if (error != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+              child: _VehicleDetailsNotice(
+                message: error!,
+                icon: Icons.error_outline_rounded,
+                onRetry: retry,
+              ),
+            ),
+          ),
+        if (itemCount == 0)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: loading
+                ? const Center(
+                    child: SizedBox.square(
+                      dimension: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.4),
+                    ),
+                  )
+                : emptyState,
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
+            sliver: SliverList.separated(
+              itemCount: itemCount,
+              itemBuilder: itemBuilder,
+              separatorBuilder: (_, __) => const SizedBox(height: 6),
+            ),
+          ),
       ],
+    );
+  }
+}
+
+class _VehicleOlderButton extends StatelessWidget {
+  const _VehicleOlderButton({required this.loading, required this.onPressed});
+
+  final bool loading;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: loading ? null : onPressed,
+      icon: loading
+          ? const SizedBox.square(
+              dimension: 12,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.keyboard_double_arrow_down_rounded),
+      label: Text(
+        loading ? context.mobileText('Loading') : context.mobileText('Older'),
+      ),
+      style: TextButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+      ),
     );
   }
 }
@@ -3149,66 +3090,71 @@ class _VehicleLogListRow extends ConsumerWidget {
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Row(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          _formatVehicleLogTime(log.displayTime, dateFormatter),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                            color: scheme.onSurface,
-                          ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        _formatVehicleLogTime(log.displayTime, dateFormatter),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: scheme.onSurface,
                         ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            log.packetType.isEmpty ? 'packet' : log.packetType,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      _formatVehicleLogLatLng(log),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurfaceVariant,
                       ),
+                      Text(
+                        log.packetType.isEmpty ? 'packet' : log.packetType,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    _formatVehicleLogLatLng(log),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurfaceVariant,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              _VehicleLogPill(
-                label: _formatVehicleLogSpeed(
-                  log.speedKph,
-                  unitFormatter: unitFormatter,
-                ),
-              ),
-              const SizedBox(width: 6),
-              _VehicleLogPill(
-                label: _formatVehicleLogBool(
-                  ignition,
-                  trueLabel: 'IGN On',
-                  falseLabel: 'IGN Off',
-                ),
-                isPositive: ignition,
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  _VehicleLogPill(
+                    label: _formatVehicleLogSpeed(
+                      log.speedKph,
+                      unitFormatter: unitFormatter,
+                    ),
+                  ),
+                  _VehicleLogPill(
+                    label: _formatVehicleLogBool(
+                      ignition,
+                      trueLabel: 'IGN On',
+                      falseLabel: 'IGN Off',
+                    ),
+                    isPositive: ignition,
+                  ),
+                ],
               ),
             ],
           ),
@@ -3268,16 +3214,76 @@ void _showVehicleLogDetails(BuildContext context, SuperadminVehicleLog log) {
   );
 }
 
-class _VehicleLogDetailsDialog extends StatelessWidget {
+class _VehicleLogDetailsDialog extends StatefulWidget {
   const _VehicleLogDetailsDialog({required this.log});
 
   final SuperadminVehicleLog log;
 
   @override
+  State<_VehicleLogDetailsDialog> createState() =>
+      _VehicleLogDetailsDialogState();
+}
+
+enum _LogField { packet, attributes }
+
+class _VehicleLogDetailsDialogState extends State<_VehicleLogDetailsDialog> {
+  // The pinned shortcut and the section buttons copy exactly the same text,
+  // including the part outside the code block's scroll viewport.
+  late final _values = <_LogField, String>{
+    if (widget.log.rawPacket.trim().isNotEmpty)
+      _LogField.packet: widget.log.rawPacket,
+    if (widget.log.attributes != null)
+      _LogField.attributes: widget.log.attributes is String
+          ? widget.log.attributes as String
+          : _formatVehicleLogJson(widget.log.attributes),
+  }..removeWhere((_, value) => value.trim().isEmpty);
+
+  _LogField? _copied;
+  bool _failed = false;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy(_LogField field) async {
+    var failed = false;
+    try {
+      await Clipboard.setData(ClipboardData(text: _values[field]!));
+    } on PlatformException {
+      failed = true;
+    } on MissingPluginException {
+      failed = true;
+    }
+    if (!mounted) return;
+    _reset?.cancel();
+    setState(() {
+      _copied = failed ? null : field;
+      _failed = failed;
+    });
+    _reset = Timer(const Duration(seconds: 2), () {
+      if (mounted) {
+        setState(() {
+          _copied = null;
+          _failed = false;
+        });
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final attributesText =
-        log.attributes == null ? null : _formatVehicleLogJson(log.attributes);
+    final labels = {
+      _LogField.packet: context.mobileText('Raw packet'),
+      _LogField.attributes: context.mobileText('Attributes'),
+    };
+    final copy = context.mobileText('Copy');
+    final copyIcon = Icon(
+        _copied == null ? Icons.copy_rounded : Icons.check_rounded,
+        size: 19);
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
       backgroundColor: scheme.surface,
@@ -3288,23 +3294,50 @@ class _VehicleLogDetailsDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 8, 8),
+              padding: const EdgeInsets.fromLTRB(14, 6, 6, 4),
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      context.mobileText('Telemetry log'),
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        color: scheme.onSurface,
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _failed
+                            ? '$copy · ${context.mobileText('Failed')}'
+                            : _copied == null
+                                ? context.mobileText('Telemetry log')
+                                : '${labels[_copied]} · ${context.mobileText('Copied')}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: _failed ? scheme.error : scheme.onSurface,
+                        ),
                       ),
                     ),
                   ),
+                  if (_values.length > 1)
+                    PopupMenuButton<_LogField>(
+                      key: const ValueKey('log-copy-menu'),
+                      tooltip: copy,
+                      icon: copyIcon,
+                      onSelected: _copy,
+                      itemBuilder: (_) => [
+                        for (final field in _values.keys)
+                          PopupMenuItem(
+                              value: field, child: Text(labels[field]!)),
+                      ],
+                    )
+                  else if (_values.isNotEmpty)
+                    IconButton(
+                      key: const ValueKey('log-copy-single'),
+                      tooltip: '$copy ${labels[_values.keys.single]}',
+                      icon: copyIcon,
+                      onPressed: () => _copy(_values.keys.single),
+                    ),
                   IconButton(
+                    tooltip: context.widgetL10n.close,
                     onPressed: () => Navigator.of(context).pop(),
-                    visualDensity: VisualDensity.compact,
-                    splashRadius: 18,
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ],
@@ -3314,21 +3347,22 @@ class _VehicleLogDetailsDialog extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
                 children: [
-                  _VehicleLogDetailGrid(log: log),
-                  if (log.rawPacket.trim().isNotEmpty) ...[
-                    const SizedBox(height: 12),
+                  _VehicleLogDetailGrid(log: widget.log),
+                  for (final field in _values.keys)
                     _VehicleLogCodeBlock(
-                      title: context.mobileText('Raw packet'),
-                      value: log.rawPacket,
+                      title: labels[field]!,
+                      value: _values[field]!,
+                      trailing: IconButton(
+                        key: ValueKey('log-copy-${field.name}'),
+                        tooltip: '$copy ${labels[field]}',
+                        icon: Icon(
+                            _copied == field
+                                ? Icons.check_rounded
+                                : Icons.copy_rounded,
+                            size: 18),
+                        onPressed: () => _copy(field),
+                      ),
                     ),
-                  ],
-                  if (attributesText != null) ...[
-                    const SizedBox(height: 12),
-                    _VehicleLogCodeBlock(
-                      title: context.mobileText('Attributes'),
-                      value: attributesText,
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -3533,7 +3567,9 @@ class _VehicleLogDetailRow extends StatelessWidget {
 }
 
 class _VehicleLogCodeBlock extends StatelessWidget {
-  const _VehicleLogCodeBlock({required this.title, required this.value});
+  const _VehicleLogCodeBlock(
+      {required this.title, required this.value, this.trailing});
+  final Widget? trailing;
 
   final String title;
   final String value;
@@ -3541,25 +3577,24 @@ class _VehicleLogCodeBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final heading = Text(title,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w900,
+          color: scheme.onSurface,
+        ));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w900,
-            color: scheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: 6),
+        if (trailing != null)
+          Row(children: [Expanded(child: heading), trailing!])
+        else ...[heading, const SizedBox(height: 6)],
         Container(
           width: double.infinity,
           constraints: const BoxConstraints(maxHeight: 180),
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF0A0A0A) : const Color(0xFF111827),
+            color: const Color(0xFF0F0F0F),
             borderRadius: BorderRadius.circular(12),
           ),
           child: SingleChildScrollView(
@@ -3892,7 +3927,6 @@ class _VehicleEventsTabState extends ConsumerState<_VehicleEventsTab> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final imei = _imei;
     if (imei.isEmpty) {
       return _VehicleDrawerPlaceholderTab(
@@ -3903,120 +3937,74 @@ class _VehicleEventsTabState extends ConsumerState<_VehicleEventsTab> {
     }
 
     final events = _visibleEvents;
-    final statusLabel = _socketConnected ? 'Live' : 'Connecting';
-    final statusColor =
-        _socketConnected ? const Color(0xFF20B15A) : scheme.onSurfaceVariant;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-          child: Row(
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: statusColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                statusLabel,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: statusColor,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                context.mobileText("{value1} events", {
-                  'value1': (events.length).toString(),
-                }),
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: _nextCursor == null || _loadingOlder
-                    ? null
-                    : () => unawaited(_loadOlderEvents()),
-                icon: _loadingOlder
-                    ? const SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.keyboard_double_arrow_down_rounded),
-                label: Text(
-                  _loadingOlder
-                      ? context.mobileText('Loading')
-                      : context.mobileText('Older'),
-                ),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  foregroundColor: const Color(0xFF141118),
-                  textStyle: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
+    return _VehicleActivityList(
+      controller: _scrollController,
+      connected: _socketConnected,
+      countLabel: context.mobileText('{value1} events', {
+        'value1': events.length.toString(),
+      }),
+      loading: _loadingInitial,
+      loadingOlder: _loadingOlder,
+      loadOlder:
+          _nextCursor == null ? null : () => unawaited(_loadOlderEvents()),
+      error: _errorMessage ?? _socketErrorMessage,
+      retry:
+          _errorMessage == null ? null : () => unawaited(_loadInitialEvents()),
+      emptyState: _DrawerEmptyState(
+        icon: Icons.event_note_rounded,
+        title: context.mobileText('No events yet'),
+        message: context.mobileText(
+          'Vehicle events will appear here.',
         ),
-        if (_errorMessage != null || _socketErrorMessage != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
-            child: _VehicleDetailsNotice(
-              message: _errorMessage ?? _socketErrorMessage!,
-              icon: Icons.error_outline_rounded,
-              onRetry: _errorMessage == null
-                  ? null
-                  : () => unawaited(_loadInitialEvents()),
-            ),
-          ),
-        Expanded(
-          child: _loadingInitial && events.isEmpty
-              ? const Center(
-                  child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.4),
-                  ),
-                )
-              : events.isEmpty
-                  ? _VehicleDrawerPlaceholderTab(
-                      icon: Icons.event_note_rounded,
-                      title: context.mobileText('No events yet'),
-                      message: context.mobileText(
-                        'Vehicle events will appear here.',
-                      ),
-                    )
-                  : ListView.separated(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
-                      itemCount: events.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 6),
-                      itemBuilder: (context, index) {
-                        return _VehicleEventListRow(
-                          event: events[index],
-                          onTap: () =>
-                              _showVehicleEventDetails(context, events[index]),
-                        );
-                      },
-                    ),
-        ),
-      ],
+      ),
+      itemCount: events.length,
+      itemBuilder: (context, index) => _VehicleEventListRow(
+        event: events[index],
+        onTap: () => _showVehicleEventDetails(context, events[index]),
+      ),
     );
   }
+}
+
+_AlertVisuals _resolveAlertVisuals(AppNotification alert) {
+  final key = [
+    alert.severity,
+    alert.category,
+    alert.title,
+  ].whereType<String>().join(' ').toLowerCase();
+
+  if (key.contains('critical') ||
+      key.contains('warning') ||
+      key.contains('overspeed') ||
+      key.contains('alarm')) {
+    return const _AlertVisuals(
+      icon: Icons.warning_amber_rounded,
+      iconColor: Color(0xFFDA8A00),
+      dotColor: Color(0xFFF2A11B),
+      backgroundColor: Color(0xFFFFF4E3),
+    );
+  }
+
+  return const _AlertVisuals(
+    icon: Icons.info_outline_rounded,
+    iconColor: Color(0xFF4B84FF),
+    dotColor: Color(0xFF4B84FF),
+    backgroundColor: Color(0xFFEAF1FF),
+  );
+}
+
+class _AlertVisuals {
+  const _AlertVisuals({
+    required this.icon,
+    required this.iconColor,
+    required this.dotColor,
+    required this.backgroundColor,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final Color dotColor;
+  final Color backgroundColor;
 }
 
 class _VehicleEventListRow extends ConsumerWidget {
@@ -4073,15 +4061,16 @@ class _VehicleEventListRow extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          _formatVehicleEventTime(event.createdAt, formatter),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: scheme.onSurfaceVariant.withValues(
-                              alpha: 0.7,
+                        Flexible(
+                          child: Text(
+                            _formatVehicleEventTime(event.createdAt, formatter),
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: scheme.onSurfaceVariant.withValues(
+                                alpha: 0.7,
+                              ),
                             ),
                           ),
                         ),
@@ -4090,9 +4079,11 @@ class _VehicleEventListRow extends ConsumerWidget {
                     const SizedBox(height: 5),
                     Row(
                       children: [
-                        _VehicleEventSeverityPill(
-                          label: severity,
-                          color: visuals.dotColor,
+                        Flexible(
+                          child: _VehicleEventSeverityPill(
+                            label: severity,
+                            color: visuals.dotColor,
+                          ),
                         ),
                         const SizedBox(width: 7),
                         Expanded(
@@ -4287,7 +4278,7 @@ class _VehicleEventDetailGrid extends ConsumerWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F7F8),
+        color: const Color(0xFFF2F2F2),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
       ),
@@ -4478,7 +4469,8 @@ class _VehicleSensorsTabState extends ConsumerState<_VehicleSensorsTab> {
     }
 
     if (_errorMessage != null && _sensors.isEmpty) {
-      return Padding(
+      return SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.all(12),
         child: _VehicleDetailsNotice(
           message: _errorMessage!,
@@ -4494,10 +4486,30 @@ class _VehicleSensorsTabState extends ConsumerState<_VehicleSensorsTab> {
     }
 
     if (_hasLoaded && _sensors.isEmpty) {
+      final vehicleId = widget.vehicle.id.trim();
+      final role = ref.read(currentLiveMapConfigProvider).role;
+      final session = ref.read(authControllerProvider).user;
+      final sessionRole = session?.role;
+      final detailsPath = int.tryParse(vehicleId) == null ||
+              sessionRole == null ||
+              session?.access.canFeature(sessionRole, 'vehicles') != true
+          ? null
+          : switch ((role, sessionRole)) {
+              (LiveMapRole.admin, UserRole.admin) =>
+                RoutePaths.adminVehicleDetailsPath(vehicleId),
+              (LiveMapRole.user, UserRole.user) =>
+                RoutePaths.userVehicleDetailsPath(vehicleId),
+              _ => null,
+            };
       return _VehicleDrawerPlaceholderTab(
         icon: Icons.sensors_rounded,
         title: context.mobileText('No sensors configured for this vehicle.'),
         message: '',
+        actionLabel:
+            detailsPath == null ? null : context.mobileText('Configure Sensor'),
+        onAction: detailsPath == null
+            ? null
+            : () => context.push('$detailsPath?tab=sensors'),
       );
     }
 
@@ -4508,74 +4520,71 @@ class _VehicleSensorsTabState extends ConsumerState<_VehicleSensorsTab> {
         _vehicleSensorTelemetryUpdatedAt(widget.vehicle);
 
     final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-          child: Row(
-            children: [
-              Text(
-                context.mobileText('Sensors'),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  color: scheme.onSurface,
+    return CustomScrollView(
+      controller: _scrollController,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  context.mobileText('Sensors'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    color: scheme.onSurface,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                countLabel,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurfaceVariant,
+                Text(
+                  countLabel,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              const Spacer(),
-              if (_loading)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else if (telemetryTime != null)
-                Flexible(
-                  child: Text(
+                if (_loading)
+                  const SizedBox.square(
+                    dimension: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else if (telemetryTime != null)
+                  Text(
                     _formatVehicleSensorUpdatedAt(
                       telemetryTime,
                       ref.watch(appDateFormatterProvider),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
         if (_errorMessage != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
-            child: _VehicleDetailsNotice(
-              message: _errorMessage!,
-              icon: Icons.error_outline_rounded,
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+              child: _VehicleDetailsNotice(
+                message: _errorMessage!,
+                icon: Icons.error_outline_rounded,
+              ),
             ),
           ),
-        Expanded(
-          child: ListView.separated(
-            controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
+          sliver: SliverList.separated(
             itemCount: _sensors.length,
             separatorBuilder: (_, __) => const SizedBox(height: 6),
-            itemBuilder: (context, index) {
-              return _VehicleSensorCard(sensor: _sensors[index]);
-            },
+            itemBuilder: (context, index) =>
+                _VehicleSensorCard(sensor: _sensors[index]),
           ),
         ),
       ],
@@ -4640,23 +4649,21 @@ class _VehicleSensorCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            Wrap(
+              spacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.end,
               children: [
-                Flexible(
-                  child: Text(
-                    sensor.displayValue,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                      color: scheme.onSurface,
-                    ),
+                Text(
+                  sensor.displayValue,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                    color: scheme.onSurface,
                   ),
                 ),
-                if (sensor.unit?.trim().isNotEmpty ?? false) ...[
-                  const SizedBox(width: 4),
+                if (sensor.unit?.trim().isNotEmpty ?? false)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 2),
                     child: Text(
@@ -4670,7 +4677,6 @@ class _VehicleSensorCard extends ConsumerWidget {
                       ),
                     ),
                   ),
-                ],
               ],
             ),
             if (source != null || sensor.lastUpdated != null) ...[
@@ -4770,7 +4776,7 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
   final _commandController = TextEditingController();
   final _historyScrollController = ScrollController();
 
-  var _customCommands = const <SuperadminCustomCommand>[];
+  var _commandChoices = const <LiveMapCommandTypeChoice>[];
   var _systemVariables = const <SuperadminSystemVariable>[];
   var _apiHistory = const <SuperadminVehicleCommandEntry>[];
   var _localHistory = const <SuperadminVehicleCommandEntry>[];
@@ -4825,7 +4831,15 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
 
   bool get _canSend {
     final text = _commandController.text.trim();
-    if (text.isEmpty || text.length > _maxPayloadLength || _sending) {
+    if (text.isEmpty ||
+        text.length > _maxPayloadLength ||
+        _extractCommandVariables(text).isNotEmpty ||
+        _sending) {
+      return false;
+    }
+    if (_selectedCommandKey == null ||
+        !_commandChoices.any((choice) =>
+            choice.key == _selectedCommandKey && choice.command != null)) {
       return false;
     }
     if (_isBulkVehicleIdMode) {
@@ -4926,7 +4940,7 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
     _stopPolling(updateState: false);
     _commandController.clear();
     setState(() {
-      _customCommands = const <SuperadminCustomCommand>[];
+      _commandChoices = const <LiveMapCommandTypeChoice>[];
       _systemVariables = const <SuperadminSystemVariable>[];
       _apiHistory = const <SuperadminVehicleCommandEntry>[];
       _localHistory = const <SuperadminVehicleCommandEntry>[];
@@ -4980,20 +4994,7 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
       //      device metadata (superadmin role; always preferred).
       //   2. liveMapVehicleDetailsProvider — fetched (or served from cache)
       //      asynchronously; carries the full device record including
-      //      device.type.id even when the telemetry stream omits it.
-      //
-      // Resolve the device type ID before issuing the catalogue request.
-      //
-      // Priority:
-      //   1. widget.vehicle.deviceTypeId — set when the telemetry row carries
-      //      device metadata (superadmin role; always preferred).
-      //   2. liveMapVehicleDetailsProvider — fetched (or served from cache)
-      //      asynchronously; carries the full device record including
       //      vehicle.device.type.id even when the telemetry stream omits it.
-      //   3. Fallback — load the full active catalogue without a deviceTypeId
-      //      filter so the dropdown stays usable.  The dedup helper still
-      //      removes inactive entries; the ambiguity notice is shown when the
-      //      user selects a type that has more than one incompatible payload.
       final imei = _imei;
       int? resolvedDeviceTypeId = widget.vehicle.deviceTypeId;
       if (resolvedDeviceTypeId == null && imei.isNotEmpty) {
@@ -5018,10 +5019,17 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
         return;
       }
 
-      // When device type is still unknown after the details fetch, proceed
-      // with an unfiltered request so the dropdown remains usable.
-      // The missing-device-type notice is shown below (not as a hard error).
-      final deviceTypeUnknown = resolvedDeviceTypeId == null;
+      if (resolvedDeviceTypeId == null) {
+        setState(() {
+          _commandChoices = const <LiveMapCommandTypeChoice>[];
+          _selectedCommandKey = null;
+          _loadingCatalog = false;
+          _catalogLoaded = true;
+          _catalogError =
+              'Device model is unavailable. Commands cannot be selected.';
+        });
+        return;
+      }
 
       final commands = await service.getCustomCommands(
         deviceTypeId: resolvedDeviceTypeId,
@@ -5037,7 +5045,7 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
         return;
       }
 
-      final activeCommands = deduplicateLiveMapCommandCatalogue(
+      final choices = liveMapCommandTypeChoices(
         commands,
         selectedDeviceTypeId: resolvedDeviceTypeId,
       );
@@ -5046,26 +5054,20 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
       // different set of stableKeys after a vehicle or device-type change.
       final previousKey = _selectedCommandKey;
       final previousStillValid = previousKey != null &&
-          activeCommands.any((cmd) => cmd.stableKey == previousKey);
+          choices.any(
+              (choice) => choice.key == previousKey && choice.command != null);
 
       setState(() {
-        _customCommands = activeCommands;
+        _commandChoices = choices;
         _systemVariables = variables;
         _loadingCatalog = false;
         _catalogLoaded = true;
-        // Soft informational notice when device type is absent — the
-        // dropdown stays enabled but the user is told filtering is limited.
-        _catalogError = deviceTypeUnknown
-            ? 'Device type could not be determined. Commands shown are unfiltered.'
-            : null;
+        _catalogError = null;
         if (!previousStillValid) {
           _selectedCommandKey = null;
+          _commandController.clear();
         }
       });
-
-      if (_selectedCommandKey == null && activeCommands.isNotEmpty) {
-        _selectCommand(activeCommands.first);
-      }
     } catch (error) {
       if (!mounted || generation != _catalogRequestGeneration) {
         return;
@@ -5251,18 +5253,23 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
     }
   }
 
-  void _selectCommand(SuperadminCustomCommand command) {
-    final resolved = _resolveCommandTemplate(
-      command.command,
-      _commandDefaultValues(widget.vehicle, _systemVariables),
-    );
+  void _selectCommand(LiveMapCommandTypeChoice choice) {
+    final command = choice.command;
+    final resolved = command == null
+        ? ''
+        : _resolveCommandTemplate(
+            command.command,
+            _commandDefaultValues(widget.vehicle, _systemVariables),
+          );
     setState(() {
-      _selectedCommandKey = command.stableKey;
+      _selectedCommandKey = choice.key;
       _commandController.text = resolved;
       _commandController.selection = TextSelection.collapsed(
         offset: _commandController.text.length,
       );
-      _sendError = null;
+      _sendError = choice.isConflicted
+          ? 'Multiple enabled commands are mapped to this device model and command type. Ask a superadmin to keep one active mapping.'
+          : null;
     });
   }
 
@@ -5551,12 +5558,13 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
     final scheme = Theme.of(context).colorScheme;
     final imei = _imei;
     final history = _visibleHistory;
-    final selectedCommand = _selectedCommandKey == null
+    final selectedChoice = _selectedCommandKey == null
         ? null
-        : _customCommands.cast<SuperadminCustomCommand?>().firstWhere(
-              (command) => command?.stableKey == _selectedCommandKey,
+        : _commandChoices.cast<LiveMapCommandTypeChoice?>().firstWhere(
+              (choice) => choice?.key == _selectedCommandKey,
               orElse: () => null,
             );
+    final selectedCommand = selectedChoice?.command;
     final payloadLength = _commandController.text.trim().length;
 
     // The composer must share the history's viewport: short map drawers and
@@ -5577,7 +5585,7 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
                 child: _VehicleCommandComposerCard(
-                  commands: _customCommands,
+                  commands: _commandChoices,
                   selectedCommandKey: _selectedCommandKey,
                   selectedCommand: selectedCommand,
                   loading: _loadingCatalog,
@@ -5587,13 +5595,13 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
                   maxPayloadLength: _maxPayloadLength,
                   controller: _commandController,
                   onCommandChanged: (stableKey) {
-                    final command = _customCommands
-                        .cast<SuperadminCustomCommand?>()
+                    final choice = _commandChoices
+                        .cast<LiveMapCommandTypeChoice?>()
                         .firstWhere(
-                          (item) => item?.stableKey == stableKey,
+                          (item) => item?.key == stableKey,
                           orElse: () => null,
                         );
-                    if (command != null) _selectCommand(command);
+                    if (choice != null) _selectCommand(choice);
                   },
                   onSend: _sendCommand,
                 ),
@@ -5640,34 +5648,29 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
                 ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
-                child: Row(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
-                        child: Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          context.mobileText('History'),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                        Text(
-                          context.mobileText("{value1} rows", {
-                            'value1': (history.length).toString(),
-                          }),
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    )),
+                    Text(
+                      context.mobileText('History'),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      context.mobileText("{value1} rows", {
+                        'value1': history.length.toString(),
+                      }),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
                     IconButton(
                       tooltip: context.mobileText('Refresh history'),
                       onPressed: _loadingHistory
@@ -5684,32 +5687,11 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
                             )
                           : const Icon(Icons.refresh_rounded),
                     ),
-                    TextButton.icon(
-                      onPressed: _nextCursorId == null || _loadingOlder
+                    _VehicleOlderButton(
+                      loading: _loadingOlder,
+                      onPressed: _nextCursorId == null
                           ? null
                           : () => unawaited(_loadOlderHistory()),
-                      icon: _loadingOlder
-                          ? const SizedBox(
-                              width: 12,
-                              height: 12,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(
-                              Icons.keyboard_double_arrow_down_rounded),
-                      label: Text(
-                        _loadingOlder
-                            ? context.mobileText('Loading')
-                            : context.mobileText('Older'),
-                      ),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        foregroundColor: scheme.onSurface,
-                        textStyle: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
                     ),
                   ],
                 ),
@@ -5741,7 +5723,7 @@ class _VehicleCommandsTabState extends ConsumerState<_VehicleCommandsTab> {
           )
         else if (history.isEmpty)
           SliverToBoxAdapter(
-            child: _VehicleDrawerPlaceholderTab(
+            child: _DrawerEmptyState(
               icon: Icons.terminal_rounded,
               title: context.mobileText('No commands yet'),
               message: context.mobileText(
@@ -5796,7 +5778,7 @@ class _VehicleCommandTargetCard extends StatelessWidget {
               height: 30,
               decoration: BoxDecoration(
                 color: scheme.surface,
-                borderRadius: BorderRadius.circular(10),
+                shape: BoxShape.circle,
                 border: Border.all(color: scheme.outlineVariant),
               ),
               child: Icon(
@@ -5890,7 +5872,7 @@ class _VehicleCommandComposerCard extends StatelessWidget {
     required this.onSend,
   });
 
-  final List<SuperadminCustomCommand> commands;
+  final List<LiveMapCommandTypeChoice> commands;
   final String? selectedCommandKey;
   final SuperadminCustomCommand? selectedCommand;
   final bool loading;
@@ -5918,15 +5900,15 @@ class _VehicleCommandComposerCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Text(
-                  context.mobileText('Command'),
+                Expanded(
+                    child: Text(
+                  context.mobileText('Command Type'),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w900,
                     color: scheme.onSurface,
                   ),
-                ),
-                const Spacer(),
+                )),
                 if (loading)
                   const SizedBox(
                     width: 14,
@@ -5937,6 +5919,7 @@ class _VehicleCommandComposerCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
+              key: ValueKey(selectedCommandKey),
               initialValue: selectedCommandKey,
               isExpanded: true,
               itemHeight: null,
@@ -5946,7 +5929,7 @@ class _VehicleCommandComposerCard extends StatelessWidget {
                   return Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      command.displaySelectedLabel,
+                      command.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -5988,54 +5971,17 @@ class _VehicleCommandComposerCard extends StatelessWidget {
                 ),
               ),
               items: commands.map((command) {
-                final payload = command.command.trim();
-                final title = command.displayTitle;
                 return DropdownMenuItem<String>(
-                  value: command.stableKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                      if (payload.isNotEmpty && payload != title) ...[
-                        const SizedBox(height: 1),
-                        Text(
-                          payload,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            fontFamily: 'monospace',
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                      if (command.displaySubtitle.isNotEmpty) ...[
-                        const SizedBox(height: 1),
-                        Text(
-                          command.displaySubtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 8,
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onSurfaceVariant.withValues(
-                              alpha: 0.70,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                  value: command.key,
+                  child: Text(
+                    command.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: scheme.onSurface,
+                    ),
                   ),
                 );
               }).toList(growable: false),
@@ -6094,10 +6040,22 @@ class _VehicleCommandComposerCard extends StatelessWidget {
                 ),
               ),
             ),
+            if (_extractCommandVariables(controller.text).isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text(
+                context
+                    .mobileText('Replace command placeholders before sending'),
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFFB54708),
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             Row(
               children: [
-                Text(
+                Expanded(
+                    child: Text(
                   '$payloadLength/$maxPayloadLength',
                   style: TextStyle(
                     fontSize: 10,
@@ -6106,8 +6064,7 @@ class _VehicleCommandComposerCard extends StatelessWidget {
                         ? const Color(0xFFB42318)
                         : scheme.onSurfaceVariant,
                   ),
-                ),
-                const Spacer(),
+                )),
                 SizedBox(
                   width: 112,
                   child: OpenVtsButton(
@@ -6211,7 +6168,7 @@ class _VehicleCommandPollStrip extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F7F8),
+        color: const Color(0xFFF2F2F2),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
       ),
@@ -6573,7 +6530,7 @@ class _VehicleCommandDetailGrid extends ConsumerWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F7F8),
+        color: const Color(0xFFF2F2F2),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
       ),
@@ -6591,248 +6548,162 @@ class _VehicleCommandDetailGrid extends ConsumerWidget {
   }
 }
 
-class _VehicleReplaySetupTab extends StatefulWidget {
+class _VehicleReplaySetupTab extends ConsumerStatefulWidget {
   const _VehicleReplaySetupTab({
     required this.vehicle,
-    required this.initialLoading,
-    required this.initialError,
-    required this.onReplayRequested,
-    this.scrollController,
+    required this.isActive,
+    required this.onReady,
   });
 
   final VehicleSummary vehicle;
-  final bool initialLoading;
-  final String? initialError;
-  final _ReplayRequestHandler onReplayRequested;
-  final ScrollController? scrollController;
+  final bool isActive;
+  final _ReplayReady onReady;
 
   @override
-  State<_VehicleReplaySetupTab> createState() => _VehicleReplaySetupTabState();
+  ConsumerState<_VehicleReplaySetupTab> createState() =>
+      _VehicleReplaySetupTabState();
 }
 
-class _VehicleReplaySetupTabState extends State<_VehicleReplaySetupTab> {
-  late OpenVtsDateTimeRange _dateTimeRange;
-  late bool _isLoading;
-  String? _errorMessage;
+class _VehicleReplaySetupTabState
+    extends ConsumerState<_VehicleReplaySetupTab> {
+  DateTime? _selected;
+  CancelToken? _pending;
+  String? _message;
 
   @override
-  void initState() {
-    super.initState();
-    final now = DateTime.now();
-    _dateTimeRange = OpenVtsDateTimeRange(
-      start: now.subtract(const Duration(hours: 1)),
-      end: now,
-    );
-    _isLoading = widget.initialLoading;
-    _errorMessage = widget.initialError;
+  void didUpdateWidget(_VehicleReplaySetupTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.isActive || oldWidget.vehicle.imei != widget.vehicle.imei) {
+      _cancelPending();
+      _selected = null;
+      _message = null;
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
+  void dispose() {
+    _cancelPending();
+    super.dispose();
+  }
+
+  void _cancelPending() {
+    _pending?.cancel('Replay selection closed or changed');
+    _pending = null;
+  }
+
+  void _openingCalendar() {
+    if (_pending == null) return;
+    setState(() {
+      _cancelPending();
+      _selected = null;
+    });
+  }
+
+  Future<void> _selectDay(DateTime day) async {
+    if (!widget.isActive ||
+        (_pending != null && DateUtils.isSameDay(_selected, day))) {
+      return;
+    }
     final imei = widget.vehicle.imei.trim();
-    final now = DateTime.now();
-    final scheme = Theme.of(context).colorScheme;
+    final range = historyDay(day, DateTime.now());
+    if (imei.isEmpty || !range.from.isBefore(range.to)) {
+      setState(() => _message = imei.isEmpty
+          ? context.mobileText('IMEI unavailable')
+          : context.mobileText('No data available'));
+      return;
+    }
 
-    return ListView(
-      controller: widget.scrollController,
-      primary: widget.scrollController == null,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-      children: [
-        _VehicleDetailsCardShell(
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: scheme.onSurface,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.route_rounded,
-                  size: 18,
-                  color: scheme.surface,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _vehicleDisplayName(widget.vehicle),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      imei.isEmpty
-                          ? context.mobileText('IMEI unavailable')
-                          : 'IMEI $imei',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        _VehicleDetailsCardShell(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              OpenVtsDateTimeRangeField(
-                label: context.mobileText('Date Time Range'),
-                title: context.mobileText('Choose Replay Range'),
-                hintText: context.mobileText('Select date time range'),
-                dateTimeEnabled: true,
-                enabled: !_isLoading,
-                value: _dateTimeRange,
-                firstDate: DateTime(2020),
-                lastDate: now.add(const Duration(days: 1)),
-                now: now,
-                onChanged: (range) {
-                  setState(() {
-                    _dateTimeRange = range;
-                    _errorMessage = null;
-                  });
-                },
-              ),
-              if (_errorMessage != null) ...[
-                const SizedBox(height: 10),
-                _ReplaySetupMessage(message: _errorMessage!),
-              ],
-              const SizedBox(height: 14),
-              OpenVtsButton(
-                label: context.mobileText('Get Replay'),
-                onPressed: _isLoading ? null : _submit,
-                isLoading: _isLoading,
-                trailingIcon: Icons.play_circle_outline_rounded,
-                height: 42,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _submit() async {
-    final validationError = _validateReplayRange();
-    if (validationError != null) {
+    _cancelPending();
+    final token = CancelToken();
+    setState(() {
+      _pending = token;
+      _selected = range.from;
+      _message = null;
+    });
+    // The sheet owns the request. A late response cannot open the player
+    // over another day, a different tab or a newly selected vehicle.
+    final route = ModalRoute.of(context);
+    bool current() =>
+        widget.isActive &&
+        !token.isCancelled &&
+        identical(_pending, token) &&
+        route?.isCurrent == true &&
+        widget.vehicle.imei.trim() == imei;
+    late final SuperadminVehicleReplay replay;
+    try {
+      replay = await ref
+          .read(liveMapVehicleControllerProvider)
+          .getVehicleReplayByImei(
+            imei: imei,
+            from: range.from,
+            to: range.to,
+            maxPoints: 5000,
+            cancelToken: token,
+          );
+    } catch (_) {
+      if (!mounted || !current()) return;
       setState(() {
-        _errorMessage = validationError;
+        _pending = null;
+        _message = context.mobileText('Unable to load history');
       });
       return;
     }
 
-    final from = _dateTimeRange.start!;
-    final to = _dateTimeRange.end!;
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    final result = await widget.onReplayRequested(
-      _ReplayRequest(vehicle: widget.vehicle, from: from, to: to),
-    );
-
-    if (!mounted) {
+    if (!mounted || !current()) return;
+    if (replay.points.isEmpty) {
+      setState(() {
+        _pending = null;
+        _message = context.mobileText('No data available');
+      });
       return;
     }
-
-    if (result.started) {
-      Navigator.of(context).pop();
-      return;
-    }
-
-    setState(() {
-      _isLoading = false;
-      _errorMessage =
-          result.errorMessage ?? 'No replay data found for this range.';
-    });
+    _pending = null;
+    widget.onReady(widget.vehicle, replay.points);
   }
-
-  String? _validateReplayRange() {
-    if (widget.vehicle.imei.trim().isEmpty) {
-      return 'Vehicle IMEI is required.';
-    }
-
-    final from = _dateTimeRange.start;
-    if (from == null) {
-      return 'From time is required.';
-    }
-
-    final to = _dateTimeRange.end;
-    if (to == null) {
-      return 'To time is required.';
-    }
-
-    if (!from.isBefore(to)) {
-      return 'From time must be before to time.';
-    }
-
-    if (to.difference(from) > const Duration(days: 7)) {
-      return 'Replay range cannot exceed 7 days.';
-    }
-
-    return null;
-  }
-}
-
-class _ReplaySetupMessage extends StatelessWidget {
-  const _ReplaySetupMessage({required this.message});
-
-  final String message;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: isDark ? scheme.surfaceContainer : const Color(0xFFF7F7F8),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? scheme.outlineVariant : const Color(0xFFE5E7EB),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        child: Row(
-          children: [
-            Icon(
-              Icons.info_outline_rounded,
-              size: 14,
-              color: scheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                message,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurfaceVariant,
-                  height: 1.3,
-                ),
+    final theme = Theme.of(context);
+    final status = _pending != null ? context.mobileText('Loading…') : _message;
+    return PopScope(
+      onPopInvokedWithResult: (popped, _) {
+        if (popped) _cancelPending();
+      },
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(top: 10, bottom: 8),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _MapDayPicker(
+            forReplay: true,
+            selected: _selected,
+            onDate: _selectDay,
+            onOpenCalendar: _openingCalendar,
+          ),
+          if (status != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 0),
+              child: Semantics(
+                liveRegion: true,
+                child: Row(spacing: 8, children: [
+                  if (_pending != null)
+                    const SizedBox.square(
+                        dimension: 14,
+                        child: CircularProgressIndicator(strokeWidth: 1.6))
+                  else
+                    Icon(Icons.info_outline_rounded,
+                        size: 16, color: theme.colorScheme.onSurfaceVariant),
+                  Expanded(
+                      child: Text(
+                    _selected == null
+                        ? status
+                        : '${ref.watch(appDateFormatterProvider).formatDate(_selected)} · $status',
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  )),
+                ]),
               ),
             ),
-          ],
-        ),
+        ]),
       ),
     );
   }
@@ -6877,620 +6748,6 @@ class _VehicleDetailsTab extends ConsumerWidget {
               },
             )
           : null,
-    );
-  }
-}
-
-class _VehicleDetailsContent extends ConsumerWidget {
-  const _VehicleDetailsContent({
-    required this.vehicle,
-    this.scrollController,
-    this.details,
-    this.notice,
-  });
-
-  final VehicleSummary vehicle;
-  final ScrollController? scrollController;
-  final SuperadminVehicleDetails? details;
-  final Widget? notice;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final unitFormatter = ref.watch(unitFormatterProvider);
-    final dateFormatter = ref.watch(appDateFormatterProvider);
-    final liveStatus = classifyLiveVehicle(vehicle);
-    final statusColor = _vehicleMarkerColor(_vehicleMarkerStatus(vehicle));
-    final liveSpeed = effectiveLiveVehicle(vehicle).speed;
-    final vehicleType = _firstVehicleDetailValue([
-      _findVehicleDetailValue(details, const [
-        'vehicletypename',
-        'vehicletype',
-        'type',
-        'category',
-      ]),
-    ], fallback: '--');
-    final vinNumber = _firstVehicleDetailValue([
-      _findVehicleDetailValue(details, const [
-        'vinnumber',
-        'vin',
-        'chassisnumber',
-        'chassisno',
-      ]),
-    ], fallback: '--');
-    final todayDistance = _formatVehicleMetricDistance(
-      null,
-      fallback: vehicle.distanceKm,
-      fractionDigits: 2,
-      unitFormatter: unitFormatter,
-    );
-    final odometer = _formatVehicleMetricDistance(
-      null,
-      fallback: vehicle.odometerKm,
-      fractionDigits: 1,
-      unitFormatter: unitFormatter,
-    );
-    final todayEngineHours = _formatVehicleEngineHoursValue(
-      vehicle.engineHoursToday ?? vehicle.engineHours,
-    );
-    final totalEngineHours = _formatVehicleEngineHoursValue(
-      vehicle.totalEngineHours,
-    );
-    final imei = _firstVehicleDetailValue([
-      details?.imei,
-      vehicle.imei,
-    ], fallback: '--');
-    final gpsModel = _firstVehicleDetailValue([
-      _findVehicleDetailValue(details, const [
-        'gpsmodel',
-        'devicemodel',
-        'trackermodel',
-        'modelname',
-        'model',
-      ]),
-    ], fallback: '--');
-    final primaryUser = _firstVehicleDetailValue([
-      _findVehicleDetailValue(details, const [
-        'primaryusername',
-        'primaryuser',
-        'username',
-        'ownername',
-        'owner',
-      ]),
-    ], fallback: '--');
-    final ignitionValue = vehicle.ignition ?? vehicle.acc;
-    final satellites = vehicle.satellites?.toString() ?? '--';
-    final resolvedLatitude = vehicle.hasValidLocation ? vehicle.latitude : null;
-    final resolvedLongitude =
-        vehicle.hasValidLocation ? vehicle.longitude : null;
-    final hasCoordinates =
-        resolvedLatitude != null && resolvedLongitude != null;
-    final address = _firstVehicleDetailValue([
-      _findVehicleDetailValue(details, const [
-        'address',
-        'formattedaddress',
-        'displayaddress',
-        'locationaddress',
-        'currentaddress',
-        'fulladdress',
-      ]),
-    ], fallback: '--');
-    final latLongText = hasCoordinates
-        ? '${resolvedLatitude.toStringAsFixed(6)} / ${resolvedLongitude.toStringAsFixed(6)}'
-        : '--';
-    final speedText = _formatVehicleSpeedMetric(
-      null,
-      fallback: liveSpeed,
-      unitFormatter: unitFormatter,
-    );
-    final statusLabel = vehicle.licenseBlocked
-        ? context.mobileText('License Blocked')
-        : switch (liveStatus) {
-            LiveVehicleStatus.running => context.mobileText('Running'),
-            LiveVehicleStatus.stop => context.mobileText('Stopped'),
-            LiveVehicleStatus.inactive => context.mobileText('Inactive'),
-          };
-
-    return ListView(
-      controller: scrollController,
-      primary: scrollController == null,
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
-      children: [
-        if (notice != null) ...[notice!, const SizedBox(height: 10)],
-        _VehicleDetailsHeroCard(
-          statusLabel: statusLabel,
-          statusColor: statusColor,
-          vehicleType: vehicleType,
-          vinNumber: vinNumber,
-        ),
-        const SizedBox(height: 10),
-        _VehicleMetricsGrid(
-          items: [
-            _VehicleMetricCardData(
-              icon: Icons.alt_route_rounded,
-              label: context.mobileText('Today Distance'),
-              value: todayDistance,
-            ),
-            _VehicleMetricCardData(
-              icon: Icons.speed_rounded,
-              label: context.mobileText('Odometer'),
-              value: odometer,
-            ),
-            _VehicleMetricCardData(
-              icon: Icons.access_time_rounded,
-              label: context.mobileText('Today Eng. Hours'),
-              value: todayEngineHours,
-            ),
-            _VehicleMetricCardData(
-              icon: Icons.access_time_filled_rounded,
-              label: context.mobileText('Total Eng. Hours'),
-              value: totalEngineHours,
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        _VehicleInformationCard(
-          rows: [
-            _VehicleInfoRowData(
-              icon: Icons.tag_rounded,
-              label: 'IMEI',
-              value: imei,
-            ),
-            _VehicleInfoRowData(
-              icon: Icons.confirmation_number_outlined,
-              label: context.mobileText('VIN Number'),
-              value: vinNumber,
-            ),
-            _VehicleInfoRowData(
-              icon: Icons.directions_car_filled_outlined,
-              label: context.mobileText('Vehicle Type'),
-              value: vehicleType,
-            ),
-            _VehicleInfoRowData(
-              icon: Icons.gps_fixed_rounded,
-              label: context.mobileText('GPS Model'),
-              value: gpsModel,
-            ),
-            _VehicleInfoRowData(
-              icon: Icons.person_outline_rounded,
-              label: context.mobileText('Primary User'),
-              value: primaryUser,
-            ),
-            _VehicleInfoRowData.status(
-              label: context.mobileText('Status'),
-              value: statusLabel,
-              statusColor: statusColor,
-            ),
-            _VehicleInfoRowData(
-              icon: Icons.key_rounded,
-              label: context.mobileText('Ignition'),
-              value: _formatVehicleIgnitionLabel(ignitionValue),
-            ),
-            _VehicleInfoRowData(
-              icon: Icons.speed_rounded,
-              label: context.mobileText('Speed'),
-              value: speedText,
-            ),
-            _VehicleInfoRowData(
-              icon: Icons.sensors_rounded,
-              label: context.mobileText('Satellites'),
-              value: satellites,
-            ),
-            _VehicleInfoRowData(
-              icon: Icons.schedule_rounded,
-              label: context.mobileText('Server time'),
-              value: _formatVehicleLogDateTime(
-                vehicle.serverTime,
-                dateFormatter,
-              ),
-            ),
-            _VehicleInfoRowData(
-              icon: Icons.gps_fixed_rounded,
-              label: context.mobileText('Device time'),
-              value: _formatVehicleLogDateTime(
-                vehicle.deviceTime,
-                dateFormatter,
-              ),
-            ),
-            _VehicleInfoRowData(
-              icon: Icons.link_rounded,
-              label: context.mobileText('Last connection'),
-              value: _formatVehicleLogDateTime(
-                vehicle.lastSeenAt ?? vehicle.serverTime,
-                dateFormatter,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        _VehicleLocationCard(
-          address: address,
-          latLongText: latLongText,
-          hasCoordinates: hasCoordinates,
-          onOpenNavigation: hasCoordinates
-              ? () => _openVehicleNavigation(
-                    context,
-                    resolvedLatitude,
-                    resolvedLongitude,
-                  )
-              : null,
-        ),
-      ],
-    );
-  }
-}
-
-class _VehicleDetailsHeroCard extends StatelessWidget {
-  const _VehicleDetailsHeroCard({
-    required this.statusLabel,
-    required this.statusColor,
-    required this.vehicleType,
-    required this.vinNumber,
-  });
-
-  final String statusLabel;
-  final Color statusColor;
-  final String vehicleType;
-  final String vinNumber;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return _VehicleDetailsCardShell(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.directions_car_filled_rounded,
-                  size: 16,
-                  color: scheme.onSurface,
-                ),
-              ),
-              const SizedBox(width: 8),
-              _VehicleStatusChip(label: statusLabel, color: statusColor),
-            ],
-          ),
-          const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final itemWidth = constraints.maxWidth >= 520
-                  ? (constraints.maxWidth - 8) / 2
-                  : constraints.maxWidth;
-              return Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  SizedBox(
-                    width: itemWidth,
-                    child: _VehicleMetaItem(
-                      icon: Icons.directions_car_filled_outlined,
-                      label: context.mobileText('Vehicle Type'),
-                      value: vehicleType,
-                    ),
-                  ),
-                  SizedBox(
-                    width: itemWidth,
-                    child: _VehicleMetaItem(
-                      icon: Icons.confirmation_number_outlined,
-                      label: context.mobileText('VIN Number'),
-                      value: vinNumber,
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VehicleMetricsGrid extends StatelessWidget {
-  const _VehicleMetricsGrid({required this.items});
-
-  final List<_VehicleMetricCardData> items;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final useTwoColumns = constraints.maxWidth >= 320;
-        final itemWidth = useTwoColumns
-            ? (constraints.maxWidth - 10) / 2
-            : constraints.maxWidth;
-
-        return Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: items
-              .map(
-                (item) => SizedBox(
-                  width: itemWidth,
-                  child: _VehicleDetailStatCard(
-                    icon: item.icon,
-                    label: item.label,
-                    value: item.value,
-                  ),
-                ),
-              )
-              .toList(growable: false),
-        );
-      },
-    );
-  }
-}
-
-class _VehicleInformationCard extends StatelessWidget {
-  const _VehicleInformationCard({required this.rows});
-
-  final List<_VehicleInfoRowData> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return _VehicleDetailsCardShell(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            context.mobileText('Vehicle Information'),
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: scheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 6),
-          ...rows.asMap().entries.map(
-                (entry) => Column(
-                  children: [
-                    _VehicleInfoRow(data: entry.value),
-                    if (entry.key < rows.length - 1)
-                      Divider(height: 1, color: scheme.outlineVariant),
-                  ],
-                ),
-              ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VehicleLocationCard extends StatelessWidget {
-  const _VehicleLocationCard({
-    required this.address,
-    required this.latLongText,
-    required this.hasCoordinates,
-    required this.onOpenNavigation,
-  });
-
-  final String address;
-  final String latLongText;
-  final bool hasCoordinates;
-  final VoidCallback? onOpenNavigation;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return _VehicleDetailsCardShell(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.location_on_outlined,
-                  size: 13,
-                  color: scheme.onSurface,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                context.mobileText('Location'),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: scheme.onSurface,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          _VehicleLocationLine(
-            label: context.mobileText('Address'),
-            value: address,
-          ),
-          const SizedBox(height: 10),
-          Divider(height: 1, color: scheme.outlineVariant),
-          const SizedBox(height: 10),
-          _VehicleLocationLine(
-            label: context.mobileText('Lat / Long'),
-            value: latLongText,
-          ),
-          const SizedBox(height: 10),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onOpenNavigation,
-              borderRadius: BorderRadius.circular(14),
-              child: Ink(
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: scheme.outlineVariant),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: scheme.surface,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.navigation_rounded,
-                          size: 13,
-                          color: onOpenNavigation == null
-                              ? scheme.onSurface.withValues(alpha: 0.38)
-                              : scheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          context.mobileText('Open in Navigation'),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: onOpenNavigation == null
-                                ? scheme.onSurface.withValues(alpha: 0.38)
-                                : scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 16,
-                        color: onOpenNavigation == null
-                            ? scheme.onSurface.withValues(alpha: 0.38)
-                            : scheme.onSurface,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (!hasCoordinates) ...[
-            const SizedBox(height: 8),
-            Text(
-              context.mobileText(
-                'Live coordinates are unavailable for this vehicle.',
-              ),
-              style: TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _VehicleStatusChip extends StatelessWidget {
-  const _VehicleStatusChip({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurface,
-              height: 1,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VehicleMetaItem extends StatelessWidget {
-  const _VehicleMetaItem({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: Icon(icon, size: 13, color: scheme.onSurface),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                  height: 1.15,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
@@ -7561,247 +6818,29 @@ class _VehicleDrawerPlaceholderTab extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.message,
+    this.actionLabel,
+    this.onAction,
   });
 
   final IconData icon;
   final String title;
   final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
-    return _DrawerEmptyState(icon: icon, title: title, message: message);
-  }
-}
-
-class _VehicleDetailStatCard extends StatelessWidget {
-  const _VehicleDetailStatCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return _VehicleDetailsCardShell(
-      child: Row(
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, size: 15, color: scheme.onSurface),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: scheme.onSurface,
-                    height: 1.1,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VehicleDetailsCardShell extends StatelessWidget {
-  const _VehicleDetailsCardShell({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.outlineVariant),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Padding(padding: const EdgeInsets.all(12), child: child),
-    );
-  }
-}
-
-class _VehicleMetricCardData {
-  const _VehicleMetricCardData({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-}
-
-class _VehicleInfoRowData {
-  const _VehicleInfoRowData({
-    required this.icon,
-    required this.label,
-    required this.value,
-  })  : isStatus = false,
-        statusColor = null;
-
-  const _VehicleInfoRowData.status({
-    required this.label,
-    required this.value,
-    required this.statusColor,
-  })  : icon = Icons.radio_button_checked_rounded,
-        isStatus = true;
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final bool isStatus;
-  final Color? statusColor;
-}
-
-class _VehicleInfoRow extends StatelessWidget {
-  const _VehicleInfoRow({required this.data});
-
-  final _VehicleInfoRowData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Container(
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(data.icon, size: 12, color: scheme.onSurface),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              data.label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-              ),
-            ),
-          ),
-          if (data.isStatus)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: data.statusColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  data.value,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ],
-            )
-          else
-            Flexible(
-              child: Text(
-                data.value,
-                textAlign: TextAlign.right,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                  height: 1.25,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VehicleLocationLine extends StatelessWidget {
-  const _VehicleLocationLine({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 9,
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
-          ),
+    return Center(
+      child: SingleChildScrollView(
+        primary: false,
+        child: _DrawerEmptyState(
+          icon: icon,
+          title: title,
+          message: message,
+          actionLabel: actionLabel,
+          onAction: onAction,
         ),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: scheme.onSurface,
-            height: 1.3,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -7899,38 +6938,6 @@ class _VehiclesTabState extends State<_VehiclesTab> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-          child: TextField(
-            controller: searchController,
-            textInputAction: TextInputAction.search,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
-            ),
-            decoration: InputDecoration(
-              hintText: context.mobileText('Search vehicle'),
-              hintStyle: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: scheme.onSurfaceVariant,
-              ),
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                size: 20,
-                color: scheme.onSurfaceVariant,
-              ),
-              filled: true,
-              fillColor: scheme.surfaceContainerHighest,
-              contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-        ),
         Expanded(
           child: _filteredKeys.isEmpty
               ? _DrawerScrollFill(
@@ -7958,9 +6965,7 @@ class _VehiclesTabState extends State<_VehiclesTab> {
                     return _VehicleListTile(
                       key: ValueKey(key),
                       vehicle: vehicle,
-                      onTap: vehicle.hasValidLocation
-                          ? () => onVehicleSelected(vehicle)
-                          : null,
+                      onTap: () => onVehicleSelected(vehicle),
                     );
                   },
                 ),
@@ -7978,1916 +6983,6 @@ class _VehiclesTabState extends State<_VehiclesTab> {
         vehicle.plateNumber.toLowerCase().contains(query) ||
         vehicle.imei.toLowerCase().contains(query);
   }
-}
-
-class _VehicleListTile extends ConsumerWidget {
-  const _VehicleListTile({super.key, required this.vehicle, this.onTap});
-
-  final VehicleSummary vehicle;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final formatter = ref.watch(appDateFormatterProvider);
-    final statusColor = _vehicleMarkerColor(_vehicleMarkerStatus(vehicle));
-    final isInteractive = onTap != null;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: statusColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _vehicleDisplayName(vehicle),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _formatVehicleListSubtitle(vehicle, formatter),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 66,
-                child: RichText(
-                  textAlign: TextAlign.right,
-                  text: TextSpan(
-                    children: [
-                      TextSpan(
-                        text: _formatVehicleSpeed(
-                          ref
-                              .watch(unitFormatterProvider)
-                              .speedFromKph(vehicle.speed),
-                        ),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                      TextSpan(
-                        text: ' ${ref.watch(unitFormatterProvider).speedLabel}',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              SizedBox(
-                width: 52,
-                child: Text(
-                  _formatVehicleDistance(
-                    vehicle.distanceKm,
-                    ref.watch(unitFormatterProvider),
-                  ),
-                  textAlign: TextAlign.right,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ),
-              if (isInteractive) ...[
-                const SizedBox(width: 10),
-                Icon(
-                  Icons.my_location_rounded,
-                  size: 16,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HistoryTab extends ConsumerWidget {
-  const _HistoryTab({
-    required this.vehicles,
-    required this.selectedHistorySegmentId,
-    required this.onEntrySelected,
-    required this.scrollController,
-  });
-
-  final List<VehicleSummary> vehicles;
-  final String? selectedHistorySegmentId;
-  final ValueChanged<_HistoryTimelineEntry> onEntrySelected;
-  final ScrollController scrollController;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(liveMapVehicleHistoryControllerProvider);
-    final selectableVehicles = _historySelectableVehicles(vehicles);
-    final fleetEnabled = ref.watch(liveMapControllerProvider).fleet != null;
-
-    return Column(
-      children: [
-        _HistoryQueryHeader(
-          state: state,
-          hasSelectableVehicles: fleetEnabled || selectableVehicles.isNotEmpty,
-          onGetHistory:
-              state.isLoading || (!fleetEnabled && selectableVehicles.isEmpty)
-                  ? null
-                  : () => _openHistoryQuery(
-                        context,
-                        ref,
-                        selectableVehicles,
-                        state.request,
-                      ),
-          onClearHistory: state.isLoading || state.history == null
-              ? null
-              : () => ref
-                  .read(liveMapVehicleHistoryControllerProvider.notifier)
-                  .clearHistory(),
-        ),
-        Expanded(
-          child: _buildHistoryBody(context, ref, state, selectableVehicles),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHistoryBody(
-    BuildContext context,
-    WidgetRef ref,
-    SuperadminVehicleHistoryState state,
-    List<VehicleSummary> selectableVehicles,
-  ) {
-    if (selectableVehicles.isEmpty &&
-        ref.read(liveMapControllerProvider).fleet == null) {
-      return _DrawerScrollFill(
-        scrollController: scrollController,
-        child: _DrawerEmptyState(
-          icon: Icons.no_crash_rounded,
-          title: context.mobileText('No selectable vehicles'),
-          message: context.mobileText(
-            'History needs a vehicle with an IMEI from live telemetry.',
-          ),
-        ),
-      );
-    }
-
-    if (state.isLoading) {
-      return _DrawerScrollFill(
-        scrollController: scrollController,
-        child: const _HistoryLoadingState(),
-      );
-    }
-
-    final errorMessage = state.errorMessage;
-    if (errorMessage != null && errorMessage.isNotEmpty) {
-      return _DrawerScrollFill(
-        scrollController: scrollController,
-        child: _HistoryErrorState(
-          message: errorMessage,
-          onRetry: () => ref
-              .read(liveMapVehicleHistoryControllerProvider.notifier)
-              .retry(),
-        ),
-      );
-    }
-
-    final history = state.history;
-    if (history == null) {
-      return _DrawerScrollFill(
-        scrollController: scrollController,
-        child: _DrawerEmptyState(
-          icon: Icons.route_rounded,
-          title: context.mobileText('Run a history search'),
-          message: context.mobileText(
-            'Select a vehicle, stop threshold, and date time range.',
-          ),
-        ),
-      );
-    }
-
-    if (history.validPathPoints.isEmpty &&
-        history.segments.isEmpty &&
-        history.stopMarkers.isEmpty) {
-      return _DrawerScrollFill(
-        scrollController: scrollController,
-        child: _DrawerEmptyState(
-          icon: Icons.timeline_rounded,
-          title: context.mobileText('No history points'),
-          message: context.mobileText(
-            'No valid GPS path or stop markers were returned.',
-          ),
-        ),
-      );
-    }
-
-    return _HistoryTimelineList(
-      history: history,
-      selectedHistorySegmentId: selectedHistorySegmentId,
-      onEntrySelected: onEntrySelected,
-      scrollController: scrollController,
-    );
-  }
-
-  Future<void> _openHistoryQuery(
-    BuildContext context,
-    WidgetRef ref,
-    List<VehicleSummary> selectableVehicles,
-    SuperadminVehicleHistoryRequest? initialRequest,
-  ) async {
-    final container = ProviderScope.containerOf(context, listen: false);
-    final owner =
-        context.findAncestorStateOfType<_LiveMapState>()?._overlayOwner;
-    if (owner == null || !owner.isActive) return;
-    final request = await showDialog<SuperadminVehicleHistoryRequest>(
-      context: context,
-      builder: (context) {
-        return _ScopedMapOverlay(
-          owner: owner,
-          container: container,
-          child: _HistoryQueryDialog(
-            vehicles: selectableVehicles,
-            initialRequest: initialRequest,
-          ),
-        );
-      },
-    );
-
-    if (request == null || !context.mounted) {
-      return;
-    }
-
-    await ref
-        .read(liveMapVehicleHistoryControllerProvider.notifier)
-        .loadHistory(request);
-  }
-}
-
-class _HistoryQueryHeader extends StatelessWidget {
-  const _HistoryQueryHeader({
-    required this.state,
-    required this.hasSelectableVehicles,
-    required this.onGetHistory,
-    required this.onClearHistory,
-  });
-
-  final SuperadminVehicleHistoryState state;
-  final bool hasSelectableVehicles;
-  final VoidCallback? onGetHistory;
-  final VoidCallback? onClearHistory;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final history = state.history;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: isDark ? scheme.surfaceContainer : const Color(0xFFF7F7F9),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isDark
-                ? scheme.outlineVariant
-                : Colors.black.withValues(alpha: 0.06),
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: LayoutBuilder(
-            builder: (layoutContext, constraints) {
-              final actionButton = SizedBox(
-                width: constraints.maxWidth < 360 ? double.infinity : 132,
-                child: OpenVtsButton(
-                  label: history == null
-                      ? context.mobileText('Get History')
-                      : context.mobileText('Clear History'),
-                  onPressed: history == null ? onGetHistory : onClearHistory,
-                  variant: history == null
-                      ? OpenVtsButtonVariant.primary
-                      : OpenVtsButtonVariant.secondary,
-                  isLoading: state.isLoading,
-                  trailingIcon: history == null
-                      ? Icons.manage_search_rounded
-                      : Icons.clear_rounded,
-                  height: 40,
-                ),
-              );
-              final content = _HistoryQueryHeaderText(
-                state: state,
-                hasSelectableVehicles: hasSelectableVehicles,
-              );
-
-              if (constraints.maxWidth < 360) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    content,
-                    const SizedBox(height: 10),
-                    actionButton,
-                    if (history != null) ...[
-                      const SizedBox(height: 10),
-                      _HistorySummaryStrip(history: history),
-                    ],
-                  ],
-                );
-              }
-
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: content),
-                      const SizedBox(width: 12),
-                      actionButton,
-                    ],
-                  ),
-                  if (history != null) ...[
-                    const SizedBox(height: 10),
-                    _HistorySummaryStrip(history: history),
-                  ],
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HistoryQueryHeaderText extends ConsumerWidget {
-  const _HistoryQueryHeaderText({
-    required this.state,
-    required this.hasSelectableVehicles,
-  });
-
-  final SuperadminVehicleHistoryState state;
-  final bool hasSelectableVehicles;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final formatter = ref.watch(appDateFormatterProvider);
-    final request = state.request;
-    final title = request?.vehicleLabel ?? 'Vehicle History';
-    final subtitle = !hasSelectableVehicles
-        ? 'Waiting for live telemetry vehicles with IMEI.'
-        : request == null
-            ? 'Choose a vehicle, stop threshold, and date time range.'
-            : _formatHistoryRequestSummary(request, formatter);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-            color: scheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          subtitle,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
-            height: 1.25,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _HistorySummaryStrip extends ConsumerWidget {
-  const _HistorySummaryStrip({required this.history});
-
-  final SuperadminVehicleHistory history;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final analytics = history.analytics;
-    final stopCount = analytics.stopCount ?? history.stopCount;
-    final overspeedCount = analytics.overspeedCount ?? history.overspeedCount;
-    final uf = ref.watch(unitFormatterProvider);
-
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        _HistorySummaryPill(
-          icon: Icons.timeline_rounded,
-          label: context.mobileText("{value1} points", {
-            'value1': (history.pointCount).toString(),
-          }),
-        ),
-        _HistorySummaryPill(
-          icon: Icons.pause_circle_outline_rounded,
-          label: context.mobileText("{value1} stops", {
-            'value1': (stopCount).toString(),
-          }),
-        ),
-        if (overspeedCount > 0)
-          _HistorySummaryPill(
-            icon: Icons.speed_rounded,
-            label: context.mobileText("{value1} overspeed", {
-              'value1': (overspeedCount).toString(),
-            }),
-          ),
-        if (history.maxSpeedKph != null)
-          _HistorySummaryPill(
-            icon: Icons.speed_rounded,
-            label: context.mobileText("{value1} {value2} max", {
-              'value1': (_formatHistoryNumber(
-                uf.speedFromKph(history.maxSpeedKph!),
-                1,
-              )).toString(),
-              'value2': (uf.speedLabel).toString(),
-            }),
-          ),
-        if (analytics.averageSpeedKph != null)
-          _HistorySummaryPill(
-            icon: Icons.query_stats_rounded,
-            label: context.mobileText("{value1} {value2} avg", {
-              'value1': (_formatHistoryNumber(
-                uf.speedFromKph(analytics.averageSpeedKph!),
-                1,
-              )).toString(),
-              'value2': (uf.speedLabel).toString(),
-            }),
-          ),
-        if (history.totalDistanceKm != null)
-          _HistorySummaryPill(
-            icon: Icons.route_rounded,
-            label:
-                '${_formatHistoryNumber(uf.distanceFromKm(history.totalDistanceKm!), 1)} ${uf.distanceLabel}',
-          ),
-        if (analytics.runningDuration != null)
-          _HistorySummaryPill(
-            icon: Icons.directions_car_rounded,
-            label: context.mobileText("{value1} running", {
-              'value1': (_formatHistoryDuration(
-                analytics.runningDuration,
-              )).toString(),
-            }),
-          ),
-        if (analytics.stoppedDuration != null)
-          _HistorySummaryPill(
-            icon: Icons.pause_circle_outline_rounded,
-            label: context.mobileText("{value1} stopped", {
-              'value1': (_formatHistoryDuration(
-                analytics.stoppedDuration,
-              )).toString(),
-            }),
-          ),
-      ],
-    );
-  }
-}
-
-class _HistorySummaryPill extends StatelessWidget {
-  const _HistorySummaryPill({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: scheme.onSurface),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurface,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HistoryLoadingState extends StatelessWidget {
-  const _HistoryLoadingState();
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: scheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            context.mobileText('Loading history...'),
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HistoryErrorState extends StatelessWidget {
-  const _HistoryErrorState({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline_rounded,
-              size: 18,
-              color: scheme.error.withValues(alpha: 0.9),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              context.mobileText('Unable to load history'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: scheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w500,
-                color: scheme.onSurfaceVariant,
-                height: 1.3,
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: 120,
-              child: OpenVtsButton(
-                label: context.mobileText('Retry'),
-                onPressed: onRetry,
-                variant: OpenVtsButtonVariant.secondary,
-                height: 38,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HistoryTimelineList extends StatelessWidget {
-  const _HistoryTimelineList({
-    required this.history,
-    required this.selectedHistorySegmentId,
-    required this.onEntrySelected,
-    required this.scrollController,
-  });
-
-  final SuperadminVehicleHistory history;
-  final String? selectedHistorySegmentId;
-  final ValueChanged<_HistoryTimelineEntry> onEntrySelected;
-  final ScrollController scrollController;
-
-  @override
-  Widget build(BuildContext context) {
-    final entries = _historyTimelineEntries(history);
-
-    return ListView.builder(
-      controller: scrollController,
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: ClampingScrollPhysics(),
-      ),
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
-      itemCount: entries.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return _HistoryTimelineHeader(count: entries.length);
-        }
-
-        final entryIndex = index - 1;
-        final entry = entries[entryIndex];
-        return _HistoryTimelineTile(
-          number: entryIndex + 1,
-          entry: entry,
-          onTap:
-              entry.focusPoints.isEmpty ? null : () => onEntrySelected(entry),
-          isSelected:
-              selectedHistorySegmentId == _historyTimelineEntryId(entry),
-          isFirst: entryIndex == 0,
-          isLast: entryIndex == entries.length - 1,
-        );
-      },
-    );
-  }
-}
-
-class _HistoryTimelineHeader extends StatelessWidget {
-  const _HistoryTimelineHeader({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 0, 0, 9),
-      child: Text(
-        context.mobileText("TIMELINE ({value1})", {
-          'value1': (count).toString(),
-        }),
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0,
-          color: scheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-}
-
-class _HistoryTimelineTile extends StatelessWidget {
-  const _HistoryTimelineTile({
-    required this.number,
-    required this.entry,
-    required this.onTap,
-    required this.isSelected,
-    required this.isFirst,
-    required this.isLast,
-  });
-
-  final int number;
-  final _HistoryTimelineEntry entry;
-  final VoidCallback? onTap;
-  final bool isSelected;
-  final bool isFirst;
-  final bool isLast;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final visuals = _historyTimelineVisuals(entry.kind);
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Stack(
-        children: [
-          Positioned(
-            left: 12,
-            top: isFirst ? 24 : 0,
-            bottom: isLast ? 24 : 0,
-            child: CustomPaint(
-              painter: _HistoryTimelineRailPainter(
-                color: scheme.outlineVariant,
-              ),
-              child: const SizedBox(width: 1),
-            ),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 28,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 15, left: 3),
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: _HistoryTimelineRailIcon(visuals: visuals),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: _HistoryTimelineCard(
-                  number: number,
-                  entry: entry,
-                  onTap: onTap,
-                  isSelected: isSelected,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HistoryTimelineRailIcon extends StatelessWidget {
-  const _HistoryTimelineRailIcon({required this.visuals});
-
-  final _HistoryTimelineVisuals visuals;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Container(
-      width: 18,
-      height: 18,
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        shape: BoxShape.circle,
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Center(
-        child: visuals.textIcon == null
-            ? Icon(visuals.icon, size: 11, color: visuals.color)
-            : Text(
-                visuals.textIcon!,
-                style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
-                  color: visuals.color,
-                ),
-              ),
-      ),
-    );
-  }
-}
-
-class _HistoryTimelineRailPainter extends CustomPainter {
-  const _HistoryTimelineRailPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1;
-    const startY = 0.0;
-    final endY = size.height;
-    const dashHeight = 4.0;
-    const dashGap = 4.0;
-    var y = startY;
-
-    while (y < endY) {
-      canvas.drawLine(
-        Offset(12, y),
-        Offset(12, math.min(y + dashHeight, endY)),
-        paint,
-      );
-      y += dashHeight + dashGap;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _HistoryTimelineRailPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-class _HistoryTimelineCard extends StatelessWidget {
-  const _HistoryTimelineCard({
-    required this.number,
-    required this.entry,
-    required this.onTap,
-    required this.isSelected,
-  });
-
-  final int number;
-  final _HistoryTimelineEntry entry;
-  final VoidCallback? onTap;
-  final bool isSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final reasonLabel = _historyStopReasonLabel(entry.primarySegment);
-
-    return Material(
-      color: scheme.surface,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: isSelected ? scheme.surfaceContainer : scheme.surface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isSelected
-                  ? scheme.outlineVariant
-                  : isDark
-                      ? scheme.outlineVariant
-                      : Colors.black.withValues(alpha: 0.1),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 7,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '$number. ${_historyTimelineTitle(entry)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    ),
-                    if (entry.kind == _HistoryTimelineEntryKind.stop &&
-                        reasonLabel.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: _HistoryStopReasonPill(label: reasonLabel),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 7),
-                switch (entry.kind) {
-                  _HistoryTimelineEntryKind.start ||
-                  _HistoryTimelineEntryKind.end =>
-                    _HistoryPointTimelineDetails(
-                      entry: entry,
-                    ),
-                  _HistoryTimelineEntryKind.stop => _HistoryStopTimelineDetails(
-                      segment: entry.primarySegment,
-                    ),
-                  _HistoryTimelineEntryKind.running =>
-                    _HistoryRunningTimelineDetails(entry: entry),
-                },
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HistoryPointTimelineDetails extends ConsumerWidget {
-  const _HistoryPointTimelineDetails({required this.entry});
-
-  final _HistoryTimelineEntry entry;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final formatter = ref.watch(appDateFormatterProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _HistoryTimeLine(
-          text: _formatHistoryPointTimestamp(entry.timestamp, formatter),
-        ),
-        const SizedBox(height: 5),
-        _HistoryMutedLine(text: _formatHistoryAddress(entry.point?.address)),
-      ],
-    );
-  }
-}
-
-class _HistoryStopTimelineDetails extends ConsumerWidget {
-  const _HistoryStopTimelineDetails({required this.segment});
-
-  final SuperadminVehicleHistorySegment? segment;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final formatter = ref.watch(appDateFormatterProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _HistoryTimeLine(
-          text: _formatHistoryTimeRange(
-            segment?.startTime,
-            segment?.endTime,
-            formatter,
-          ),
-        ),
-        const SizedBox(height: 5),
-        _HistoryMutedLine(
-          text: context.mobileText("Duration: {value1}", {
-            'value1': (_formatHistoryDuration(segment?.duration)).toString(),
-          }),
-        ),
-        const SizedBox(height: 4),
-        _HistoryMutedLine(text: _formatHistoryAddress(segment?.address)),
-      ],
-    );
-  }
-}
-
-class _HistoryRunningTimelineDetails extends ConsumerWidget {
-  const _HistoryRunningTimelineDetails({required this.entry});
-
-  final _HistoryTimelineEntry entry;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final formatter = ref.watch(appDateFormatterProvider);
-    final uf = ref.watch(unitFormatterProvider);
-    final duration = _historyEntryDuration(entry);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _HistoryTimeLine(
-          text: _formatHistoryTimeRange(
-            _historyEntryStartTime(entry),
-            _historyEntryEndTime(entry),
-            formatter,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: _HistoryMetricBox(
-                label: context.mobileText('Distance'),
-                value: _formatHistoryDistanceValue(
-                  _historyEntryDistanceKm(entry),
-                  uf,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: _HistoryMetricBox(
-                label: context.mobileText('Avg Speed'),
-                value: _formatHistorySpeedValue(
-                  _historyEntryAvgSpeedKph(entry),
-                  uf,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: _HistoryMetricBox(
-                label: context.mobileText('Max Speed'),
-                value: _formatHistorySpeedValue(
-                  _historyEntryMaxSpeedKph(entry),
-                  uf,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 7),
-        _HistoryMutedLine(
-          text: context.mobileText("{value1} driving", {
-            'value1': (_formatHistoryDuration(duration)).toString(),
-          }),
-        ),
-      ],
-    );
-  }
-}
-
-class _HistoryMetricBox extends StatelessWidget {
-  const _HistoryMetricBox({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: isDark
-              ? scheme.outlineVariant
-              : Colors.black.withValues(alpha: 0.12),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 9,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                color: scheme.onSurface,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HistoryTimeLine extends StatelessWidget {
-  const _HistoryTimeLine({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Row(
-      children: [
-        Icon(Icons.timer_outlined, size: 12, color: scheme.onSurfaceVariant),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _HistoryMutedLine extends StatelessWidget {
-  const _HistoryMutedLine({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Text(
-      text,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: 10,
-        fontWeight: FontWeight.w500,
-        color: scheme.onSurfaceVariant,
-        height: 1.2,
-      ),
-    );
-  }
-}
-
-class _HistoryStopReasonPill extends StatelessWidget {
-  const _HistoryStopReasonPill({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 96),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: scheme.outlineVariant),
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 9,
-            fontWeight: FontWeight.w700,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HistoryQueryDialog extends ConsumerStatefulWidget {
-  const _HistoryQueryDialog({
-    required this.vehicles,
-    required this.initialRequest,
-  });
-
-  final List<VehicleSummary> vehicles;
-  final SuperadminVehicleHistoryRequest? initialRequest;
-
-  @override
-  ConsumerState<_HistoryQueryDialog> createState() =>
-      _HistoryQueryDialogState();
-}
-
-class _HistoryQueryDialogState extends ConsumerState<_HistoryQueryDialog> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  late final TextEditingController _stopMinutesController;
-  late VehicleSummary? _selectedVehicle;
-  late OpenVtsDateTimeRange _dateTimeRange;
-  String? _rangeError;
-
-  @override
-  void initState() {
-    super.initState();
-    final initialRequest = widget.initialRequest;
-    _selectedVehicle = _resolveInitialVehicle(initialRequest);
-    _stopMinutesController = TextEditingController(
-      text: (initialRequest?.stopMinutes ?? 5).toString(),
-    );
-    final now = DateTime.now();
-    _dateTimeRange = OpenVtsDateTimeRange(
-      start: initialRequest?.from ?? now.subtract(const Duration(hours: 24)),
-      end: initialRequest?.to ?? now,
-    );
-  }
-
-  @override
-  void dispose() {
-    _stopMinutesController.dispose();
-    super.dispose();
-  }
-
-  VehicleSummary? _resolveInitialVehicle(
-    SuperadminVehicleHistoryRequest? initialRequest,
-  ) {
-    if (widget.vehicles.isEmpty) {
-      return null;
-    }
-
-    final requestedImei = initialRequest?.imei;
-    if (requestedImei == null || requestedImei.isEmpty) {
-      return widget.vehicles.first;
-    }
-
-    for (final vehicle in widget.vehicles) {
-      if (vehicle.imei.trim() == requestedImei) {
-        return vehicle;
-      }
-    }
-
-    return widget.vehicles.first;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final now = DateTime.now();
-
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.only(
-            left: 18,
-            right: 18,
-            top: 18,
-            bottom: 18 + MediaQuery.of(context).viewInsets.bottom,
-          ),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  context.mobileText('Get History'),
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: scheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  context.mobileText(
-                    'Use the live map vehicle list, then choose the stop threshold and date time range.',
-                  ),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: scheme.onSurfaceVariant,
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  context.mobileText('Vehicle'),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: scheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                if (ref.read(liveMapControllerProvider).fleet != null)
-                  _FleetHistoryVehicleField(
-                      initialVehicle: _selectedVehicle,
-                      onChanged: (vehicle) =>
-                          setState(() => _selectedVehicle = vehicle))
-                else
-                  DropdownButtonFormField<VehicleSummary>(
-                    initialValue: _selectedVehicle,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      hintText: context.mobileText('Select vehicle'),
-                    ),
-                    items: widget.vehicles
-                        .map(
-                          (vehicle) => DropdownMenuItem<VehicleSummary>(
-                            value: vehicle,
-                            child: Text(
-                              _historyVehicleOptionLabel(vehicle),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(growable: false),
-                    validator: context.localizedValidator(
-                      (value) => value == null
-                          ? 'Select a vehicle from live telemetry.'
-                          : null,
-                    ),
-                    onChanged: (vehicle) {
-                      setState(() {
-                        _selectedVehicle = vehicle;
-                      });
-                    },
-                  ),
-                const SizedBox(height: 14),
-                OpenVtsTextField(
-                  label: context.mobileText('Stop Minutes'),
-                  controller: _stopMinutesController,
-                  hintText: '5',
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.next,
-                  validator: _validateStopMinutes,
-                ),
-                const SizedBox(height: 14),
-                OpenVtsDateTimeRangeField(
-                  label: context.mobileText('Date Time Range'),
-                  title: context.mobileText('Choose Date Time Range'),
-                  hintText: context.mobileText('Select date time range'),
-                  dateTimeEnabled: true,
-                  value: _dateTimeRange,
-                  firstDate: DateTime(2020),
-                  lastDate: now.add(const Duration(days: 1)),
-                  now: now,
-                  onChanged: (range) {
-                    setState(() {
-                      _dateTimeRange = range;
-                      _rangeError = null;
-                    });
-                  },
-                ),
-                if (_rangeError != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    _rangeError!,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFFB42318),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OpenVtsButton(
-                        label: context.mobileText('Cancel'),
-                        onPressed: () => Navigator.of(context).pop(),
-                        variant: OpenVtsButtonVariant.secondary,
-                        height: 42,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OpenVtsButton(
-                        label: context.mobileText('Show History'),
-                        onPressed: _submit,
-                        trailingIcon: Icons.timeline_rounded,
-                        height: 42,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  String? _validateStopMinutes(String? value) {
-    final text = value?.trim() ?? '';
-    final minutes = int.tryParse(text);
-    if (minutes == null) {
-      return 'Enter stop minutes.';
-    }
-
-    if (minutes < 1) {
-      return 'Stop minutes must be at least 1.';
-    }
-
-    if (minutes > 1440) {
-      return 'Use 1440 minutes or less.';
-    }
-
-    return null;
-  }
-
-  void _submit() {
-    final isFormValid = _formKey.currentState?.validate() ?? false;
-    final normalizedRange = _dateTimeRange.normalized(dateTimeEnabled: true);
-    final start = normalizedRange.start;
-    final end = normalizedRange.end;
-    var rangeError = _validateDateTimeRange(start, end);
-
-    setState(() {
-      _rangeError = rangeError;
-    });
-
-    if (!isFormValid || rangeError != null) {
-      return;
-    }
-
-    final selectedVehicle = _selectedVehicle;
-    final stopMinutes = int.parse(_stopMinutesController.text.trim());
-    if (selectedVehicle == null || start == null || end == null) {
-      return;
-    }
-
-    Navigator.of(context).pop(
-      SuperadminVehicleHistoryRequest(
-        vehicle: selectedVehicle,
-        from: start,
-        to: end,
-        stopMinutes: stopMinutes,
-      ),
-    );
-  }
-
-  String? _validateDateTimeRange(DateTime? start, DateTime? end) {
-    if (start == null || end == null) {
-      return 'Select a complete date time range.';
-    }
-
-    if (!end.isAfter(start)) {
-      return 'End time must be after start time.';
-    }
-
-    return null;
-  }
-}
-
-List<VehicleSummary> _historySelectableVehicles(List<VehicleSummary> vehicles) {
-  return vehicles
-      .where((vehicle) => vehicle.imei.trim().isNotEmpty)
-      .toList(growable: false)
-    ..sort(_compareVehicleListOrder);
-}
-
-String _formatHistoryRequestSummary(
-  SuperadminVehicleHistoryRequest request,
-  AppDateFormatter formatter,
-) {
-  final start = formatter.formatDateTime(request.from.toLocal());
-  final end = formatter.formatDateTime(request.to.toLocal());
-  return '$start - $end • Stops >= ${request.stopMinutes} min';
-}
-
-String _historyVehicleOptionLabel(VehicleSummary vehicle) {
-  final name = _vehicleDisplayName(vehicle);
-  final plate = vehicle.plateNumber.trim();
-  final imei = vehicle.imei.trim();
-  final meta = [
-    plate,
-    imei,
-  ].where((value) => value.isNotEmpty && value != name).join(' • ');
-  return meta.isEmpty ? name : '$name • $meta';
-}
-
-enum _HistoryTimelineEntryKind { start, running, stop, end }
-
-class _HistoryTimelineEntry {
-  const _HistoryTimelineEntry({
-    required this.kind,
-    required this.focusPoints,
-    this.timestamp,
-    this.point,
-    this.segments = const <SuperadminVehicleHistorySegment>[],
-  });
-
-  final _HistoryTimelineEntryKind kind;
-  final List<LatLng> focusPoints;
-  final DateTime? timestamp;
-  final SuperadminVehicleHistoryPoint? point;
-  final List<SuperadminVehicleHistorySegment> segments;
-
-  SuperadminVehicleHistorySegment? get primarySegment =>
-      segments.isEmpty ? null : segments.first;
-}
-
-class _HistoryTimelineVisuals {
-  const _HistoryTimelineVisuals({
-    required this.icon,
-    required this.color,
-    this.textIcon,
-  });
-
-  final IconData icon;
-  final Color color;
-  final String? textIcon;
-}
-
-List<_HistoryTimelineEntry> _historyTimelineEntries(
-  SuperadminVehicleHistory history,
-) {
-  final entries = <_HistoryTimelineEntry>[];
-  final cleanSegments = _historyCleanTimelineSegments(history);
-  final startPoint = history.startPoint;
-  final endPoint = history.endPoint;
-  final firstCleanSegment = cleanSegments.isEmpty ? null : cleanSegments.first;
-  final lastCleanSegment = cleanSegments.isEmpty ? null : cleanSegments.last;
-
-  if (startPoint != null) {
-    entries.add(
-      _HistoryTimelineEntry(
-        kind: _HistoryTimelineEntryKind.start,
-        timestamp: firstCleanSegment?.startTime ?? startPoint.timestamp,
-        point: startPoint,
-        focusPoints: [_historyPointLatLng(startPoint)],
-      ),
-    );
-  }
-
-  final runningSegments = <SuperadminVehicleHistorySegment>[];
-  void flushRunningSegments() {
-    if (runningSegments.isEmpty) {
-      return;
-    }
-
-    final groupedSegments = List<SuperadminVehicleHistorySegment>.unmodifiable(
-      runningSegments,
-    );
-    entries.add(
-      _HistoryTimelineEntry(
-        kind: _HistoryTimelineEntryKind.running,
-        segments: groupedSegments,
-        focusPoints: _historySegmentsLatLngs(history, groupedSegments),
-      ),
-    );
-    runningSegments.clear();
-  }
-
-  for (final segment in cleanSegments) {
-    switch (segment.type) {
-      case SuperadminVehicleHistorySegmentType.drive:
-        runningSegments.add(segment);
-      case SuperadminVehicleHistorySegmentType.stop ||
-            SuperadminVehicleHistorySegmentType.idle:
-        flushRunningSegments();
-        entries.add(
-          _HistoryTimelineEntry(
-            kind: _HistoryTimelineEntryKind.stop,
-            segments: [segment],
-            focusPoints: _historyStopFocusLatLngs(history, segment),
-          ),
-        );
-      case SuperadminVehicleHistorySegmentType.overspeed ||
-            SuperadminVehicleHistorySegmentType.other:
-        flushRunningSegments();
-    }
-  }
-  flushRunningSegments();
-
-  if (endPoint != null) {
-    entries.add(
-      _HistoryTimelineEntry(
-        kind: _HistoryTimelineEntryKind.end,
-        timestamp: lastCleanSegment?.endTime ?? endPoint.timestamp,
-        point: endPoint,
-        focusPoints: [_historyPointLatLng(endPoint)],
-      ),
-    );
-  }
-
-  return entries;
-}
-
-List<SuperadminVehicleHistorySegment> _historyCleanTimelineSegments(
-  SuperadminVehicleHistory history,
-) {
-  return history.segments.where((segment) {
-    return switch (segment.type) {
-      SuperadminVehicleHistorySegmentType.drive => true,
-      SuperadminVehicleHistorySegmentType.stop ||
-      SuperadminVehicleHistorySegmentType.idle =>
-        _historySegmentDurationSec(segment) >= 180,
-      SuperadminVehicleHistorySegmentType.overspeed ||
-      SuperadminVehicleHistorySegmentType.other =>
-        false,
-    };
-  }).toList(growable: false);
-}
-
-_HistoryTimelineVisuals _historyTimelineVisuals(
-  _HistoryTimelineEntryKind kind,
-) {
-  return switch (kind) {
-    _HistoryTimelineEntryKind.start => const _HistoryTimelineVisuals(
-        icon: Icons.location_on_outlined,
-        color: Color(0xFF6B7280),
-      ),
-    _HistoryTimelineEntryKind.running => const _HistoryTimelineVisuals(
-        icon: Icons.speed_rounded,
-        color: Color(0xFF6B7280),
-      ),
-    _HistoryTimelineEntryKind.stop => const _HistoryTimelineVisuals(
-        icon: Icons.local_parking_rounded,
-        color: Color(0xFF6B7280),
-        textIcon: 'P',
-      ),
-    _HistoryTimelineEntryKind.end => const _HistoryTimelineVisuals(
-        icon: Icons.flag_outlined,
-        color: Color(0xFF6B7280),
-      ),
-  };
-}
-
-String _historyTimelineTitle(_HistoryTimelineEntry entry) {
-  return switch (entry.kind) {
-    _HistoryTimelineEntryKind.start => 'Start',
-    _HistoryTimelineEntryKind.running => 'Running',
-    _HistoryTimelineEntryKind.stop => 'Stop',
-    _HistoryTimelineEntryKind.end => 'End',
-  };
-}
-
-String _historyTimelineEntryId(_HistoryTimelineEntry entry) {
-  return switch (entry.kind) {
-    _HistoryTimelineEntryKind.start => 'start',
-    _HistoryTimelineEntryKind.end => 'end',
-    _HistoryTimelineEntryKind.running =>
-      'running-${_historyEntryStartIndex(entry) ?? 0}-${_historyEntryEndIndex(entry) ?? 0}',
-    _HistoryTimelineEntryKind.stop => _historyStopSegmentId(
-        entry.primarySegment,
-      ),
-  };
-}
-
-String _historyStopSegmentId(SuperadminVehicleHistorySegment? segment) {
-  if (segment == null) {
-    return 'segment-unknown';
-  }
-
-  final segmentId = segment.id.trim();
-  if (segmentId.isNotEmpty) {
-    return 'segment-$segmentId';
-  }
-
-  return 'segment-${segment.startIndex ?? 0}-${segment.endIndex ?? 0}';
-}
-
-int? _historyEntryStartIndex(_HistoryTimelineEntry entry) {
-  return entry.segments.isEmpty ? null : entry.segments.first.startIndex;
-}
-
-int? _historyEntryEndIndex(_HistoryTimelineEntry entry) {
-  return entry.segments.isEmpty ? null : entry.segments.last.endIndex;
-}
-
-DateTime? _historyEntryStartTime(_HistoryTimelineEntry entry) {
-  return entry.segments.isEmpty ? null : entry.segments.first.startTime;
-}
-
-DateTime? _historyEntryEndTime(_HistoryTimelineEntry entry) {
-  return entry.segments.isEmpty ? null : entry.segments.last.endTime;
-}
-
-Duration? _historyEntryDuration(_HistoryTimelineEntry entry) {
-  var totalSeconds = 0;
-  var hasDuration = false;
-  for (final segment in entry.segments) {
-    final durationSec = segment.durationSec;
-    if (durationSec == null) {
-      continue;
-    }
-
-    totalSeconds += durationSec < 0 ? 0 : durationSec;
-    hasDuration = true;
-  }
-
-  return hasDuration ? Duration(seconds: totalSeconds) : null;
-}
-
-double? _historyEntryDistanceKm(_HistoryTimelineEntry entry) {
-  var totalDistanceKm = 0.0;
-  var hasDistance = false;
-  for (final segment in entry.segments) {
-    final distanceKm = segment.distanceKm;
-    if (distanceKm == null) {
-      continue;
-    }
-
-    totalDistanceKm += distanceKm;
-    hasDistance = true;
-  }
-
-  return hasDistance ? totalDistanceKm : null;
-}
-
-double? _historyEntryAvgSpeedKph(_HistoryTimelineEntry entry) {
-  if (entry.segments.length == 1) {
-    return entry.segments.first.avgSpeedKph;
-  }
-
-  var weightedSpeed = 0.0;
-  var totalDurationSec = 0;
-  for (final segment in entry.segments) {
-    final avgSpeedKph = segment.avgSpeedKph;
-    final durationSec = segment.durationSec;
-    if (avgSpeedKph == null || durationSec == null || durationSec <= 0) {
-      continue;
-    }
-
-    weightedSpeed += avgSpeedKph * durationSec;
-    totalDurationSec += durationSec;
-  }
-
-  return totalDurationSec > 0 ? weightedSpeed / totalDurationSec : null;
-}
-
-double? _historyEntryMaxSpeedKph(_HistoryTimelineEntry entry) {
-  double? maxSpeedKph;
-  for (final segment in entry.segments) {
-    final speed = segment.maxSpeedKph;
-    if (speed == null) {
-      continue;
-    }
-
-    maxSpeedKph = maxSpeedKph == null ? speed : math.max(maxSpeedKph, speed);
-  }
-
-  return maxSpeedKph;
-}
-
-List<LatLng> _historySegmentsLatLngs(
-  SuperadminVehicleHistory history,
-  List<SuperadminVehicleHistorySegment> segments,
-) {
-  if (segments.isEmpty) {
-    return const <LatLng>[];
-  }
-
-  return _historyIndexedLatLngs(
-    history,
-    segments.first.startIndex,
-    segments.last.endIndex,
-  );
-}
-
-List<LatLng> _historySegmentLatLngs(
-  SuperadminVehicleHistory history,
-  SuperadminVehicleHistorySegment segment,
-) {
-  return _historyIndexedLatLngs(history, segment.startIndex, segment.endIndex);
-}
-
-List<LatLng> _historyStopFocusLatLngs(
-  SuperadminVehicleHistory history,
-  SuperadminVehicleHistorySegment segment,
-) {
-  final segmentPoints = _historySegmentLatLngs(history, segment);
-  if (segmentPoints.isNotEmpty) {
-    return segmentPoints;
-  }
-
-  final markerPoint = _historyStopMarkerPoint(history, segment);
-  return markerPoint == null ? const <LatLng>[] : <LatLng>[markerPoint];
-}
-
-List<LatLng> _historyIndexedLatLngs(
-  SuperadminVehicleHistory history,
-  int? startIndex,
-  int? endIndex,
-) {
-  final points = _historyIndexedPoints(history, startIndex, endIndex);
-  if (points.isEmpty) {
-    return const <LatLng>[];
-  }
-
-  return points
-      .where((point) => point.hasCoordinates)
-      .map(_historyPointLatLng)
-      .toList(growable: false);
-}
-
-List<SuperadminVehicleHistoryPoint> _historyIndexedPoints(
-  SuperadminVehicleHistory history,
-  int? startIndex,
-  int? endIndex,
-) {
-  if (startIndex == null || endIndex == null || history.points.isEmpty) {
-    return const <SuperadminVehicleHistoryPoint>[];
-  }
-
-  if (startIndex < 0 ||
-      endIndex < startIndex ||
-      startIndex >= history.points.length) {
-    return const <SuperadminVehicleHistoryPoint>[];
-  }
-
-  final clampedEndIndex = math.min(endIndex, history.points.length - 1);
-  return history.points.sublist(startIndex, clampedEndIndex + 1);
-}
-
-int _historySegmentDurationSec(SuperadminVehicleHistorySegment segment) {
-  final durationSec = segment.durationSec;
-  if (durationSec == null || durationSec < 0) {
-    return 0;
-  }
-
-  return durationSec;
-}
-
-class _HistoryDerivedStopMarker {
-  const _HistoryDerivedStopMarker({required this.point, required this.segment});
-
-  final LatLng point;
-  final SuperadminVehicleHistorySegment segment;
-}
-
-List<_HistoryDerivedStopMarker> _historyDerivedStopMarkers(
-  SuperadminVehicleHistory? history,
-) {
-  if (history == null || history.points.isEmpty) {
-    return const <_HistoryDerivedStopMarker>[];
-  }
-
-  final markers = <_HistoryDerivedStopMarker>[];
-  for (final segment in history.segments) {
-    final isStopLike =
-        segment.type == SuperadminVehicleHistorySegmentType.stop ||
-            segment.type == SuperadminVehicleHistorySegmentType.idle;
-    if (!isStopLike || _historySegmentDurationSec(segment) < 180) {
-      continue;
-    }
-
-    final point = _historyStopMarkerPoint(history, segment);
-    if (point == null) {
-      continue;
-    }
-
-    markers.add(_HistoryDerivedStopMarker(point: point, segment: segment));
-  }
-
-  return markers;
-}
-
-LatLng? _historyStopMarkerPoint(
-  SuperadminVehicleHistory history,
-  SuperadminVehicleHistorySegment segment,
-) {
-  final startIndex = segment.startIndex;
-  final endIndex = segment.endIndex;
-  if (startIndex == null ||
-      endIndex == null ||
-      startIndex < 0 ||
-      endIndex < startIndex) {
-    return null;
-  }
-
-  final midpointIndex = startIndex + ((endIndex - startIndex) ~/ 2);
-  if (midpointIndex >= history.points.length) {
-    return null;
-  }
-
-  final point = history.points[midpointIndex];
-  return point.hasCoordinates ? _historyPointLatLng(point) : null;
 }
 
 List<LatLng> _historyPathLatLngs(SuperadminVehicleHistory? history) {
@@ -9911,12 +7006,12 @@ List<Polyline> _historyRoadPolylines(
       Polyline(
         points: points,
         strokeWidth: 12.5,
-        color: const Color(0xFFC0CBD3).withValues(alpha: 0.70),
+        color: const Color(0xFFD9D9D9).withValues(alpha: 0.70),
       ),
       Polyline(
         points: points,
         strokeWidth: 7.5,
-        color: const Color(0xFF111827).withValues(alpha: 0.90),
+        color: const Color(0xFF0F0F0F).withValues(alpha: 0.90),
       ),
       Polyline(
         points: points,
@@ -9931,53 +7026,20 @@ List<Polyline> _historyRoadPolylines(
     Polyline(
       points: points,
       strokeWidth: 12,
-      color: const Color(0xFFD6DEE5).withValues(alpha: 0.50),
+      color: const Color(0xFFD9D9D9).withValues(alpha: 0.50),
     ),
     Polyline(
       points: points,
       strokeWidth: 7,
-      color: const Color(0xFF8B969F).withValues(alpha: 0.58),
+      color: const Color(0xFF666666).withValues(alpha: 0.58),
     ),
     Polyline(
       points: points,
       strokeWidth: 1.1,
-      color: const Color(0xFFF8FAFC).withValues(alpha: 0.72),
+      color: const Color(0xFFF2F2F2).withValues(alpha: 0.72),
       pattern: StrokePattern.dashed(segments: const <double>[8, 9]),
     ),
   ];
-}
-
-List<Polyline> _selectedHistoryRoadPolylines(
-  SuperadminVehicleHistory? history,
-  String? selectedHistorySegmentId,
-) {
-  if (history == null || selectedHistorySegmentId == null) {
-    return const <Polyline>[];
-  }
-
-  final selectedPoints = _selectedHistoryPathLatLngs(
-    history,
-    selectedHistorySegmentId,
-  );
-  return _historyRoadPolylines(selectedPoints, selected: true);
-}
-
-List<LatLng> _selectedHistoryPathLatLngs(
-  SuperadminVehicleHistory history,
-  String selectedHistorySegmentId,
-) {
-  if (!selectedHistorySegmentId.startsWith('running-')) {
-    return const <LatLng>[];
-  }
-
-  final parts = selectedHistorySegmentId.split('-');
-  if (parts.length != 3) {
-    return const <LatLng>[];
-  }
-
-  final startIndex = int.tryParse(parts[1]);
-  final endIndex = int.tryParse(parts[2]);
-  return _historyIndexedLatLngs(history, startIndex, endIndex);
 }
 
 List<LatLng> _historyLatLngsFromPoints(
@@ -9994,23 +7056,26 @@ List<LatLng> _replayPathLatLngs(List<SuperadminReplayPoint> points) {
   return points.map(_replayPointLatLng).toList(growable: false);
 }
 
-List<LatLng> _replayVisitedPathLatLngs(
-  List<SuperadminReplayPoint> points,
-  int replayIndex,
-) {
-  if (points.isEmpty) {
-    return const <LatLng>[];
+// A wake-up fix can close a stop without proving the path across a GPS gap.
+List<Polyline> _replayRoadPolylines(List<SuperadminReplayPoint> points,
+    {int? through}) {
+  final end =
+      through == null ? points.length : math.min(points.length, through + 1);
+  if (end < 2) return const [];
+  final roads = <Polyline>[];
+  int start = 0;
+  for (var i = 1; i <= end; i++) {
+    if (i < end && !points[i].breakBefore) continue;
+    if (i - start > 1) {
+      final leg = points
+          .getRange(start, i)
+          .map(_replayPointLatLng)
+          .toList(growable: false);
+      roads.addAll(_historyRoadPolylines(leg, selected: through != null));
+    }
+    start = i;
   }
-
-  final endIndex = replayIndex < 0
-      ? 0
-      : replayIndex >= points.length
-          ? points.length - 1
-          : replayIndex;
-  return points
-      .take(endIndex + 1)
-      .map(_replayPointLatLng)
-      .toList(growable: false);
+  return roads;
 }
 
 LatLng _replayPointLatLng(SuperadminReplayPoint point) {
@@ -10069,111 +7134,6 @@ List<double> _buildReplayCumulativeDistanceKm(
   return distances;
 }
 
-List<SuperadminReplayStopMarker> _deriveReplayStopMarkers(
-  List<SuperadminReplayPoint> points,
-) {
-  if (points.length < 2) {
-    return const <SuperadminReplayStopMarker>[];
-  }
-
-  final markers = <SuperadminReplayStopMarker>[];
-  int? segmentStartIndex;
-
-  void flushSegment(int segmentEndIndex) {
-    final startIndex = segmentStartIndex;
-    if (startIndex == null || segmentEndIndex < startIndex) {
-      return;
-    }
-
-    final duration = _replayStoppedDuration(
-      points,
-      startIndex,
-      segmentEndIndex,
-    );
-    if (duration.inSeconds < 180) {
-      return;
-    }
-
-    final midpointIndex = startIndex + ((segmentEndIndex - startIndex) ~/ 2);
-    final midpoint = points[midpointIndex];
-    markers.add(
-      SuperadminReplayStopMarker(
-        startIndex: startIndex,
-        endIndex: segmentEndIndex,
-        latitude: midpoint.latitude,
-        longitude: midpoint.longitude,
-        startTime: points[startIndex].effectiveTime,
-        endTime: points[segmentEndIndex].effectiveTime,
-        duration: duration,
-      ),
-    );
-  }
-
-  for (var index = 0; index < points.length; index++) {
-    if (_isReplayStoppedPoint(points, index)) {
-      segmentStartIndex ??= index;
-      continue;
-    }
-
-    flushSegment(index - 1);
-    segmentStartIndex = null;
-  }
-  flushSegment(points.length - 1);
-
-  return markers;
-}
-
-bool _isReplayStoppedPoint(List<SuperadminReplayPoint> points, int index) {
-  final speedKph = points[index].speedKph;
-  if (speedKph != null) {
-    return speedKph < 5;
-  }
-
-  final movementMeters = <double>[];
-  final point = points[index];
-  if (index > 0) {
-    final previous = points[index - 1];
-    movementMeters.add(
-      _coordinateDistanceMeters(
-        fromLatitude: previous.latitude,
-        fromLongitude: previous.longitude,
-        toLatitude: point.latitude,
-        toLongitude: point.longitude,
-      ),
-    );
-  }
-  if (index < points.length - 1) {
-    final next = points[index + 1];
-    movementMeters.add(
-      _coordinateDistanceMeters(
-        fromLatitude: point.latitude,
-        fromLongitude: point.longitude,
-        toLatitude: next.latitude,
-        toLongitude: next.longitude,
-      ),
-    );
-  }
-
-  return movementMeters.isNotEmpty &&
-      movementMeters.every((distanceMeters) => distanceMeters <= 35);
-}
-
-Duration _replayStoppedDuration(
-  List<SuperadminReplayPoint> points,
-  int startIndex,
-  int endIndex,
-) {
-  final startTime = points[startIndex].effectiveTime;
-  final endTime = points[endIndex].effectiveTime;
-  if (startTime == null || endTime == null) {
-    return Duration.zero;
-  }
-
-  final milliseconds =
-      (endTime.millisecondsSinceEpoch - startTime.millisecondsSinceEpoch).abs();
-  return Duration(milliseconds: milliseconds);
-}
-
 int? _effectiveReplayTimeMs(SuperadminReplayPoint point) {
   return point.effectiveTime?.millisecondsSinceEpoch;
 }
@@ -10205,15 +7165,6 @@ double? _normalizeReplayBackendDistance(double? value) {
   return value;
 }
 
-String _replayLoadErrorMessage(Object error) {
-  final text = error.toString().replaceFirst('Exception: ', '').trim();
-  if (text.startsWith('ArgumentError')) {
-    return text.replaceFirst('ArgumentError: ', '');
-  }
-
-  return 'Unable to load replay. Try another range.';
-}
-
 String? _replayVehicleTitle(String? name) {
   final normalizedName = name?.trim() ?? '';
   return normalizedName.isEmpty ? null : normalizedName;
@@ -10241,15 +7192,11 @@ String _formatReplayStopDuration(Duration duration) {
   final minutes = (totalSeconds % 3600) ~/ 60;
   final seconds = totalSeconds % 60;
 
-  if (hours > 0) {
-    return '${hours}h ${minutes}m';
-  }
-
-  if (minutes > 0) {
-    return '${minutes}m ${seconds}s';
-  }
-
-  return '${seconds}s';
+  return [
+    if (hours > 0) '${hours}h',
+    if (minutes > 0) '${minutes}m',
+    if (seconds > 0 || totalSeconds == 0) '${seconds}s',
+  ].join(' ');
 }
 
 String _formatReplayOdometer(double? value) {
@@ -10327,323 +7274,6 @@ String _replaySpeedLabel(BuildContext context, double speed) {
   return '${speed.toInt()}x';
 }
 
-String _formatHistoryPointTimestamp(
-  DateTime? timestamp,
-  AppDateFormatter formatter,
-) {
-  if (timestamp == null) {
-    return '--';
-  }
-
-  final local = timestamp.toLocal();
-  return '${formatter.formatTime(local)} · ${formatter.formatDate(local)}';
-}
-
-String _formatHistoryTimeRange(
-  DateTime? start,
-  DateTime? end,
-  AppDateFormatter formatter,
-) {
-  final startText =
-      start == null ? '--' : formatter.formatTime(start.toLocal());
-  final endText = end == null ? '--' : formatter.formatTime(end.toLocal());
-  return '$startText → $endText';
-}
-
-String _formatHistoryAddress(String? address) {
-  final normalized = address?.trim() ?? '';
-  return 'Address: ${normalized.isEmpty ? 'Address unavailable' : normalized}';
-}
-
-String _formatHistoryDuration(Duration? duration) {
-  if (duration == null) {
-    return '--';
-  }
-
-  final totalSeconds = duration.inSeconds < 0 ? 0 : duration.inSeconds;
-  final hours = totalSeconds ~/ 3600;
-  final minutes = (totalSeconds % 3600) ~/ 60;
-  final seconds = totalSeconds % 60;
-
-  if (hours > 0) {
-    return minutes == 0 ? '${hours}h' : '${hours}h ${minutes}m';
-  }
-
-  if (minutes > 0) {
-    return seconds == 0 ? '${minutes}m' : '${minutes}m ${seconds}s';
-  }
-
-  return '${seconds}s';
-}
-
-String _formatHistoryDistanceValue(double? value, UnitFormatter uf) {
-  if (value == null) {
-    return '--';
-  }
-
-  return '${uf.distanceFromKm(value).toStringAsFixed(2)} ${uf.distanceLabel}';
-}
-
-String _formatHistorySpeedValue(double? value, UnitFormatter uf) {
-  if (value == null) {
-    return '--';
-  }
-
-  return '${uf.speedFromKph(value).toStringAsFixed(1)} ${uf.speedLabel}';
-}
-
-String _historyStopReasonLabel(SuperadminVehicleHistorySegment? segment) {
-  if (segment == null) {
-    return '';
-  }
-
-  return _normalizeHistoryReasonLabel(segment.reason);
-}
-
-String _normalizeHistoryReasonLabel(String value) {
-  final trimmed = value.trim();
-  if (trimmed.isEmpty) {
-    return '';
-  }
-
-  final spaced = trimmed.replaceAll(RegExp(r'[_-]+'), ' ');
-  final normalized = spaced.toLowerCase();
-  if (normalized == 'stop' ||
-      normalized == 'stoppage' ||
-      normalized == 'halt' ||
-      normalized == 'parking') {
-    return '';
-  }
-
-  if (normalized.contains('engine') &&
-      (normalized.contains('off') || normalized.contains('false'))) {
-    return 'Engine off';
-  }
-
-  if (normalized.contains('short') || normalized.contains('halt')) {
-    return 'Short halt';
-  }
-
-  return spaced
-      .split(RegExp(r'\s+'))
-      .where((part) => part.isNotEmpty)
-      .map(
-        (part) => '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}',
-      )
-      .join(' ');
-}
-
-String _formatHistoryNumber(double value, int fractionDigits) {
-  if (value == value.roundToDouble()) {
-    return value.toStringAsFixed(0);
-  }
-
-  return value.toStringAsFixed(fractionDigits);
-}
-
-class _AlertsTab extends ConsumerWidget {
-  const _AlertsTab({
-    required this.alerts,
-    required this.isLoading,
-    required this.scrollController,
-  });
-
-  final List<AppNotification> alerts;
-  final bool isLoading;
-  final ScrollController scrollController;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final formatter = ref.watch(appDateFormatterProvider);
-    final scheme = Theme.of(context).colorScheme;
-
-    if (isLoading && alerts.isEmpty) {
-      return _DrawerScrollFill(
-        scrollController: scrollController,
-        child: const Center(
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
-      );
-    }
-
-    if (alerts.isEmpty) {
-      return _DrawerScrollFill(
-        scrollController: scrollController,
-        child: _DrawerEmptyState(
-          icon: Icons.notifications_none_rounded,
-          title: context.mobileText('No alerts'),
-          message: context.mobileText(
-            'There are no alerts available right now.',
-          ),
-        ),
-      );
-    }
-
-    final visibleAlerts = alerts;
-
-    return ListView.separated(
-      controller: scrollController,
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: ClampingScrollPhysics(),
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      itemCount: visibleAlerts.length,
-      separatorBuilder: (_, __) => Divider(
-        height: 1,
-        color: scheme.outlineVariant.withValues(alpha: 0.3),
-      ),
-      itemBuilder: (context, index) {
-        final alert = visibleAlerts[index];
-        final visuals = _resolveAlertVisuals(alert);
-        final metaText = _buildAlertMeta(alert, formatter);
-
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: visuals.backgroundColor,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Icon(visuals.icon, size: 18, color: visuals.iconColor),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          margin: const EdgeInsets.only(right: 8),
-                          decoration: BoxDecoration(
-                            color: visuals.dotColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            alert.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onSurface,
-                              height: 1.2,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      metaText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: scheme.onSurfaceVariant,
-                        height: 1.25,
-                      ),
-                    ),
-                    if (alert.message.trim().isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        alert.message.trim(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: scheme.onSurfaceVariant,
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-String _buildAlertMeta(AppNotification alert, AppDateFormatter formatter) {
-  final parts = <String>[
-    if (alert.contextLabel != null && alert.contextLabel!.trim().isNotEmpty)
-      alert.contextLabel!.trim(),
-    if (alert.createdAt != null)
-      formatter.formatDateTime(alert.createdAt!.toLocal()),
-  ];
-
-  if (parts.isNotEmpty) {
-    return parts.join(' • ');
-  }
-
-  final fallbackMessage = alert.message.trim();
-  if (fallbackMessage.isNotEmpty) {
-    return fallbackMessage;
-  }
-
-  return 'OpenVTS alert';
-}
-
-_AlertVisuals _resolveAlertVisuals(AppNotification alert) {
-  final key = [
-    alert.severity,
-    alert.category,
-    alert.title,
-  ].whereType<String>().join(' ').toLowerCase();
-
-  if (key.contains('critical') ||
-      key.contains('warning') ||
-      key.contains('overspeed') ||
-      key.contains('alarm')) {
-    return const _AlertVisuals(
-      icon: Icons.warning_amber_rounded,
-      iconColor: Color(0xFFDA8A00),
-      dotColor: Color(0xFFF2A11B),
-      backgroundColor: Color(0xFFFFF4E3),
-    );
-  }
-
-  return const _AlertVisuals(
-    icon: Icons.info_outline_rounded,
-    iconColor: Color(0xFF4B84FF),
-    dotColor: Color(0xFF4B84FF),
-    backgroundColor: Color(0xFFEAF1FF),
-  );
-}
-
-class _AlertVisuals {
-  const _AlertVisuals({
-    required this.icon,
-    required this.iconColor,
-    required this.dotColor,
-    required this.backgroundColor,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final Color dotColor;
-  final Color backgroundColor;
-}
-
 class _DrawerScrollFill extends StatelessWidget {
   const _DrawerScrollFill({
     required this.scrollController,
@@ -10670,11 +7300,15 @@ class _DrawerEmptyState extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.message,
+    this.actionLabel,
+    this.onAction,
   });
 
   final IconData icon;
   final String title;
   final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -10706,6 +7340,14 @@ class _DrawerEmptyState extends StatelessWidget {
                 height: 1.3,
               ),
             ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: onAction,
+                icon: const Icon(Icons.tune_rounded, size: 16),
+                label: Text(actionLabel!),
+              ),
+            ],
           ],
         ),
       ),
@@ -10734,7 +7376,7 @@ class _MapOverlayStatusPanel extends StatelessWidget {
                         alpha: 0.94,
                       ),
                     _MapOverlayStatusKind.empty => const Color(
-                        0xFF141118,
+                        0xFF0F0F0F,
                       ).withValues(alpha: 0.78),
                     _MapOverlayStatusKind.error => const Color(
                         0xFFB42318,
@@ -10779,7 +7421,7 @@ class _MapOverlayStatusPanel extends StatelessWidget {
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: item.kind == _MapOverlayStatusKind.loading
-                                ? const Color(0xFF141118)
+                                ? const Color(0xFF0F0F0F)
                                 : Colors.white,
                           ),
                         ),
@@ -10869,13 +7511,13 @@ class _VehicleClusterMarker extends StatelessWidget {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF141118).withValues(alpha: 0.18),
+                    color: const Color(0xFF0F0F0F).withValues(alpha: 0.18),
                     shape: BoxShape.circle,
                   ),
                 ),
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    color: const Color(0xFF141118),
+                    color: const Color(0xFF0F0F0F),
                     shape: BoxShape.circle,
                     border: Border.all(color: Colors.white, width: 2.5),
                     boxShadow: [
@@ -11037,7 +7679,7 @@ class _VehicleMarker extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF141118),
+                      color: Color(0xFF0F0F0F),
                       height: 1,
                     ),
                   ),
@@ -11562,96 +8204,6 @@ int _compareVehicleListOrder(VehicleSummary left, VehicleSummary right) {
 
 String _animatedVehicleKey(VehicleSummary vehicle) => fleetVehicleKey(vehicle);
 
-double? _seedVehicleBearingRadians(VehicleSummary vehicle) {
-  final headingDegrees = vehicle.headingDegrees;
-  if (headingDegrees == null) {
-    return null;
-  }
-
-  return _degreesToRadians(headingDegrees);
-}
-
-bool _hasMeaningfulLocationChange(
-  double fromLatitude,
-  double fromLongitude,
-  double toLatitude,
-  double toLongitude,
-) {
-  return _coordinateDistanceMeters(
-        fromLatitude: fromLatitude,
-        fromLongitude: fromLongitude,
-        toLatitude: toLatitude,
-        toLongitude: toLongitude,
-      ) >=
-      _vehicleMarkerMinMoveMeters;
-}
-
-Duration _vehicleMotionDuration({
-  required VehicleSummary fromVehicle,
-  required VehicleSummary toVehicle,
-  required LatLng fromPosition,
-}) {
-  final distanceMeters = _coordinateDistanceMeters(
-    fromLatitude: fromPosition.latitude,
-    fromLongitude: fromPosition.longitude,
-    toLatitude: toVehicle.latitude,
-    toLongitude: toVehicle.longitude,
-  );
-
-  if (distanceMeters < _vehicleMarkerMinMoveMeters) {
-    return Duration.zero;
-  }
-
-  // Huge GPS jump: snap immediately, no animation (matches Web shouldSnap).
-  if (distanceMeters > _vehicleMarkerSnapDistanceMeters) {
-    return Duration.zero;
-  }
-
-  final fromTime = fromVehicle.updatedAt;
-  final toTime = toVehicle.updatedAt;
-  if (fromTime != null && toTime != null) {
-    final deltaMs = toTime.difference(fromTime).inMilliseconds;
-    if (deltaMs > 0) {
-      final scaledMs =
-          (deltaMs * _vehicleMarkerTimestampDurationScale).round().clamp(
-                _vehicleMarkerMinMotionDuration.inMilliseconds,
-                _vehicleMarkerMaxMotionDuration.inMilliseconds,
-              );
-      return Duration(milliseconds: scaledMs);
-    }
-  }
-
-  // Fallback to distance-based duration when timestamps are absent or stale.
-  final fallbackMs = (600 + (distanceMeters * 14)).round().clamp(900, 2600);
-  return Duration(milliseconds: fallbackMs);
-}
-
-double? _resolveVehicleBearingRadians({
-  required VehicleSummary vehicle,
-  required LatLng from,
-  required LatLng to,
-  required double distanceMeters,
-  required double? previousBearingRadians,
-}) {
-  if (vehicle.speed >= 5 && vehicle.headingDegrees != null) {
-    return _degreesToRadians(vehicle.headingDegrees!);
-  }
-
-  if (distanceMeters >= 3) {
-    final bearing = _vehicleBearingRadians(
-      fromLatitude: from.latitude,
-      fromLongitude: from.longitude,
-      toLatitude: to.latitude,
-      toLongitude: to.longitude,
-    );
-    if (bearing != null) {
-      return bearing;
-    }
-  }
-
-  return previousBearingRadians;
-}
-
 double _coordinateDistanceMeters({
   required double fromLatitude,
   required double fromLongitude,
@@ -11678,191 +8230,6 @@ double _coordinateDistanceMeters({
 
 double _degreesToRadians(double degrees) {
   return degrees * (math.pi / 180);
-}
-
-double? _vehicleBearingRadians({
-  required double fromLatitude,
-  required double fromLongitude,
-  required double toLatitude,
-  required double toLongitude,
-}) {
-  if (!_hasMeaningfulLocationChange(
-    fromLatitude,
-    fromLongitude,
-    toLatitude,
-    toLongitude,
-  )) {
-    return null;
-  }
-
-  final startLatitudeRadians = _degreesToRadians(fromLatitude);
-  final endLatitudeRadians = _degreesToRadians(toLatitude);
-  final deltaLongitudeRadians = _degreesToRadians(toLongitude - fromLongitude);
-  final y = math.sin(deltaLongitudeRadians) * math.cos(endLatitudeRadians);
-  final x = math.cos(startLatitudeRadians) * math.sin(endLatitudeRadians) -
-      math.sin(startLatitudeRadians) *
-          math.cos(endLatitudeRadians) *
-          math.cos(deltaLongitudeRadians);
-  if (x == 0 && y == 0) {
-    return null;
-  }
-
-  return math.atan2(y, x);
-}
-
-double _lerpCoordinate(double start, double end, double progress) {
-  return start + ((end - start) * progress);
-}
-
-VehicleSummary _vehicleWithAnimatedPosition(
-  VehicleSummary vehicle,
-  LatLng position,
-) {
-  return vehicle.copyWith(
-    latitude: position.latitude,
-    longitude: position.longitude,
-  );
-}
-
-class _AnimatedVehicleMotion {
-  const _AnimatedVehicleMotion._({
-    required this.vehicle,
-    required this.startLatitude,
-    required this.startLongitude,
-    required this.targetLatitude,
-    required this.targetLongitude,
-    required this.bearingRadians,
-    required this.startedAt,
-    required this.duration,
-  });
-
-  factory _AnimatedVehicleMotion.immediate(
-    VehicleSummary vehicle, {
-    double? bearingRadians,
-  }) {
-    return _AnimatedVehicleMotion._(
-      vehicle: vehicle,
-      startLatitude: vehicle.latitude,
-      startLongitude: vehicle.longitude,
-      targetLatitude: vehicle.latitude,
-      targetLongitude: vehicle.longitude,
-      bearingRadians: bearingRadians,
-      startedAt: null,
-      duration: Duration.zero,
-    );
-  }
-
-  factory _AnimatedVehicleMotion.animated({
-    required VehicleSummary vehicle,
-    required double startLatitude,
-    required double startLongitude,
-    required DateTime startedAt,
-    required Duration duration,
-    required double? previousBearingRadians,
-  }) {
-    final distanceMeters = _coordinateDistanceMeters(
-      fromLatitude: startLatitude,
-      fromLongitude: startLongitude,
-      toLatitude: vehicle.latitude,
-      toLongitude: vehicle.longitude,
-    );
-    return _AnimatedVehicleMotion._(
-      vehicle: vehicle,
-      startLatitude: startLatitude,
-      startLongitude: startLongitude,
-      targetLatitude: vehicle.latitude,
-      targetLongitude: vehicle.longitude,
-      bearingRadians: _resolveVehicleBearingRadians(
-        vehicle: vehicle,
-        from: LatLng(startLatitude, startLongitude),
-        to: LatLng(vehicle.latitude, vehicle.longitude),
-        distanceMeters: distanceMeters,
-        previousBearingRadians: previousBearingRadians,
-      ),
-      startedAt: startedAt,
-      duration: duration,
-    );
-  }
-
-  final VehicleSummary vehicle;
-  final double startLatitude;
-  final double startLongitude;
-  final double targetLatitude;
-  final double targetLongitude;
-  final double? bearingRadians;
-  final DateTime? startedAt;
-  final Duration duration;
-
-  bool get hasDirectionalMotion => _hasMeaningfulLocationChange(
-        startLatitude,
-        startLongitude,
-        targetLatitude,
-        targetLongitude,
-      );
-
-  bool isAnimatingAt(DateTime now) {
-    if (startedAt == null || duration == Duration.zero) {
-      return false;
-    }
-
-    return now.isBefore(startedAt!.add(duration));
-  }
-
-  double progressAt(DateTime now) {
-    if (startedAt == null || duration == Duration.zero) {
-      return 1;
-    }
-
-    final totalMilliseconds = duration.inMilliseconds;
-    if (totalMilliseconds <= 0) {
-      return 1;
-    }
-
-    final elapsedMilliseconds = now.difference(startedAt!).inMilliseconds;
-    final rawProgress = (elapsedMilliseconds / totalMilliseconds).clamp(
-      0.0,
-      1.0,
-    );
-    // Linear motion (matches Web Leaflet2D live marker movement) so that the
-    // marker moves at a constant speed instead of step-like easing.
-    return rawProgress;
-  }
-
-  LatLng positionAt(DateTime now) {
-    if (startedAt == null || duration == Duration.zero) {
-      return LatLng(targetLatitude, targetLongitude);
-    }
-
-    final easedProgress = progressAt(now);
-    if (easedProgress >= 1) {
-      return LatLng(targetLatitude, targetLongitude);
-    }
-
-    return LatLng(
-      _lerpCoordinate(startLatitude, targetLatitude, easedProgress),
-      _lerpCoordinate(startLongitude, targetLongitude, easedProgress),
-    );
-  }
-
-  _AnimatedVehicleMotion settledAt(DateTime now) {
-    if (startedAt == null || isAnimatingAt(now)) {
-      return this;
-    }
-
-    return _AnimatedVehicleMotion.immediate(
-      vehicle,
-      bearingRadians: bearingRadians,
-    );
-  }
-
-  VehicleSummary vehicleAt(DateTime now) {
-    final presented = effectiveLiveVehicle(vehicle, now: now);
-    if (!vehicle.hasValidLocation) {
-      return presented;
-    }
-
-    return _vehicleWithAnimatedPosition(presented, positionAt(now));
-  }
 }
 
 String _vehicleDisplayName(VehicleSummary vehicle) {
@@ -11918,65 +8285,6 @@ String _vehicleCommandConnectionHint(VehicleSummary vehicle) {
   return status.isEmpty ? 'Status unknown' : status;
 }
 
-String _formatVehicleListSubtitle(
-  VehicleSummary vehicle,
-  AppDateFormatter formatter,
-) {
-  if (vehicle.updatedAt != null) {
-    return formatter.formatDateTime(vehicle.updatedAt!.toLocal());
-  }
-
-  if (vehicle.plateNumber.isNotEmpty) {
-    return vehicle.plateNumber;
-  }
-
-  return 'No update time';
-}
-
-String _buildVehicleDrawerSubtitle(
-  VehicleSummary vehicle,
-  AppDateFormatter formatter,
-) {
-  final plateNumber = vehicle.plateNumber.trim();
-  final updatedAt = vehicle.updatedAt;
-
-  if (plateNumber.isNotEmpty && updatedAt != null) {
-    return '$plateNumber • ${formatter.formatDateTime(updatedAt.toLocal())}';
-  }
-
-  if (plateNumber.isNotEmpty) {
-    return plateNumber;
-  }
-
-  if (updatedAt != null) {
-    return formatter.formatDateTime(updatedAt.toLocal());
-  }
-
-  return 'Vehicle overview';
-}
-
-String _firstVehicleDetailValue(
-  List<String?> candidates, {
-  String fallback = '--',
-}) {
-  for (final candidate in candidates) {
-    final text = candidate?.trim() ?? '';
-    if (text.isNotEmpty) {
-      return text;
-    }
-  }
-
-  return fallback;
-}
-
-String _formatVehicleIgnitionLabel(bool? ignitionValue) {
-  if (ignitionValue == null) {
-    return '--';
-  }
-
-  return ignitionValue ? 'On' : 'Off';
-}
-
 String? _findVehicleDetailValue(
   SuperadminVehicleDetails? details,
   List<String> aliases,
@@ -11997,15 +8305,6 @@ String? _findVehicleDetailValue(
     for (final field in fields) {
       final label = _normalizeVehicleDetailLookupKey(field.label);
       if (label == alias) {
-        return field.value;
-      }
-    }
-  }
-
-  for (final alias in normalizedAliases) {
-    for (final field in fields) {
-      final label = _normalizeVehicleDetailLookupKey(field.label);
-      if (label.contains(alias) || alias.contains(label)) {
         return field.value;
       }
     }
@@ -12036,28 +8335,6 @@ String _formatVehicleMetricDistance(
 
   if (fallback != null) {
     return '${_formatVehicleMetricNumber(fallback, fractionDigits)} ${unitFormatter.distanceLabel}';
-  }
-
-  return '--';
-}
-
-String _formatVehicleSpeedMetric(
-  String? raw, {
-  double? fallback,
-  required UnitFormatter unitFormatter,
-}) {
-  final rawText = raw?.trim() ?? '';
-  if (rawText.isNotEmpty) {
-    final numeric = _parseVehicleDouble(rawText);
-    if (numeric != null) {
-      return '${_formatVehicleMetricNumber(numeric, 2)} ${unitFormatter.speedLabel}';
-    }
-
-    return rawText;
-  }
-
-  if (fallback != null) {
-    return '${_formatVehicleMetricNumber(fallback, 2)} ${unitFormatter.speedLabel}';
   }
 
   return '--';
@@ -12507,36 +8784,29 @@ String _formatVehicleMetricNumber(double value, int fractionDigits) {
   return NumberFormat(pattern).format(value);
 }
 
+Uri _googleLocationLink(double latitude, double longitude) =>
+    Uri.https('www.google.com', '/maps/search/', <String, String>{
+      'api': '1',
+      'query': '${latitude.toStringAsFixed(6)},${longitude.toStringAsFixed(6)}',
+    });
+
 Future<void> _openVehicleNavigation(
   BuildContext context,
   double latitude,
   double longitude,
 ) async {
-  final uri = Uri.https('www.google.com', '/maps/search/', <String, String>{
-    'api': '1',
-    'query': '${latitude.toStringAsFixed(6)},${longitude.toStringAsFixed(6)}',
-  });
-
-  final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-  if (!launched) {
-    if (!context.mounted) return;
+  final uri = _googleLocationLink(latitude, longitude);
+  try {
+    if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+  } on Exception {
+    // Android can throw when it cannot resolve an external activity.
+  }
+  if (context.mounted) {
     ToastHelper.showError(
       context.mobileText('Unable to open navigation for this vehicle.'),
       context: context,
     );
   }
-}
-
-String _formatVehicleSpeed(double value) {
-  return value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1);
-}
-
-String _formatVehicleDistance(double? distanceKm, UnitFormatter uf) {
-  if (distanceKm == null) {
-    return '--';
-  }
-
-  return '${uf.distanceFromKm(distanceKm).toStringAsFixed(1)} ${uf.distanceLabel}';
 }
 
 _VehicleMarkerStatus _vehicleMarkerStatus(VehicleSummary vehicle) {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/utils/date_time_formatter.dart';
 import '../../../shared/helpers/mobile_text.dart';
 import '../../../shared/widgets/open_vts_page_scaffold.dart';
 import '../controllers/driver_providers.dart';
@@ -85,11 +86,8 @@ class _DriverCalendarScreenState extends ConsumerState<DriverCalendarScreen> {
                           child: Text(
                             trips[i].serviceDate == null
                                 ? context.mobileText('Date unavailable')
-                                : DateFormat.yMMMEd(
-                                    Localizations.localeOf(
-                                      context,
-                                    ).toLanguageTag(),
-                                  ).format(trips[i].serviceDate!),
+                                : const DateTimeFormatter()
+                                    .formatDate(trips[i].serviceDate!),
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),

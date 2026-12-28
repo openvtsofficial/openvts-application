@@ -2,29 +2,40 @@ import '../../../core/api/api_endpoints.dart';
 import '../../notifications/services/notification_service.dart';
 
 class UserNotificationService extends NotificationService {
-  UserNotificationService(super.apiClient, {this.vehicleFeed = false});
-
-  final bool vehicleFeed;
-  @override
-  bool get cursorIsContinuation => vehicleFeed;
+  UserNotificationService(super.apiClient);
 
   @override
-  String get listEndpoint => vehicleFeed
-      ? ApiEndpoints.user.vehicleNotifications
-      : ApiEndpoints.user.notifications;
+  String get listEndpoint => ApiEndpoints.user.notifications;
 
   @override
   String notificationReadEndpoint(int id) {
-    return vehicleFeed
-        ? ApiEndpoints.user.vehicleNotificationRead(id.toString())
-        : ApiEndpoints.user.notificationRead(id.toString());
+    return ApiEndpoints.user.notificationRead(id.toString());
   }
 
   @override
-  String get readAllEndpoint => vehicleFeed
-      ? ApiEndpoints.user.vehicleNotificationsReadAll
-      : ApiEndpoints.user.notificationsReadAll;
+  String get readAllEndpoint => ApiEndpoints.user.notificationsReadAll;
 
   @override
   String get roleLabel => 'User';
+}
+
+class UserVehicleNotificationService extends NotificationService {
+  UserVehicleNotificationService(super.apiClient);
+
+  @override
+  bool get cursorIsContinuation => true;
+
+  @override
+  String get listEndpoint => ApiEndpoints.user.vehicleNotifications;
+
+  @override
+  String notificationReadEndpoint(int id) {
+    return ApiEndpoints.user.vehicleNotificationRead(id.toString());
+  }
+
+  @override
+  String get readAllEndpoint => ApiEndpoints.user.vehicleNotificationsReadAll;
+
+  @override
+  String get roleLabel => 'Vehicle';
 }

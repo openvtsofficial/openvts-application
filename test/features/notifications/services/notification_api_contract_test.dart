@@ -139,4 +139,43 @@ void main() {
       expect(requests.last.queryParameters, {'limit': '30'});
     },
   );
+
+  test('user vehicle notifications use their dedicated API contract', () async {
+    final requests = <RequestOptions>[];
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (request, handler) {
+          requests.add(request);
+          handler.resolve(
+            Response<dynamic>(
+              requestOptions: request,
+              statusCode: 200,
+              data: {
+                'action': true,
+                'data': {'items': <dynamic>[]},
+              },
+            ),
+          );
+        },
+      ),
+    );
+
+    final service = UserVehicleNotificationService(ApiClient(dio));
+    await service.getNotifications(limit: 20, unreadOnly: true);
+    await service.markAsRead(42);
+    await service.markAllAsRead();
+
+    expect(requests.map((request) => request.path), [
+      '/user/notifications/vehicle',
+      '/user/notifications/vehicle/42/read',
+      '/user/notifications/vehicle/read-all',
+    ]);
+    expect(requests.first.queryParameters, {
+      'limit': '20',
+      'unreadOnly': 'true',
+    });
+    expect(
+        requests.map((request) => request.method), ['GET', 'PATCH', 'PATCH']);
+  });
 }

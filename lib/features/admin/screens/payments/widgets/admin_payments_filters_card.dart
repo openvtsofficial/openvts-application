@@ -53,7 +53,11 @@ class _AdminPaymentsFiltersCardState extends State<AdminPaymentsFiltersCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 4,
             children: [
               Text(
                 context.mobileText('Filters'),
@@ -62,7 +66,6 @@ class _AdminPaymentsFiltersCardState extends State<AdminPaymentsFiltersCard> {
                   color: headingColor,
                 ),
               ),
-              const Spacer(),
               if (widget.state.hasActiveFilters)
                 TextButton.icon(
                   onPressed: _handleClear,
@@ -100,8 +103,7 @@ class _AdminPaymentsFiltersCardState extends State<AdminPaymentsFiltersCard> {
               ),
               _CompactChoiceChip(
                 label: context.mobileText('Yesterday'),
-                selected:
-                    widget.state.rangePreset ==
+                selected: widget.state.rangePreset ==
                     AdminPaymentsRangePreset.yesterday,
                 onTap: () => widget.onRangePresetChanged(
                   AdminPaymentsRangePreset.yesterday,
@@ -109,8 +111,7 @@ class _AdminPaymentsFiltersCardState extends State<AdminPaymentsFiltersCard> {
               ),
               _CompactChoiceChip(
                 label: context.mobileText('Last 12 Hours'),
-                selected:
-                    widget.state.rangePreset ==
+                selected: widget.state.rangePreset ==
                     AdminPaymentsRangePreset.last12Hours,
                 onTap: () => widget.onRangePresetChanged(
                   AdminPaymentsRangePreset.last12Hours,
@@ -118,8 +119,7 @@ class _AdminPaymentsFiltersCardState extends State<AdminPaymentsFiltersCard> {
               ),
               _CompactChoiceChip(
                 label: context.mobileText('Last 24 Hours'),
-                selected:
-                    widget.state.rangePreset ==
+                selected: widget.state.rangePreset ==
                     AdminPaymentsRangePreset.last24Hours,
                 onTap: () => widget.onRangePresetChanged(
                   AdminPaymentsRangePreset.last24Hours,
@@ -127,8 +127,7 @@ class _AdminPaymentsFiltersCardState extends State<AdminPaymentsFiltersCard> {
               ),
               _CompactChoiceChip(
                 label: context.mobileText('Last 7 Days'),
-                selected:
-                    widget.state.rangePreset ==
+                selected: widget.state.rangePreset ==
                     AdminPaymentsRangePreset.last7Days,
                 onTap: () => widget.onRangePresetChanged(
                   AdminPaymentsRangePreset.last7Days,
@@ -136,8 +135,7 @@ class _AdminPaymentsFiltersCardState extends State<AdminPaymentsFiltersCard> {
               ),
               _CompactChoiceChip(
                 label: context.mobileText('Last 30 Days'),
-                selected:
-                    widget.state.rangePreset ==
+                selected: widget.state.rangePreset ==
                     AdminPaymentsRangePreset.last30Days,
                 onTap: () => widget.onRangePresetChanged(
                   AdminPaymentsRangePreset.last30Days,
@@ -145,8 +143,7 @@ class _AdminPaymentsFiltersCardState extends State<AdminPaymentsFiltersCard> {
               ),
               _CompactChoiceChip(
                 label: context.mobileText('This Month'),
-                selected:
-                    widget.state.rangePreset ==
+                selected: widget.state.rangePreset ==
                     AdminPaymentsRangePreset.thisMonth,
                 onTap: () => widget.onRangePresetChanged(
                   AdminPaymentsRangePreset.thisMonth,
@@ -154,8 +151,7 @@ class _AdminPaymentsFiltersCardState extends State<AdminPaymentsFiltersCard> {
               ),
               _CompactChoiceChip(
                 label: context.mobileText('This Year'),
-                selected:
-                    widget.state.rangePreset ==
+                selected: widget.state.rangePreset ==
                     AdminPaymentsRangePreset.thisYear,
                 onTap: () => widget.onRangePresetChanged(
                   AdminPaymentsRangePreset.thisYear,
@@ -291,8 +287,7 @@ class _AdminPaymentsFiltersCardState extends State<AdminPaymentsFiltersCard> {
                 ),
                 _CompactChoiceChip(
                   label: context.mobileText('Bank Transfer'),
-                  selected:
-                      widget.state.selectedMode ==
+                  selected: widget.state.selectedMode ==
                       AdminPaymentMode.bankTransfer,
                   onTap: () =>
                       widget.onModeChanged(AdminPaymentMode.bankTransfer),

@@ -106,6 +106,612 @@ abstract class AppLocalizations {
     Locale('pt')
   ];
 
+  /// No description provided for @networkOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet connection'**
+  String get networkOffline;
+
+  /// No description provided for @shareTrackAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get shareTrackAction;
+
+  /// No description provided for @shareTrackFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to share this link.'**
+  String get shareTrackFailure;
+
+  /// No description provided for @fleetRunningFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Running for'**
+  String get fleetRunningFor;
+
+  /// No description provided for @fleetStoppedFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped for'**
+  String get fleetStoppedFor;
+
+  /// No description provided for @fleetHistoryChooseDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a day to see the route, stops and timeline.'**
+  String get fleetHistoryChooseDay;
+
+  /// No description provided for @fleetHistorySelectDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Select date'**
+  String get fleetHistorySelectDate;
+
+  /// No description provided for @fleetHistoryEmptyDay.
+  ///
+  /// In en, this message translates to:
+  /// **'No history for this day.'**
+  String get fleetHistoryEmptyDay;
+
+  /// No description provided for @fleetHistoryRouteSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Route saved'**
+  String get fleetHistoryRouteSaved;
+
+  /// No description provided for @fleetHistoryOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'History options'**
+  String get fleetHistoryOptions;
+
+  /// No description provided for @fleetHistoryFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops and overspeed'**
+  String get fleetHistoryFilters;
+
+  /// No description provided for @fleetHistorySaveRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as route'**
+  String get fleetHistorySaveRoute;
+
+  /// No description provided for @fleetHistoryExports.
+  ///
+  /// In en, this message translates to:
+  /// **'Full history exports'**
+  String get fleetHistoryExports;
+
+  /// No description provided for @fleetHistoryExportRequestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to complete export request. Try again.'**
+  String get fleetHistoryExportRequestFailed;
+
+  /// No description provided for @fleetHistoryCancelExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel export'**
+  String get fleetHistoryCancelExport;
+
+  /// No description provided for @fleetHistoryDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get fleetHistoryDownload;
+
+  /// No description provided for @fleetHistoryRows.
+  ///
+  /// In en, this message translates to:
+  /// **'rows'**
+  String get fleetHistoryRows;
+
+  /// No description provided for @fleetHistorySaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save route.'**
+  String get fleetHistorySaveFailed;
+
+  /// No description provided for @fleetHistoryExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not export history.'**
+  String get fleetHistoryExportFailed;
+
+  /// No description provided for @fleetHistoryStartPoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Point'**
+  String get fleetHistoryStartPoint;
+
+  /// No description provided for @fleetHistoryEndPoint.
+  ///
+  /// In en, this message translates to:
+  /// **'End Point'**
+  String get fleetHistoryEndPoint;
+
+  /// No description provided for @fleetHistoryMinimum.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum stop (min)'**
+  String get fleetHistoryMinimum;
+
+  /// No description provided for @fleetHistoryData.
+  ///
+  /// In en, this message translates to:
+  /// **'Data'**
+  String get fleetHistoryData;
+
+  /// No description provided for @fleetHistoryProvisional.
+  ///
+  /// In en, this message translates to:
+  /// **'Provisional'**
+  String get fleetHistoryProvisional;
+
+  /// No description provided for @fleetHistoryEstimated.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated'**
+  String get fleetHistoryEstimated;
+
+  /// No description provided for @fleetHistoryAverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Avg speed'**
+  String get fleetHistoryAverage;
+
+  /// No description provided for @fleetHistoryMaximum.
+  ///
+  /// In en, this message translates to:
+  /// **'Max speed'**
+  String get fleetHistoryMaximum;
+
+  /// No description provided for @fleetHistoryDurations.
+  ///
+  /// In en, this message translates to:
+  /// **'Durations'**
+  String get fleetHistoryDurations;
+
+  /// No description provided for @fleetHistoryMinStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Min stop'**
+  String get fleetHistoryMinStop;
+
+  /// No description provided for @fleetVehicleDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle details'**
+  String get fleetVehicleDetails;
+
+  /// No description provided for @fleetSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get fleetSpeed;
+
+  /// No description provided for @fleetFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get fleetFrom;
+
+  /// No description provided for @fleetTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get fleetTo;
+
+  /// No description provided for @fleetEventDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Event details'**
+  String get fleetEventDetails;
+
+  /// No description provided for @jobR01.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle Activity & Utilization'**
+  String get jobR01;
+
+  /// No description provided for @jobR02.
+  ///
+  /// In en, this message translates to:
+  /// **'Trip Report'**
+  String get jobR02;
+
+  /// No description provided for @jobR03.
+  ///
+  /// In en, this message translates to:
+  /// **'Landmark Report'**
+  String get jobR03;
+
+  /// No description provided for @jobR04.
+  ///
+  /// In en, this message translates to:
+  /// **'Overspeed Report'**
+  String get jobR04;
+
+  /// No description provided for @jobR05.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline Report'**
+  String get jobR05;
+
+  /// No description provided for @jobR06.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensors Report'**
+  String get jobR06;
+
+  /// No description provided for @jobR07.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts Report'**
+  String get jobR07;
+
+  /// No description provided for @jobR08.
+  ///
+  /// In en, this message translates to:
+  /// **'Logs Report'**
+  String get jobR08;
+
+  /// No description provided for @jobR09.
+  ///
+  /// In en, this message translates to:
+  /// **'Tracking & GPS Quality'**
+  String get jobR09;
+
+  /// No description provided for @jobR10.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver Behaviour & Safety'**
+  String get jobR10;
+
+  /// No description provided for @jobR11.
+  ///
+  /// In en, this message translates to:
+  /// **'User Activity Report'**
+  String get jobR11;
+
+  /// No description provided for @jobR12.
+  ///
+  /// In en, this message translates to:
+  /// **'Planned vs Actual Report'**
+  String get jobR12;
+
+  /// No description provided for @jobR13.
+  ///
+  /// In en, this message translates to:
+  /// **'Fleet Executive Summary'**
+  String get jobR13;
+
+  /// No description provided for @jobSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved reports'**
+  String get jobSaved;
+
+  /// No description provided for @jobAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Available reports'**
+  String get jobAvailable;
+
+  /// No description provided for @jobNoSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved reports yet'**
+  String get jobNoSaved;
+
+  /// No description provided for @jobQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get jobQueued;
+
+  /// No description provided for @jobRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Generating'**
+  String get jobRunning;
+
+  /// No description provided for @jobCancelling.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling'**
+  String get jobCancelling;
+
+  /// No description provided for @jobCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get jobCancelled;
+
+  /// No description provided for @jobFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get jobFailed;
+
+  /// No description provided for @jobComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get jobComplete;
+
+  /// No description provided for @jobDaily.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily time window'**
+  String get jobDaily;
+
+  /// No description provided for @jobAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Report settings'**
+  String get jobAdvanced;
+
+  /// No description provided for @jobMine.
+  ///
+  /// In en, this message translates to:
+  /// **'My activity'**
+  String get jobMine;
+
+  /// No description provided for @jobEveryone.
+  ///
+  /// In en, this message translates to:
+  /// **'All permitted users'**
+  String get jobEveryone;
+
+  /// No description provided for @jobPlaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Geofences and places'**
+  String get jobPlaces;
+
+  /// No description provided for @jobRadius.
+  ///
+  /// In en, this message translates to:
+  /// **'POI radius (m)'**
+  String get jobRadius;
+
+  /// No description provided for @jobSensor.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensors'**
+  String get jobSensor;
+
+  /// No description provided for @jobMin.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum'**
+  String get jobMin;
+
+  /// No description provided for @jobMax.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum'**
+  String get jobMax;
+
+  /// No description provided for @jobGap.
+  ///
+  /// In en, this message translates to:
+  /// **'Reporting gap (min)'**
+  String get jobGap;
+
+  /// No description provided for @jobDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Delay (min)'**
+  String get jobDelay;
+
+  /// No description provided for @jobQuiet.
+  ///
+  /// In en, this message translates to:
+  /// **'No data (h)'**
+  String get jobQuiet;
+
+  /// No description provided for @jobJump.
+  ///
+  /// In en, this message translates to:
+  /// **'Position jump (km/h)'**
+  String get jobJump;
+
+  /// No description provided for @jobDrift.
+  ///
+  /// In en, this message translates to:
+  /// **'GPS drift (m)'**
+  String get jobDrift;
+
+  /// No description provided for @jobReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the selection, dates and limits.'**
+  String get jobReview;
+
+  /// No description provided for @jobNarrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Refine your search to see more matches.'**
+  String get jobNarrow;
+
+  /// No description provided for @jobJourney.
+  ///
+  /// In en, this message translates to:
+  /// **'View journey'**
+  String get jobJourney;
+
+  /// No description provided for @jobRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Journey'**
+  String get jobRoute;
+
+  /// No description provided for @jobDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this saved report?'**
+  String get jobDelete;
+
+  /// No description provided for @jobCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel report generation?'**
+  String get jobCancel;
+
+  /// No description provided for @jobCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check saved reports before generating again.'**
+  String get jobCheck;
+
+  /// No description provided for @jobFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Export full report'**
+  String get jobFull;
+
+  /// No description provided for @jobResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Results'**
+  String get jobResults;
+
+  /// No description provided for @jobRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Records'**
+  String get jobRecords;
+
+  /// No description provided for @jobSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed limit (km/h)'**
+  String get jobSpeed;
+
+  /// No description provided for @jobDeviceTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Device time zone'**
+  String get jobDeviceTime;
+
+  /// No description provided for @jobPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get jobPrevious;
+
+  /// No description provided for @jobNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get jobNext;
+
+  /// No description provided for @jobActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Generating in the background. You can return from Saved reports.'**
+  String get jobActive;
+
+  /// No description provided for @fleetHourUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'h'**
+  String get fleetHourUnit;
+
+  /// No description provided for @fleetSecondUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'s'**
+  String get fleetSecondUnit;
+
+  /// No description provided for @fleetList.
+  ///
+  /// In en, this message translates to:
+  /// **'List'**
+  String get fleetList;
+
+  /// No description provided for @fleetIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'Idle'**
+  String get fleetIdle;
+
+  /// No description provided for @fleetNoData.
+  ///
+  /// In en, this message translates to:
+  /// **'No data'**
+  String get fleetNoData;
+
+  /// No description provided for @fleetSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search name or plate'**
+  String get fleetSearch;
+
+  /// No description provided for @fleetRestricted.
+  ///
+  /// In en, this message translates to:
+  /// **'Restricted'**
+  String get fleetRestricted;
+
+  /// No description provided for @fleetNotReported.
+  ///
+  /// In en, this message translates to:
+  /// **'No updates yet'**
+  String get fleetNotReported;
+
+  /// No description provided for @fleetSpeedUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'km/h'**
+  String get fleetSpeedUnit;
+
+  /// No description provided for @fleetDistanceToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today’s distance'**
+  String get fleetDistanceToday;
+
+  /// No description provided for @fleetEngineOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignition on'**
+  String get fleetEngineOn;
+
+  /// No description provided for @fleetEngineOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignition off'**
+  String get fleetEngineOff;
+
+  /// No description provided for @fleetUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Last update'**
+  String get fleetUpdated;
+
+  /// No description provided for @fleetAllApps.
+  ///
+  /// In en, this message translates to:
+  /// **'All apps'**
+  String get fleetAllApps;
+
+  /// No description provided for @fleetOpenMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open map'**
+  String get fleetOpenMap;
+
+  /// No description provided for @fleetResetFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get fleetResetFilters;
+
   /// No description provided for @date.
   ///
   /// In en, this message translates to:
@@ -532,83 +1138,11 @@ abstract class AppLocalizations {
   /// **'Reset'**
   String get reportsReset;
 
-  /// No description provided for @reportsConfigureHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Configure your report above and tap Generate.'**
-  String get reportsConfigureHint;
-
   /// No description provided for @reportsNoResults.
   ///
   /// In en, this message translates to:
   /// **'No results found for the selected filters.'**
   String get reportsNoResults;
-
-  /// No description provided for @reportsErrorRetry.
-  ///
-  /// In en, this message translates to:
-  /// **'Retry'**
-  String get reportsErrorRetry;
-
-  /// No description provided for @reportsRowCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} rows loaded'**
-  String reportsRowCount(Object count);
-
-  /// No description provided for @reportsLoadMore.
-  ///
-  /// In en, this message translates to:
-  /// **'Load More'**
-  String get reportsLoadMore;
-
-  /// No description provided for @reportsLoadingMore.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading more…'**
-  String get reportsLoadingMore;
-
-  /// No description provided for @reportsGeneratedAt.
-  ///
-  /// In en, this message translates to:
-  /// **'Generated {time}'**
-  String reportsGeneratedAt(Object time);
-
-  /// No description provided for @reportsExportTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Export Report'**
-  String get reportsExportTitle;
-
-  /// No description provided for @reportsExportCsv.
-  ///
-  /// In en, this message translates to:
-  /// **'CSV'**
-  String get reportsExportCsv;
-
-  /// No description provided for @reportsExportXlsx.
-  ///
-  /// In en, this message translates to:
-  /// **'Excel (XLSX)'**
-  String get reportsExportXlsx;
-
-  /// No description provided for @reportsExportJson.
-  ///
-  /// In en, this message translates to:
-  /// **'JSON'**
-  String get reportsExportJson;
-
-  /// No description provided for @reportsExportPdf.
-  ///
-  /// In en, this message translates to:
-  /// **'PDF'**
-  String get reportsExportPdf;
-
-  /// No description provided for @reportsExportHtml.
-  ///
-  /// In en, this message translates to:
-  /// **'HTML'**
-  String get reportsExportHtml;
 
   /// No description provided for @reportsScopeAll.
   ///
@@ -658,12 +1192,6 @@ abstract class AppLocalizations {
   /// **'Search by name, plate or IMEI…'**
   String get reportsScopeSearchHint;
 
-  /// No description provided for @reportsScopeSelectAll.
-  ///
-  /// In en, this message translates to:
-  /// **'Select all visible'**
-  String get reportsScopeSelectAll;
-
   /// No description provided for @reportsScopeDone.
   ///
   /// In en, this message translates to:
@@ -676,18 +1204,6 @@ abstract class AppLocalizations {
   /// **'{count} vehicles selected'**
   String reportsScopeNVehiclesSelected(Object count);
 
-  /// No description provided for @reportsDateStart.
-  ///
-  /// In en, this message translates to:
-  /// **'Start date'**
-  String get reportsDateStart;
-
-  /// No description provided for @reportsDateEnd.
-  ///
-  /// In en, this message translates to:
-  /// **'End date'**
-  String get reportsDateEnd;
-
   /// No description provided for @reportsDateFrom.
   ///
   /// In en, this message translates to:
@@ -699,480 +1215,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'End'**
   String get reportsDateTo;
-
-  /// No description provided for @reportsDateMaxDays.
-  ///
-  /// In en, this message translates to:
-  /// **'Max {days} days for this report type'**
-  String reportsDateMaxDays(Object days);
-
-  /// No description provided for @reportsValidationScopeRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Please select at least one vehicle.'**
-  String get reportsValidationScopeRequired;
-
-  /// No description provided for @reportsValidationStartRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Start date is required.'**
-  String get reportsValidationStartRequired;
-
-  /// No description provided for @reportsValidationEndRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'End date is required.'**
-  String get reportsValidationEndRequired;
-
-  /// No description provided for @reportsValidationStartBeforeEnd.
-  ///
-  /// In en, this message translates to:
-  /// **'Start must be before end.'**
-  String get reportsValidationStartBeforeEnd;
-
-  /// No description provided for @reportsValidationMaxDays.
-  ///
-  /// In en, this message translates to:
-  /// **'Date range exceeds the {days}-day limit for this report.'**
-  String reportsValidationMaxDays(Object days);
-
-  /// No description provided for @reportsValidationSensorVehicleRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Please select a vehicle for the sensor report.'**
-  String get reportsValidationSensorVehicleRequired;
-
-  /// No description provided for @reportsValidationSensorRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Please select a sensor.'**
-  String get reportsValidationSensorRequired;
-
-  /// No description provided for @reportsValidationTimelineStateRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Select at least one state (Running or Stopped).'**
-  String get reportsValidationTimelineStateRequired;
-
-  /// No description provided for @reportsFilterSpeedLimit.
-  ///
-  /// In en, this message translates to:
-  /// **'Speed limit (km/h)'**
-  String get reportsFilterSpeedLimit;
-
-  /// No description provided for @reportsFilterSpeedCustom.
-  ///
-  /// In en, this message translates to:
-  /// **'Custom limit…'**
-  String get reportsFilterSpeedCustom;
-
-  /// No description provided for @reportsFilterGeofenceHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Search geofences…'**
-  String get reportsFilterGeofenceHint;
-
-  /// No description provided for @reportsFilterGeofenceAllNote.
-  ///
-  /// In en, this message translates to:
-  /// **'No selection includes all geofences.'**
-  String get reportsFilterGeofenceAllNote;
-
-  /// No description provided for @reportsFilterAlertType.
-  ///
-  /// In en, this message translates to:
-  /// **'Alert type'**
-  String get reportsFilterAlertType;
-
-  /// No description provided for @reportsFilterAlertSeverity.
-  ///
-  /// In en, this message translates to:
-  /// **'Severity'**
-  String get reportsFilterAlertSeverity;
-
-  /// No description provided for @reportsFilterAlertAck.
-  ///
-  /// In en, this message translates to:
-  /// **'Acknowledgement'**
-  String get reportsFilterAlertAck;
-
-  /// No description provided for @reportsFilterAlertAckAll.
-  ///
-  /// In en, this message translates to:
-  /// **'All'**
-  String get reportsFilterAlertAckAll;
-
-  /// No description provided for @reportsFilterAlertAckAcknowledged.
-  ///
-  /// In en, this message translates to:
-  /// **'Acknowledged'**
-  String get reportsFilterAlertAckAcknowledged;
-
-  /// No description provided for @reportsFilterAlertAckUnacknowledged.
-  ///
-  /// In en, this message translates to:
-  /// **'Unacknowledged'**
-  String get reportsFilterAlertAckUnacknowledged;
-
-  /// No description provided for @reportsFilterLogsVehicle.
-  ///
-  /// In en, this message translates to:
-  /// **'Vehicle'**
-  String get reportsFilterLogsVehicle;
-
-  /// No description provided for @reportsFilterLogsCategory.
-  ///
-  /// In en, this message translates to:
-  /// **'Category'**
-  String get reportsFilterLogsCategory;
-
-  /// No description provided for @reportsFilterLogsLevel.
-  ///
-  /// In en, this message translates to:
-  /// **'Level'**
-  String get reportsFilterLogsLevel;
-
-  /// No description provided for @reportsFilterTimelineRunning.
-  ///
-  /// In en, this message translates to:
-  /// **'Running'**
-  String get reportsFilterTimelineRunning;
-
-  /// No description provided for @reportsFilterTimelineStopped.
-  ///
-  /// In en, this message translates to:
-  /// **'Stopped'**
-  String get reportsFilterTimelineStopped;
-
-  /// No description provided for @reportsFilterSensorVehicle.
-  ///
-  /// In en, this message translates to:
-  /// **'Vehicle'**
-  String get reportsFilterSensorVehicle;
-
-  /// No description provided for @reportsFilterSensorSensor.
-  ///
-  /// In en, this message translates to:
-  /// **'Sensor'**
-  String get reportsFilterSensorSensor;
-
-  /// No description provided for @reportsCatalogDistanceTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Distance'**
-  String get reportsCatalogDistanceTitle;
-
-  /// No description provided for @reportsCatalogDistanceDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Total distance driven per vehicle per day with engine hours and odometer readings.'**
-  String get reportsCatalogDistanceDesc;
-
-  /// No description provided for @reportsCatalogDrivenTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Driven Days'**
-  String get reportsCatalogDrivenTitle;
-
-  /// No description provided for @reportsCatalogDrivenDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Daily distance matrix — which vehicles moved on which days and how far.'**
-  String get reportsCatalogDrivenDesc;
-
-  /// No description provided for @reportsCatalogDetailsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Vehicle Details'**
-  String get reportsCatalogDetailsTitle;
-
-  /// No description provided for @reportsCatalogDetailsDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Fleet summary: total distance, engine hours, active days, last known location per vehicle.'**
-  String get reportsCatalogDetailsDesc;
-
-  /// No description provided for @reportsCatalogOverspeedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Overspeed'**
-  String get reportsCatalogOverspeedTitle;
-
-  /// No description provided for @reportsCatalogOverspeedDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Speeding events with observed speed, configured limit, excess, duration, and location.'**
-  String get reportsCatalogOverspeedDesc;
-
-  /// No description provided for @reportsCatalogGeofenceTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Geofence'**
-  String get reportsCatalogGeofenceTitle;
-
-  /// No description provided for @reportsCatalogGeofenceDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Entry and exit events for selected geofences with timestamps and dwell duration.'**
-  String get reportsCatalogGeofenceDesc;
-
-  /// No description provided for @reportsCatalogAlertsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Alerts'**
-  String get reportsCatalogAlertsTitle;
-
-  /// No description provided for @reportsCatalogAlertsDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Alert events by type and severity with acknowledgement status.'**
-  String get reportsCatalogAlertsDesc;
-
-  /// No description provided for @reportsCatalogSensorTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Sensor'**
-  String get reportsCatalogSensorTitle;
-
-  /// No description provided for @reportsCatalogSensorDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Time-series readings for a specific sensor on a single vehicle with chart visualisation.'**
-  String get reportsCatalogSensorDesc;
-
-  /// No description provided for @reportsCatalogLogsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Device Logs'**
-  String get reportsCatalogLogsTitle;
-
-  /// No description provided for @reportsCatalogLogsDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Raw communication logs from vehicle devices grouped by category and level.'**
-  String get reportsCatalogLogsDesc;
-
-  /// No description provided for @reportsCatalogTimelineTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Timeline'**
-  String get reportsCatalogTimelineTitle;
-
-  /// No description provided for @reportsCatalogTimelineDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Running and stopped segments with duration, distance, and GPS map trace per segment.'**
-  String get reportsCatalogTimelineDesc;
-
-  /// No description provided for @reportsKpiTotalDistance.
-  ///
-  /// In en, this message translates to:
-  /// **'Total Distance'**
-  String get reportsKpiTotalDistance;
-
-  /// No description provided for @reportsKpiEngineHours.
-  ///
-  /// In en, this message translates to:
-  /// **'Engine Hours'**
-  String get reportsKpiEngineHours;
-
-  /// No description provided for @reportsKpiActiveVehicles.
-  ///
-  /// In en, this message translates to:
-  /// **'Active Vehicles'**
-  String get reportsKpiActiveVehicles;
-
-  /// No description provided for @reportsKpiAvgDistance.
-  ///
-  /// In en, this message translates to:
-  /// **'Avg Distance'**
-  String get reportsKpiAvgDistance;
-
-  /// No description provided for @reportsKpiVehiclesDriven.
-  ///
-  /// In en, this message translates to:
-  /// **'Vehicles Driven'**
-  String get reportsKpiVehiclesDriven;
-
-  /// No description provided for @reportsKpiAvgDaily.
-  ///
-  /// In en, this message translates to:
-  /// **'Avg Daily'**
-  String get reportsKpiAvgDaily;
-
-  /// No description provided for @reportsKpiPeakDay.
-  ///
-  /// In en, this message translates to:
-  /// **'Peak Day'**
-  String get reportsKpiPeakDay;
-
-  /// No description provided for @reportsKpiViolations.
-  ///
-  /// In en, this message translates to:
-  /// **'Violations'**
-  String get reportsKpiViolations;
-
-  /// No description provided for @reportsKpiAffectedVehicles.
-  ///
-  /// In en, this message translates to:
-  /// **'Affected Vehicles'**
-  String get reportsKpiAffectedVehicles;
-
-  /// No description provided for @reportsKpiHighestSpeed.
-  ///
-  /// In en, this message translates to:
-  /// **'Highest Speed'**
-  String get reportsKpiHighestSpeed;
-
-  /// No description provided for @reportsKpiTotalDuration.
-  ///
-  /// In en, this message translates to:
-  /// **'Total Duration'**
-  String get reportsKpiTotalDuration;
-
-  /// No description provided for @reportsKpiTotalEvents.
-  ///
-  /// In en, this message translates to:
-  /// **'Total Events'**
-  String get reportsKpiTotalEvents;
-
-  /// No description provided for @reportsKpiEntries.
-  ///
-  /// In en, this message translates to:
-  /// **'Entries'**
-  String get reportsKpiEntries;
-
-  /// No description provided for @reportsKpiExits.
-  ///
-  /// In en, this message translates to:
-  /// **'Exits'**
-  String get reportsKpiExits;
-
-  /// No description provided for @reportsKpiTotalAlerts.
-  ///
-  /// In en, this message translates to:
-  /// **'Total Alerts'**
-  String get reportsKpiTotalAlerts;
-
-  /// No description provided for @reportsKpiCritical.
-  ///
-  /// In en, this message translates to:
-  /// **'Critical'**
-  String get reportsKpiCritical;
-
-  /// No description provided for @reportsKpiAcknowledged.
-  ///
-  /// In en, this message translates to:
-  /// **'Acknowledged'**
-  String get reportsKpiAcknowledged;
-
-  /// No description provided for @reportsKpiReadings.
-  ///
-  /// In en, this message translates to:
-  /// **'Readings'**
-  String get reportsKpiReadings;
-
-  /// No description provided for @reportsKpiOnEvents.
-  ///
-  /// In en, this message translates to:
-  /// **'ON Events'**
-  String get reportsKpiOnEvents;
-
-  /// No description provided for @reportsKpiOffEvents.
-  ///
-  /// In en, this message translates to:
-  /// **'OFF Events'**
-  String get reportsKpiOffEvents;
-
-  /// No description provided for @reportsKpiTotalLogs.
-  ///
-  /// In en, this message translates to:
-  /// **'Total Logs'**
-  String get reportsKpiTotalLogs;
-
-  /// No description provided for @reportsKpiRunningDuration.
-  ///
-  /// In en, this message translates to:
-  /// **'Running Duration'**
-  String get reportsKpiRunningDuration;
-
-  /// No description provided for @reportsKpiStoppedDuration.
-  ///
-  /// In en, this message translates to:
-  /// **'Stopped Duration'**
-  String get reportsKpiStoppedDuration;
-
-  /// No description provided for @reportsKpiMovementDistance.
-  ///
-  /// In en, this message translates to:
-  /// **'Movement Distance'**
-  String get reportsKpiMovementDistance;
-
-  /// No description provided for @reportsKpiStopCount.
-  ///
-  /// In en, this message translates to:
-  /// **'Stop Count'**
-  String get reportsKpiStopCount;
-
-  /// No description provided for @reportsDetailTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Row Details'**
-  String get reportsDetailTitle;
-
-  /// No description provided for @reportsDetailRawPayload.
-  ///
-  /// In en, this message translates to:
-  /// **'Raw Payload'**
-  String get reportsDetailRawPayload;
-
-  /// No description provided for @reportsDetailCopied.
-  ///
-  /// In en, this message translates to:
-  /// **'Copied'**
-  String get reportsDetailCopied;
-
-  /// No description provided for @reportsDetailCopy.
-  ///
-  /// In en, this message translates to:
-  /// **'Copy'**
-  String get reportsDetailCopy;
-
-  /// No description provided for @reportsDetailTruncated.
-  ///
-  /// In en, this message translates to:
-  /// **'Payload truncated for display. Export for full data.'**
-  String get reportsDetailTruncated;
-
-  /// No description provided for @reportsRowDetailsViewMap.
-  ///
-  /// In en, this message translates to:
-  /// **'View Map'**
-  String get reportsRowDetailsViewMap;
-
-  /// No description provided for @reportsRowDetailsHideMap.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide Map'**
-  String get reportsRowDetailsHideMap;
-
-  /// No description provided for @reportsRowDetailsNoGps.
-  ///
-  /// In en, this message translates to:
-  /// **'No GPS data available for this segment.'**
-  String get reportsRowDetailsNoGps;
-
-  /// No description provided for @reportsWarningBanner.
-  ///
-  /// In en, this message translates to:
-  /// **'Warning: {message}'**
-  String reportsWarningBanner(Object message);
-
-  /// No description provided for @reportsSourceLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Source: {source}'**
-  String reportsSourceLabel(Object source);
 
   /// No description provided for @adminRole.
   ///
@@ -16853,6 +16895,432 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to create sub user.'**
   String get mobileCreateSubuserError;
+
+  /// No description provided for @mobileLabelErrorRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get mobileLabelErrorRetry;
+
+  /// No description provided for @mobileLabelLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load More'**
+  String get mobileLabelLoadMore;
+
+  /// No description provided for @mobileLabelDateEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End date'**
+  String get mobileLabelDateEnd;
+
+  /// No description provided for @mobileLabelValidationScopeRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Please select at least one vehicle.'**
+  String get mobileLabelValidationScopeRequired;
+
+  /// No description provided for @mobileLabelFilterAlertSeverity.
+  ///
+  /// In en, this message translates to:
+  /// **'Severity'**
+  String get mobileLabelFilterAlertSeverity;
+
+  /// No description provided for @mobileLabelFilterAlertAckAcknowledged.
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledged'**
+  String get mobileLabelFilterAlertAckAcknowledged;
+
+  /// No description provided for @mobileLabelFilterLogsCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get mobileLabelFilterLogsCategory;
+
+  /// No description provided for @mobileLabelFilterSensorSensor.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensor'**
+  String get mobileLabelFilterSensorSensor;
+
+  /// No description provided for @mobileLabelCatalogDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle Details'**
+  String get mobileLabelCatalogDetailsTitle;
+
+  /// No description provided for @mobileLabelCatalogOverspeedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Overspeed'**
+  String get mobileLabelCatalogOverspeedTitle;
+
+  /// No description provided for @mobileLabelCatalogGeofenceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Geofence'**
+  String get mobileLabelCatalogGeofenceTitle;
+
+  /// No description provided for @mobileLabelCatalogSensorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensor'**
+  String get mobileLabelCatalogSensorTitle;
+
+  /// No description provided for @mobileLabelKpiEngineHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Engine Hours'**
+  String get mobileLabelKpiEngineHours;
+
+  /// No description provided for @mobileLabelKpiCritical.
+  ///
+  /// In en, this message translates to:
+  /// **'Critical'**
+  String get mobileLabelKpiCritical;
+
+  /// No description provided for @mobileLabelKpiAcknowledged.
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledged'**
+  String get mobileLabelKpiAcknowledged;
+
+  /// No description provided for @mobileLabelDetailCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get mobileLabelDetailCopied;
+
+  /// No description provided for @mobileLabelDetailCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get mobileLabelDetailCopy;
+
+  /// No description provided for @mobileConfigureSensor.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure Sensor'**
+  String get mobileConfigureSensor;
+
+  /// No description provided for @mobileCommandType.
+  ///
+  /// In en, this message translates to:
+  /// **'Command Type'**
+  String get mobileCommandType;
+
+  /// No description provided for @mobileCommandFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace command placeholders before sending'**
+  String get mobileCommandFields;
+
+  /// No description provided for @backendDiskPool.
+  ///
+  /// In en, this message translates to:
+  /// **'Backend disk pool'**
+  String get backendDiskPool;
+
+  /// No description provided for @listenerDiskPool.
+  ///
+  /// In en, this message translates to:
+  /// **'Listener disk pool'**
+  String get listenerDiskPool;
+
+  /// No description provided for @diskPoolData.
+  ///
+  /// In en, this message translates to:
+  /// **'Disk pool data'**
+  String get diskPoolData;
+
+  /// No description provided for @poolUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Counter unavailable'**
+  String get poolUnavailable;
+
+  /// No description provided for @poolPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated records awaiting processing'**
+  String get poolPending;
+
+  /// No description provided for @jobVehicleId.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle ID'**
+  String get jobVehicleId;
+
+  /// No description provided for @jobDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Distance'**
+  String get jobDistance;
+
+  /// No description provided for @jobMoving.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get jobMoving;
+
+  /// No description provided for @jobTrips.
+  ///
+  /// In en, this message translates to:
+  /// **'Trips'**
+  String get jobTrips;
+
+  /// No description provided for @jobStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get jobStatus;
+
+  /// No description provided for @jobVehicle.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle'**
+  String get jobVehicle;
+
+  /// No description provided for @jobVelocity.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get jobVelocity;
+
+  /// No description provided for @jobEngine.
+  ///
+  /// In en, this message translates to:
+  /// **'Engine'**
+  String get jobEngine;
+
+  /// No description provided for @jobIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'Idle'**
+  String get jobIdle;
+
+  /// No description provided for @jobStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get jobStopped;
+
+  /// No description provided for @jobAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts'**
+  String get jobAlerts;
+
+  /// No description provided for @jobType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get jobType;
+
+  /// No description provided for @jobTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum speed'**
+  String get jobTop;
+
+  /// No description provided for @jobAverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Average speed'**
+  String get jobAverage;
+
+  /// No description provided for @jobStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get jobStart;
+
+  /// No description provided for @jobEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get jobEnd;
+
+  /// No description provided for @jobLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get jobLocation;
+
+  /// No description provided for @jobDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver'**
+  String get jobDriver;
+
+  /// No description provided for @jobTimestamp.
+  ///
+  /// In en, this message translates to:
+  /// **'Date and time'**
+  String get jobTimestamp;
+
+  /// No description provided for @jobCreateError.
+  ///
+  /// In en, this message translates to:
+  /// **'Report could not be generated.'**
+  String get jobCreateError;
+
+  /// No description provided for @jobSeeSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'View saved reports'**
+  String get jobSeeSaved;
+
+  /// No description provided for @jobSpeedLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed limit'**
+  String get jobSpeedLimit;
+
+  /// No description provided for @jobUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The selection is no longer available.'**
+  String get jobUnavailable;
+
+  /// No description provided for @mobileAcknowledgement.
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledgement'**
+  String get mobileAcknowledgement;
+
+  /// No description provided for @fleetAllLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get fleetAllLabel;
+
+  /// No description provided for @fleetTimeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get fleetTimeline;
+
+  /// No description provided for @homeVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get homeVersion;
+
+  /// No description provided for @jobEmptyPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'No assignments in this period'**
+  String get jobEmptyPlan;
+
+  /// No description provided for @jobEventTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Event time'**
+  String get jobEventTime;
+
+  /// No description provided for @jobLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Last update'**
+  String get jobLast;
+
+  /// No description provided for @jobGaps.
+  ///
+  /// In en, this message translates to:
+  /// **'Reporting gaps'**
+  String get jobGaps;
+
+  /// No description provided for @jobIgnition.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignition'**
+  String get jobIgnition;
+
+  /// No description provided for @jobPacketType.
+  ///
+  /// In en, this message translates to:
+  /// **'Packet type'**
+  String get jobPacketType;
+
+  /// No description provided for @jobNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get jobNotes;
+
+  /// No description provided for @jobLocalTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Time shown in local device time'**
+  String get jobLocalTime;
+
+  /// No description provided for @jobZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Time zone'**
+  String get jobZone;
+
+  /// No description provided for @jobYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get jobYes;
+
+  /// No description provided for @jobNo.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get jobNo;
+
+  /// No description provided for @jobLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Report could not be loaded.'**
+  String get jobLoadError;
+
+  /// No description provided for @cameraLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Live video'**
+  String get cameraLive;
+
+  /// No description provided for @cameraChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel'**
+  String get cameraChannel;
+
+  /// No description provided for @cameraWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to camera…'**
+  String get cameraWait;
+
+  /// No description provided for @cameraPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Video paused while the app was in the background.'**
+  String get cameraPaused;
+
+  /// No description provided for @cameraFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Live video is unavailable. Check the camera and your access.'**
+  String get cameraFailed;
+
+  /// No description provided for @mapReplayLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay'**
+  String get mapReplayLabel;
+
+  /// No description provided for @mapEventsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Events'**
+  String get mapEventsLabel;
 }
 
 class _AppLocalizationsDelegate

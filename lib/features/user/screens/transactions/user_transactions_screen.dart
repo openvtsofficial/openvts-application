@@ -79,81 +79,88 @@ class UserTransactionsScreen extends ConsumerWidget {
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 920),
-                child: ListView(
+                child: CustomScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.only(bottom: OpenVtsSpacing.lg),
-                  children: [
-                    _TransactionsHeaderCard(
-                      loadedCount: filteredTransactions.length,
-                      totalCount: state.total,
-                      rangeLabel: _rangeLabel(state, transactionsFormatter),
-                    ),
-                    const SizedBox(height: OpenVtsSpacing.sm),
-                    UserTransactionsSummaryStrip(
-                      transactions: filteredTransactions,
-                    ),
-                    const SizedBox(height: OpenVtsSpacing.sm),
-                    UserTransactionsFilterCard(
-                      searchQuery: state.searchQuery,
-                      rangePreset: state.rangePreset,
-                      customFrom: state.customFrom,
-                      customTo: state.customTo,
-                      selectedStatus: state.selectedStatus,
-                      selectedPaymentMode: state.selectedPaymentMode,
-                      selectedDirection: state.selectedDirection,
-                      hasActiveFilters: state.hasActiveFilters,
-                      onSearchChanged: controller.setSearchQuery,
-                      onRangePresetChanged: (preset) {
-                        unawaited(controller.setRangePreset(preset));
-                      },
-                      onCustomRangeChanged: (from, to) {
-                        unawaited(controller.setCustomRange(from, to));
-                      },
-                      onStatusChanged: (status) {
-                        unawaited(controller.setStatusFilter(status));
-                      },
-                      onPaymentModeChanged: controller.setPaymentModeFilter,
-                      onDirectionChanged: controller.setDirectionFilter,
-                      onClearFilters: () {
-                        unawaited(controller.clearFilters());
-                      },
-                    ),
-                    const SizedBox(height: OpenVtsSpacing.sm),
-                    if (state.isLoading && !state.hasTransactions)
-                      const SizedBox(height: 220, child: OpenVtsLoader())
-                    else if (!state.hasTransactions &&
-                        state.errorMessage != null)
-                      OpenVtsErrorView(
-                        message:
-                            state.errorMessage ??
-                            'Unable to load transactions right now.',
-                        onRetry: controller.loadTransactions,
-                      )
-                    else if (filteredTransactions.isEmpty)
-                      Column(
-                        children: [
-                          OpenVtsEmptyState(
-                            title: context.mobileText('No transactions found'),
-                            message: state.hasActiveFilters
-                                ? context.mobileText(
-                                    'Try adjusting the filters or date range.',
-                                  )
-                                : context.mobileText(
-                                    'No transactions this month.',
-                                  ),
-                          ),
-                          if (!state.hasActiveFilters)
-                            TextButton(
-                              onPressed: () => unawaited(controller.setRangePreset(
-                                UserTransactionsRangePreset.allTime,
-                              )),
-                              child: Text(context.mobileText('View all history')),
+                  slivers: [
+                    SliverList.list(children: [
+                      _TransactionsHeaderCard(
+                        loadedCount: filteredTransactions.length,
+                        totalCount: state.total,
+                        rangeLabel: _rangeLabel(state, transactionsFormatter),
+                      ),
+                      const SizedBox(height: OpenVtsSpacing.sm),
+                      UserTransactionsSummaryStrip(
+                        transactions: filteredTransactions,
+                      ),
+                      const SizedBox(height: OpenVtsSpacing.sm),
+                      UserTransactionsFilterCard(
+                        searchQuery: state.searchQuery,
+                        rangePreset: state.rangePreset,
+                        customFrom: state.customFrom,
+                        customTo: state.customTo,
+                        selectedStatus: state.selectedStatus,
+                        selectedPaymentMode: state.selectedPaymentMode,
+                        selectedDirection: state.selectedDirection,
+                        hasActiveFilters: state.hasActiveFilters,
+                        onSearchChanged: controller.setSearchQuery,
+                        onRangePresetChanged: (preset) {
+                          unawaited(controller.setRangePreset(preset));
+                        },
+                        onCustomRangeChanged: (from, to) {
+                          unawaited(controller.setCustomRange(from, to));
+                        },
+                        onStatusChanged: (status) {
+                          unawaited(controller.setStatusFilter(status));
+                        },
+                        onPaymentModeChanged: controller.setPaymentModeFilter,
+                        onDirectionChanged: controller.setDirectionFilter,
+                        onClearFilters: () {
+                          unawaited(controller.clearFilters());
+                        },
+                      ),
+                      const SizedBox(height: OpenVtsSpacing.sm),
+                      if (state.isLoading && !state.hasTransactions)
+                        const SizedBox(height: 220, child: OpenVtsLoader())
+                      else if (!state.hasTransactions &&
+                          state.errorMessage != null)
+                        OpenVtsErrorView(
+                          message: state.errorMessage ??
+                              'Unable to load transactions right now.',
+                          onRetry: controller.loadTransactions,
+                        )
+                      else if (filteredTransactions.isEmpty)
+                        Column(
+                          children: [
+                            OpenVtsEmptyState(
+                              title:
+                                  context.mobileText('No transactions found'),
+                              message: state.hasActiveFilters
+                                  ? context.mobileText(
+                                      'Try adjusting the filters or date range.',
+                                    )
+                                  : context.mobileText(
+                                      'No transactions this month.',
+                                    ),
                             ),
-                        ],
-                      )
-                    else
-                      ...filteredTransactions.map(
-                        (transaction) => Padding(
+                            if (!state.hasActiveFilters)
+                              TextButton(
+                                onPressed: () =>
+                                    unawaited(controller.setRangePreset(
+                                  UserTransactionsRangePreset.allTime,
+                                )),
+                                child: Text(
+                                    context.mobileText('View all history')),
+                              ),
+                          ],
+                        ),
+                    ]),
+                    SliverList.builder(
+                      itemCount: filteredTransactions.length,
+                      itemBuilder: (context, index) {
+                        final transaction = filteredTransactions[index];
+                        return Padding(
                           padding: const EdgeInsets.only(
                             bottom: OpenVtsSpacing.sm,
                           ),
@@ -176,20 +183,24 @@ class UserTransactionsScreen extends ConsumerWidget {
                               }
                             },
                           ),
+                        );
+                      },
+                    ),
+                    SliverList.list(children: [
+                      if (state.errorMessage != null && state.hasTransactions)
+                        _InlineErrorBanner(message: state.errorMessage!),
+                      if (state.hasMore && state.hasTransactions) ...[
+                        const SizedBox(height: OpenVtsSpacing.xs),
+                        OpenVtsButton(
+                          label: context.mobileText('Load More'),
+                          variant: OpenVtsButtonVariant.secondary,
+                          isLoading: state.isLoading,
+                          onPressed:
+                              state.isLoading ? null : controller.loadMore,
                         ),
-                      ),
-                    if (state.errorMessage != null && state.hasTransactions)
-                      _InlineErrorBanner(message: state.errorMessage!),
-                    if (state.hasMore && state.hasTransactions) ...[
-                      const SizedBox(height: OpenVtsSpacing.xs),
-                      OpenVtsButton(
-                        label: context.mobileText('Load More'),
-                        variant: OpenVtsButtonVariant.secondary,
-                        height: 44,
-                        isLoading: state.isLoading,
-                        onPressed: state.isLoading ? null : controller.loadMore,
-                      ),
-                    ],
+                      ],
+                      const SizedBox(height: OpenVtsSpacing.lg),
+                    ]),
                   ],
                 ),
               ),

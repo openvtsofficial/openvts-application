@@ -1,23 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/errors/app_error.dart';
-import '../../../../core/theme/open_vts_radius.dart';
+import '../../../../core/router/route_paths.dart';
 import '../../../../core/theme/open_vts_spacing.dart';
 import '../../../../core/theme/open_vts_typography.dart';
-import '../../../../core/utils/date_time_formatter.dart';
+import '../../../../core/utils/permission_helper.dart';
 import '../../../../shared/helpers/mobile_text.dart';
 import '../../../../shared/widgets/open_vts_empty_state.dart';
 import '../../../../shared/widgets/open_vts_error_view.dart';
 import '../../../../shared/widgets/open_vts_loader.dart';
 import '../../../../shared/widgets/open_vts_page_scaffold.dart';
+import '../../../auth/controllers/auth_controller.dart';
+import '../../../fleet_list/screens/fleet_list_action.dart';
 import '../../controllers/user_providers.dart';
 import '../../models/user_dashboard_model.dart';
 import '../../models/user_dashboard_state.dart';
 import 'widgets/user_dashboard_widget_card.dart';
 import 'widgets/user_dashboard_widget_registry.dart';
 
-const double _dashboardMaxWidth = 920;
+const double _dashboardMaxWidth = 1080;
 
 class UserDashboardScreen extends ConsumerStatefulWidget {
   const UserDashboardScreen({super.key});
@@ -53,23 +56,30 @@ class _UserDashboardScreenState extends ConsumerState<UserDashboardScreen>
 
   void _triggerResumeRefresh() {
     final controller = ref.read(userDashboardControllerProvider.notifier);
-    // Skip if a refresh is already running (manual or a prior resume).
-    if (ref.read(userDashboardControllerProvider).isRefreshing) return;
-    if (_resumeRefreshPending) return;
+    final current = ref.read(userDashboardControllerProvider);
+    if (current.isRefreshing ||
+        current.isLoadingDashboards ||
+        current.isLoadingSelectedDashboard ||
+        _resumeRefreshPending) {
+      return;
+    }
     _resumeRefreshPending = true;
-    controller.refresh().then((_) {
+    controller.refresh().whenComplete(() {
       if (!mounted) return;
       setState(() {
         _resumeRefreshPending = false;
         _refreshTick++;
       });
-    }).catchError((_) {
-      if (!mounted) return;
-      setState(() => _resumeRefreshPending = false);
     });
   }
 
   Future<void> _refresh() async {
+    final current = ref.read(userDashboardControllerProvider);
+    if (current.isRefreshing ||
+        current.isLoadingDashboards ||
+        current.isLoadingSelectedDashboard) {
+      return;
+    }
     await ref.read(userDashboardControllerProvider.notifier).refresh();
     if (!mounted) return;
     setState(() => _refreshTick++);
@@ -79,8 +89,6 @@ class _UserDashboardScreenState extends ConsumerState<UserDashboardScreen>
     await ref
         .read(userDashboardControllerProvider.notifier)
         .selectDashboard(id);
-    if (!mounted) return;
-    setState(() => _refreshTick++);
   }
 
   @override
@@ -88,14 +96,34 @@ class _UserDashboardScreenState extends ConsumerState<UserDashboardScreen>
     final state = ref.watch(userDashboardControllerProvider);
     final controller = ref.read(userDashboardControllerProvider.notifier);
 
+    final user =
+        ref.watch(authControllerProvider.select((state) => state.user));
+    final mapAllowed =
+        PermissionHelper.canAccessUserPath(user, RoutePaths.userMap);
+    final selected = state.dashboards.firstOrNull?.name.trim() ?? '';
+    final useName = state.dashboards.length == 1 &&
+        selected.isNotEmpty &&
+        !const {'main dashboard', 'dashboard', 'default'}
+            .contains(selected.toLowerCase());
+    final busy = state.isRefreshing ||
+        state.isLoadingDashboards ||
+        state.isLoadingSelectedDashboard;
     return OpenVtsPageScaffold(
-      title: context.mobileText('Dashboard'),
+      title: useName ? selected : context.mobileText('Dashboard'),
       headerMode: OpenVtsPageHeaderMode.closeable,
+      actions: [
+        IconButton(
+            tooltip: context.mobileText('Refresh dashboard'),
+            onPressed: busy ? null : _refresh,
+            icon: const Icon(Icons.refresh_rounded, size: 21)),
+        const FleetListAction(),
+      ],
       padding: EdgeInsets.zero,
       body: RefreshIndicator(
         color: Theme.of(context).colorScheme.primary,
         onRefresh: _refresh,
         child: ListView(
+          key: const PageStorageKey("user-dashboard"),
           physics: const AlwaysScrollableScrollPhysics(
             parent: BouncingScrollPhysics(),
           ),
@@ -109,14 +137,22 @@ class _UserDashboardScreenState extends ConsumerState<UserDashboardScreen>
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: _dashboardMaxWidth),
-                child: _DashboardBody(
-                  state: state,
-                  refreshTick: _refreshTick,
-                  onRefresh: _refresh,
-                  onSelectDashboard: _selectDashboard,
-                  onRetryInitial: controller.loadInitial,
-                  onRetrySelected: controller.reloadSelectedDashboard,
-                ),
+                child: DashboardLinks(
+                    openMap: mapAllowed
+                        ? () => context.push(RoutePaths.userMap)
+                        : null,
+                    track: mapAllowed
+                        ? (id) =>
+                            context.push(RoutePaths.userVehicleTrackingPath(id))
+                        : null,
+                    child: _DashboardBody(
+                      state: state,
+                      refreshTick: _refreshTick,
+                      onRefresh: _refresh,
+                      onSelectDashboard: _selectDashboard,
+                      onRetryInitial: controller.loadInitial,
+                      onRetrySelected: controller.reloadSelectedDashboard,
+                    )),
               ),
             ),
           ],
@@ -190,12 +226,16 @@ class _DashboardBody extends StatelessWidget {
               onRetry: onRefresh,
             ),
           ),
-        _DashboardHeader(
-          state: state,
-          onRefresh: onRefresh,
-          onSelectDashboard: onSelectDashboard,
-        ),
-        const SizedBox(height: OpenVtsSpacing.sm),
+        if (state.dashboards.length > 1) ...[
+          _DashboardSelectorButton(
+              dashboards: state.dashboards,
+              selectedDashboardId: state.selectedDashboardId,
+              onSelectDashboard:
+                  state.isLoadingSelectedDashboard || state.isRefreshing
+                      ? null
+                      : onSelectDashboard),
+          const SizedBox(height: OpenVtsSpacing.sm),
+        ],
         if (state.isLoadingSelectedDashboard && !state.hasSelectedDashboard)
           SizedBox(
             height: MediaQuery.sizeOf(context).height * 0.46,
@@ -221,6 +261,7 @@ class _DashboardBody extends StatelessWidget {
           )
         else
           _DashboardWidgetList(
+            key: ValueKey(state.selectedDashboardId),
             widgets: state.orderedWidgets,
             refreshTick: refreshTick,
           ),
@@ -229,314 +270,75 @@ class _DashboardBody extends StatelessWidget {
   }
 }
 
-class _DashboardHeader extends StatelessWidget {
-  const _DashboardHeader({
-    required this.state,
-    required this.onRefresh,
-    required this.onSelectDashboard,
-  });
-
-  final UserDashboardState state;
-  final Future<void> Function() onRefresh;
-  final Future<void> Function(String id) onSelectDashboard;
-
-  @override
-  Widget build(BuildContext context) {
-    final selectedDashboard = state.selectedDashboard;
-    final selectedListItem = _selectedListItem;
-    final selectedName =
-        selectedDashboard?.name ?? selectedListItem?.name ?? 'Dashboard';
-    final updatedAt =
-        selectedDashboard?.updatedAt ?? selectedListItem?.updatedAt;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final controls = Wrap(
-          alignment: constraints.maxWidth < 560
-              ? WrapAlignment.start
-              : WrapAlignment.end,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: OpenVtsSpacing.xs,
-          runSpacing: OpenVtsSpacing.xs,
-          children: [
-            _UpdatedTimePill(
-              updatedAt: updatedAt,
-              isRefreshing: state.isRefreshing,
-            ),
-            if (state.dashboards.length > 1)
-              _DashboardSelectorButton(
-                dashboards: state.dashboards,
-                selectedDashboardId: state.selectedDashboardId,
-                onSelectDashboard: onSelectDashboard,
-              ),
-            _RefreshIconButton(
-              isRefreshing: state.isRefreshing,
-              onRefresh: onRefresh,
-            ),
-          ],
-        );
-
-        final title = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              context.mobileText('Dashboard'),
-              style: OpenVtsTypography.titleSmall.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              selectedName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: OpenVtsTypography.meta.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        );
-
-        if (constraints.maxWidth < 560) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              title,
-              const SizedBox(height: OpenVtsSpacing.xs),
-              controls,
-            ],
-          );
-        }
-
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: title),
-            const SizedBox(width: OpenVtsSpacing.sm),
-            Flexible(child: controls),
-          ],
-        );
-      },
-    );
-  }
-
-  UserDashboardListItem? get _selectedListItem {
-    final selectedId = state.selectedDashboardId;
-    if (selectedId == null) return null;
-    for (final dashboard in state.dashboards) {
-      if (dashboard.id == selectedId) return dashboard;
-    }
-    return null;
-  }
-}
-
-class _UpdatedTimePill extends ConsumerWidget {
-  const _UpdatedTimePill({required this.updatedAt, required this.isRefreshing});
-
-  final DateTime? updatedAt;
-  final bool isRefreshing;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final formatter = ref.watch(appDateFormatterProvider);
-    return Container(
-      height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: OpenVtsSpacing.sm),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (isRefreshing) ...[
-            SizedBox.square(
-              dimension: 12,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-            const SizedBox(width: OpenVtsSpacing.xxs),
-            Text(
-              context.mobileText('Refreshing'),
-              style: OpenVtsTypography.meta.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ] else ...[
-            Icon(
-              Icons.schedule_rounded,
-              size: 14,
-              color: Theme.of(context).colorScheme.outline,
-            ),
-            const SizedBox(width: OpenVtsSpacing.xxs),
-            Text(
-              userDashboardFormatDateTime(updatedAt, formatter: formatter),
-              style: OpenVtsTypography.meta.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 class _DashboardSelectorButton extends StatelessWidget {
-  const _DashboardSelectorButton({
-    required this.dashboards,
-    required this.selectedDashboardId,
-    required this.onSelectDashboard,
-  });
-
+  const _DashboardSelectorButton(
+      {required this.dashboards,
+      required this.selectedDashboardId,
+      required this.onSelectDashboard});
   final List<UserDashboardListItem> dashboards;
   final String? selectedDashboardId;
-  final Future<void> Function(String id) onSelectDashboard;
+  final Future<void> Function(String)? onSelectDashboard;
 
   @override
   Widget build(BuildContext context) {
-    final selected =
-        dashboards.where((item) => item.id == selectedDashboardId).firstOrNull;
-
-    return OutlinedButton.icon(
-      onPressed: () => _openSelector(context),
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 34),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: const EdgeInsets.symmetric(
-          horizontal: OpenVtsSpacing.sm,
-          vertical: 0,
-        ),
-        foregroundColor: Theme.of(context).colorScheme.onSurface,
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
-        ),
-      ),
-      icon: const Icon(Icons.dashboard_customize_outlined, size: 15),
-      label: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 148),
-        child: Text(
-          selected?.name ?? 'Dashboards',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: OpenVtsTypography.meta.copyWith(fontWeight: FontWeight.w800),
-        ),
-      ),
-    );
+    final current =
+        dashboards.where((d) => d.id == selectedDashboardId).firstOrNull;
+    final colors = Theme.of(context).colorScheme;
+    return TextButton(
+        onPressed: onSelectDashboard == null ? null : () => _open(context),
+        style: TextButton.styleFrom(
+            backgroundColor: colors.surface,
+            foregroundColor: colors.onSurface,
+            minimumSize: const Size.fromHeight(48),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
+        child: Row(spacing: 12, children: [
+          const Icon(Icons.dashboard_outlined, size: 19),
+          Expanded(
+              child: Text(
+                  current?.name ?? context.mobileText('Select dashboard'),
+                  style: OpenVtsTypography.body
+                      .copyWith(fontWeight: FontWeight.w600),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis)),
+          const Icon(Icons.expand_more_rounded, size: 20)
+        ]));
   }
 
-  Future<void> _openSelector(BuildContext context) async {
-    final selectedId = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => Consumer(
-        builder: (context, ref, _) {
-          final formatter = ref.watch(appDateFormatterProvider);
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OpenVtsSpacing.md,
-                0,
-                OpenVtsSpacing.md,
-                OpenVtsSpacing.md,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    context.mobileText('Select dashboard'),
-                    style: OpenVtsTypography.titleSmall.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: OpenVtsSpacing.sm),
-                  for (final dashboard in dashboards)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(
-                        dashboard.id == selectedDashboardId
-                            ? Icons.radio_button_checked_rounded
-                            : Icons.radio_button_unchecked_rounded,
-                        size: 18,
-                        color: dashboard.id == selectedDashboardId
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.outline,
-                      ),
-                      title: Text(
-                        dashboard.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: dashboard.updatedAt == null
-                          ? null
-                          : Text(
-                              userDashboardFormatDateTime(
-                                dashboard.updatedAt,
-                                formatter: formatter,
-                              ),
-                            ),
-                      onTap: () => Navigator.of(context).pop(dashboard.id),
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-
-    if (selectedId != null && selectedId != selectedDashboardId) {
-      await onSelectDashboard(selectedId);
+  Future<void> _open(BuildContext context) async {
+    final id = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        useSafeArea: true,
+        builder: (context) => SafeArea(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(context.mobileText('Select dashboard'),
+                      style: OpenVtsTypography.titleSmall)),
+              Flexible(
+                  child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: dashboards.length,
+                      itemBuilder: (context, i) {
+                        final item = dashboards[i];
+                        return ListTile(
+                            title: Text(item.name),
+                            selected: item.id == selectedDashboardId,
+                            trailing: item.id == selectedDashboardId
+                                ? const Icon(Icons.check_rounded)
+                                : null,
+                            onTap: () => Navigator.pop(context, item.id));
+                      })),
+            ])));
+    if (context.mounted && id != null && id != selectedDashboardId) {
+      await onSelectDashboard?.call(id);
     }
-  }
-}
-
-class _RefreshIconButton extends StatelessWidget {
-  const _RefreshIconButton({
-    required this.isRefreshing,
-    required this.onRefresh,
-  });
-
-  final bool isRefreshing;
-  final Future<void> Function() onRefresh;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: context.mobileText('Refresh dashboard'),
-      onPressed: isRefreshing ? null : () => onRefresh(),
-      style: IconButton.styleFrom(
-        minimumSize: const Size.square(34),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: EdgeInsets.zero,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        disabledBackgroundColor: Theme.of(context).colorScheme.surface,
-        foregroundColor: Theme.of(context).colorScheme.onSurface,
-        disabledForegroundColor: Theme.of(context).colorScheme.outline,
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
-        ),
-      ),
-      icon: const Icon(Icons.refresh_rounded, size: 17),
-    );
   }
 }
 
 class _DashboardWidgetList extends StatelessWidget {
   const _DashboardWidgetList({
+    super.key,
     required this.widgets,
     required this.refreshTick,
   });
@@ -546,21 +348,25 @@ class _DashboardWidgetList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        for (var index = 0; index < widgets.length; index++) ...[
-          KeyedSubtree(
-            key: ValueKey(widgets[index].id),
-            child: buildUserDashboardWidget(
-              config: widgets[index],
-              refreshTick: refreshTick,
-            ),
-          ),
-          if (index != widgets.length - 1)
-            const SizedBox(height: OpenVtsSpacing.sm),
-        ],
-      ],
-    );
+    return LayoutBuilder(builder: (context, box) {
+      const gap = OpenVtsSpacing.sm;
+      final two = box.maxWidth >= 696 &&
+          MediaQuery.textScalerOf(context).scale(14) <= 18;
+      final width = two ? (box.maxWidth - gap) / 2 : box.maxWidth;
+      // Keep widget identity, filters and the saved reading order across rotation.
+      return Wrap(spacing: gap, runSpacing: gap, children: [
+        for (final entry in widgets.indexed)
+          SizedBox(
+              key: ValueKey(entry.$2.id),
+              width:
+                  two && widgets.length.isOdd && entry.$1 == widgets.length - 1
+                      ? box.maxWidth
+                      : width,
+              child: RepaintBoundary(
+                  child: buildUserDashboardWidget(
+                      config: entry.$2, refreshTick: refreshTick))),
+      ]);
+    });
   }
 }
 

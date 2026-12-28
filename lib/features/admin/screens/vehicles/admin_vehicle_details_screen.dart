@@ -39,10 +39,12 @@ class AdminVehicleDetailsScreen extends ConsumerStatefulWidget {
     super.key,
     required this.vehicleId,
     this.initialVehicle,
+    this.openSensors = false,
   });
 
   final String vehicleId;
   final AdminVehicleListItem? initialVehicle;
+  final bool openSensors;
 
   @override
   ConsumerState<AdminVehicleDetailsScreen> createState() =>
@@ -58,6 +60,9 @@ class _AdminVehicleDetailsScreenState
       final controller = ref.read(
         adminVehicleDetailsControllerProvider(widget.vehicleId).notifier,
       );
+      if (widget.openSensors) {
+        controller.selectTab(AdminVehicleDetailsTab.sensors);
+      }
       controller.loadInitial();
     });
   }

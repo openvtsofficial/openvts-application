@@ -29,7 +29,7 @@ class MobilePushNavigation {
 
   Future<void> handleNotificationTap(MobilePushMessage message) async {
     final authState = _ref.read(authControllerProvider);
-    if (!authState.isRealSession || authState.activeRole == null) {
+    if (!authState.hasVerifiedAccess || authState.activeRole == null) {
       await storePendingTap(message);
       return;
     }
@@ -40,7 +40,7 @@ class MobilePushNavigation {
 
   Future<void> consumePendingNotificationTapIfPossible() async {
     final authState = _ref.read(authControllerProvider);
-    if (!authState.isRealSession || authState.activeRole == null) {
+    if (!authState.hasVerifiedAccess || authState.activeRole == null) {
       return;
     }
 
@@ -149,7 +149,7 @@ class MobilePushNavigation {
       }
 
       final latestAuthState = _ref.read(authControllerProvider);
-      if (!latestAuthState.isRealSession ||
+      if (!latestAuthState.hasVerifiedAccess ||
           latestAuthState.activeRole != activeRole) {
         await storePendingTap(message);
         return;

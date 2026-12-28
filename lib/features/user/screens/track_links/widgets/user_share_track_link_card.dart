@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
 import '../../../../../core/utils/date_time_formatter.dart'; // For appDateFormatterProvider
+import '../../../../../l10n/app_localizations.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
+import '../../../../../shared/helpers/toast_helper.dart';
 import '../../../../../shared/widgets/open_vts_card.dart';
 import '../../../models/user_share_track_link_model.dart';
 
@@ -31,6 +34,21 @@ class UserShareTrackLinkCard extends ConsumerWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final bool isBusy;
+
+  Future<void> _share(BuildContext context) async {
+    final url = publicUrl?.trim();
+    final box = context.findRenderObject() as RenderBox?;
+    if (url == null || url.isEmpty || box == null) return;
+    try {
+      await Share.share(url,
+          sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size);
+    } catch (_) {
+      if (context.mounted) {
+        ToastHelper.showError(AppLocalizations.of(context).shareTrackFailure,
+            context: context);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -65,6 +83,7 @@ class UserShareTrackLinkCard extends ConsumerWidget {
               ),
               const SizedBox(width: OpenVtsSpacing.sm),
               Expanded(
+                flex: 2,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -98,23 +117,19 @@ class UserShareTrackLinkCard extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: OpenVtsSpacing.xs),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  _StatusChip(
-                    label: link.statusLabel,
-                    color: link.isActive
-                        ? OpenVtsColors.success
-                        : OpenVtsColors.textSecondary,
-                  ),
-                  if (link.isExpired) ...[
-                    const SizedBox(height: 4),
-                    _StatusChip(
-                      label: context.mobileText('Expired'),
-                      color: OpenVtsColors.error,
-                    ),
-                  ],
-                ],
+              Flexible(
+                child: _StatusChip(
+                  label: link.isExpired
+                      ? context.mobileText('Expired')
+                      : link.isActive
+                          ? context.mobileText('Active')
+                          : context.mobileText('Inactive'),
+                  color: link.isExpired
+                      ? OpenVtsColors.error
+                      : link.isActive
+                          ? OpenVtsColors.success
+                          : OpenVtsColors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -171,7 +186,11 @@ class UserShareTrackLinkCard extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: OpenVtsSpacing.sm),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 6,
+            spacing: 4,
             children: [
               if (isBusy) ...[
                 const SizedBox(
@@ -179,9 +198,20 @@ class UserShareTrackLinkCard extends ConsumerWidget {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-                const SizedBox(width: OpenVtsSpacing.xs),
               ],
-              const Spacer(),
+              Builder(
+                  builder: (buttonContext) => FilledButton.icon(
+                        key: const ValueKey('share-track-url'),
+                        style: FilledButton.styleFrom(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 12)),
+                        icon: const Icon(Icons.share_outlined, size: 17),
+                        label:
+                            Text(AppLocalizations.of(context).shareTrackAction),
+                        onPressed: isBusy || _displayValue(publicUrl) == null
+                            ? null
+                            : () => _share(buttonContext),
+                      )),
               _ActionIconButton(
                 tooltip: context.mobileText('Copy'),
                 icon: Icons.copy_rounded,
@@ -241,8 +271,7 @@ class _ActionIconButton extends StatelessWidget {
         child: IconButton(
           onPressed: onPressed,
           icon: Icon(icon, size: 17),
-          color:
-              color ??
+          color: color ??
               (isDark ? OpenVtsColors.white : OpenVtsColors.textPrimary),
           disabledColor: OpenVtsColors.textTertiary.withValues(alpha: 0.58),
           padding: EdgeInsets.zero,

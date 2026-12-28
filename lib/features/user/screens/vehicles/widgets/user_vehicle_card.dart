@@ -4,10 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../core/router/route_paths.dart';
-import '../../../../../core/theme/open_vts_colors.dart';
-import '../../../../../core/theme/open_vts_radius.dart';
-import '../../../../../core/theme/open_vts_spacing.dart';
-import '../../../../../core/theme/open_vts_typography.dart';
+
 import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../core/utils/permission_helper.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
@@ -18,223 +15,136 @@ import '../../../../../shared/widgets/open_vts_vehicle_tracking_button.dart';
 import '../../../../auth/controllers/auth_controller.dart';
 import '../../../models/user_vehicle_model.dart';
 
-class UserVehicleCard extends ConsumerWidget {
+class UserVehicleCard extends ConsumerStatefulWidget {
   const UserVehicleCard({required this.vehicle, super.key});
-
   final UserVehicleListItem vehicle;
+  @override
+  ConsumerState<UserVehicleCard> createState() => _UserVehicleCardState();
+}
+
+class _UserVehicleCardState extends ConsumerState<UserVehicleCard> {
+  bool expanded = false;
+  @override
+  void didUpdateWidget(UserVehicleCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.vehicle.id != widget.vehicle.id) expanded = false;
+  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final formatter = ref.watch(appDateFormatterProvider);
+  Widget build(BuildContext context) {
+    final vehicle = widget.vehicle, theme = Theme.of(context);
     final canTrack = PermissionHelper.canAccessUserPath(
-      ref.watch(authControllerProvider.select((state) => state.user)),
-      RoutePaths.userMap,
-    );
+        ref.watch(authControllerProvider.select((state) => state.user)),
+        RoutePaths.userMap);
+    final name = _vehicleTitle(vehicle);
+    final detail = [vehicle.plateNumber.trim(), vehicle.vehicleTypeName.trim()]
+        .where((v) => v.isNotEmpty && v != '-' && v != name)
+        .join(' · ');
+    final status = OpenVtsStatusChip(
+        label: vehicle.isLicenseBlocked
+            ? context.mobileText('License Blocked')
+            : vehicle.isActive
+                ? context.mobileText('Active')
+                : context.mobileText('Inactive'),
+        type: vehicle.isActive && !vehicle.isLicenseBlocked
+            ? OpenVtsStatusType.success
+            : OpenVtsStatusType.neutral);
+    final compact = MediaQuery.textScalerOf(context).scale(14) > 18 ||
+        MediaQuery.sizeOf(context).width < 359 ||
+        vehicle.isLicenseBlocked;
     return OpenVtsCard(
-      onTap: () => context.push(
-        RoutePaths.userVehicleDetailsPath(vehicle.id),
-        extra: vehicle,
-      ),
-      padding: const EdgeInsets.all(OpenVtsSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.04),
-                  borderRadius: BorderRadius.circular(OpenVtsRadius.sm),
-                  border: Border.all(color: _softBorderColor(context)),
-                ),
-                child: Icon(
-                  Icons.directions_car_filled_outlined,
-                  size: 19,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: OpenVtsSpacing.sm),
-              Expanded(
-                child: Column(
+      onTap: () => context.push(RoutePaths.userVehicleDetailsPath(vehicle.id),
+          extra: vehicle),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 6, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+              child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _vehicleTitle(vehicle),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: OpenVtsTypography.label.copyWith(
-                        color: Theme.of(context).colorScheme.onSurface,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      _joinParts([
-                        vehicle.plateNumber,
-                        vehicle.vehicleTypeName,
-                      ]),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: OpenVtsTypography.meta.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: OpenVtsSpacing.xs),
-              OpenVtsStatusChip(
-                label: vehicle.isActive
-                    ? context.mobileText('Active')
-                    : context.mobileText('Inactive'),
-                type: vehicle.isActive
-                    ? OpenVtsStatusType.success
-                    : OpenVtsStatusType.neutral,
-              ),
-            ],
-          ),
-          const SizedBox(height: OpenVtsSpacing.sm),
-          Wrap(
-            spacing: OpenVtsSpacing.xs,
-            runSpacing: OpenVtsSpacing.xs,
-            children: [
-              if (vehicle.vin.trim().isNotEmpty)
-                _MetaPill(
-                  icon: Icons.tag_outlined,
-                  label: context.mobileText("VIN {value1}", {
-                    'value1': (vehicle.vin.trim()).toString(),
-                  }),
-                ),
-              _MetaPill(
-                icon: Icons.memory_outlined,
-                label: context.mobileText("IMEI {value1}", {
-                  'value1': (_display(vehicle.imei)).toString(),
-                }),
-                copyValue: vehicle.imei,
-              ),
-              _MetaPill(
-                icon: Icons.sim_card_outlined,
-                label: context.mobileText("SIM {value1}", {
-                  'value1': (_display(vehicle.simNumber)).toString(),
-                }),
-                copyValue: vehicle.simNumber,
-              ),
-              if (vehicle.createdAt != null)
-                _MetaPill(
-                  icon: Icons.calendar_today_outlined,
-                  label: formatter.formatDate(vehicle.createdAt!),
-                ),
-              if (vehicle.isLicenseBlocked)
-                _StatusPill(
-                  icon: Icons.block_rounded,
-                  label: context.mobileText('License Blocked'),
-                  color: OpenVtsColors.error,
-                ),
-            ],
-          ),
-          if (canTrack && vehicle.id.trim().isNotEmpty) ...[
-            const SizedBox(height: OpenVtsSpacing.xs),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: OpenVtsVehicleTrackingButton(
-                onPressed: () => context.push(
-                  RoutePaths.userVehicleTrackingPath(
-                    vehicle.id,
-                    imei: vehicle.imei,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MetaPill extends StatelessWidget {
-  const _MetaPill({required this.icon, required this.label, this.copyValue});
-
-  final IconData icon;
-  final String label;
-  final String? copyValue;
-
-  @override
-  Widget build(BuildContext context) {
-    final normalizedCopyValue = copyValue?.trim() ?? '';
-    final content = _StatusPill(
-      icon: icon,
-      label: label,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
-
-    if (normalizedCopyValue.isEmpty) return content;
-
-    return Tooltip(
-      message: context.mobileText('Copy'),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
-        onTap: () {
-          Clipboard.setData(ClipboardData(text: normalizedCopyValue));
-          ToastHelper.showSuccess(
-            context.mobileText('Copied'),
-            context: context,
-          );
-        },
-        child: content,
-      ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 240),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
-        border: Border.all(color: color.withValues(alpha: 0.16)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: color),
+                Text(name,
+                    maxLines: expanded ? null : 2,
+                    overflow: expanded ? null : TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w600)),
+                if (detail.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(detail,
+                      maxLines: expanded ? null : 2,
+                      overflow: expanded ? null : TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant)),
+                ],
+                if (compact)
+                  Padding(
+                      padding: const EdgeInsets.only(top: 5), child: status),
+              ])),
           const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: OpenVtsTypography.meta.copyWith(
-                color: color,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+          if (!compact) status,
+          if (canTrack &&
+              vehicle.id.trim().isNotEmpty &&
+              !vehicle.isLicenseBlocked)
+            Padding(
+                padding: const EdgeInsetsDirectional.only(start: 4),
+                child: OpenVtsVehicleTrackingButton(
+                    onPressed: () => context.push(
+                        RoutePaths.userVehicleTrackingPath(vehicle.id,
+                            imei: vehicle.imei)))),
+          Semantics(
+              expanded: expanded,
+              child: IconButton(
+                  key: ValueKey('vehicle-meta-${vehicle.id}'),
+                  tooltip: expanded
+                      ? MaterialLocalizations.of(context).expandedIconTapHint
+                      : MaterialLocalizations.of(context).collapsedIconTapHint,
+                  onPressed: () => setState(() => expanded = !expanded),
+                  icon: Icon(expanded
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded))),
+        ]),
+        if (expanded) ...[
+          const Divider(height: 16),
+          for (final (title, value) in [
+            ('VIN', vehicle.vin),
+            ('IMEI', vehicle.imei),
+            ('SIM', vehicle.simNumber)
+          ])
+            if (value.trim().isNotEmpty && value.trim() != '-')
+              _Identifier(title, value.trim()),
+          if (vehicle.createdAt != null)
+            Padding(
+                padding: const EdgeInsetsDirectional.only(top: 6, bottom: 6),
+                child: Text(
+                    '${context.mobileText('Created')} · ${ref.watch(appDateFormatterProvider).formatDate(vehicle.createdAt!)}',
+                    style: theme.textTheme.bodySmall)),
         ],
-      ),
+      ]),
     );
   }
+}
+
+class _Identifier extends StatelessWidget {
+  const _Identifier(this.title, this.value);
+  final String title, value;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        SizedBox(
+            width: 62,
+            child: Text(title, style: Theme.of(context).textTheme.labelMedium)),
+        Expanded(
+            child: SelectableText(value,
+                style: Theme.of(context).textTheme.bodyMedium)),
+        IconButton(
+            tooltip: '${context.mobileText('Copy')} $title',
+            icon: const Icon(Icons.copy_rounded, size: 18),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: value));
+              if (context.mounted) {
+                ToastHelper.showSuccess(context.mobileText('Copied'),
+                    context: context);
+              }
+            }),
+      ]);
 }
 
 String _vehicleTitle(UserVehicleListItem vehicle) {
@@ -242,23 +152,4 @@ String _vehicleTitle(UserVehicleListItem vehicle) {
   if (vehicle.plateNumber.trim().isNotEmpty) return vehicle.plateNumber.trim();
   if (vehicle.imei.trim().isNotEmpty) return vehicle.imei.trim();
   return 'Vehicle';
-}
-
-String _display(String value) {
-  final normalized = value.trim();
-  return normalized.isEmpty ? '-' : normalized;
-}
-
-String _joinParts(List<String?> parts) {
-  final normalized = parts
-      .map((item) => item?.trim() ?? '')
-      .where((item) => item.isNotEmpty && item != '-')
-      .toList(growable: false);
-  return normalized.isEmpty ? '-' : normalized.join(' - ');
-}
-
-Color _softBorderColor(BuildContext context) {
-  return Theme.of(context).brightness == Brightness.dark
-      ? OpenVtsColors.darkBorder
-      : OpenVtsColors.border;
 }

@@ -81,7 +81,11 @@ class _UserTransactionsFilterCardState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 4,
             children: [
               Text(
                 context.mobileText('Filters'),
@@ -90,7 +94,6 @@ class _UserTransactionsFilterCardState
                   color: headingColor,
                 ),
               ),
-              const Spacer(),
               if (widget.hasActiveFilters)
                 TextButton.icon(
                   onPressed: _handleClear,

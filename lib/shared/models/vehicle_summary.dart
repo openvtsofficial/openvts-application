@@ -32,11 +32,16 @@ class VehicleSummary {
     this.serverTime,
     this.deviceTime,
     this.locationServerTime,
+    this.positionDeviceTime,
+    this.positionBreakBefore = false,
+    this.bindingVersion,
     this.vehicleTypeSlug,
     this.licenseBlocked = false,
     this.serviceBlocked = false,
     this.motionState,
     this.motionStateSince,
+    this.motionStateSinceIsMinimum = false,
+    this.motionStateObservedThrough,
     this.pendingMotionState,
     this.pendingMotionStateSince,
   });
@@ -72,11 +77,16 @@ class VehicleSummary {
   /// Receive time of the accepted GPS fix, independent of newer packets that
   /// do not contain a usable position. Never replaced by a connection heartbeat.
   final DateTime? locationServerTime;
+  final DateTime? positionDeviceTime;
+  final bool positionBreakBefore;
+  final int? bindingVersion;
   final String? vehicleTypeSlug;
   final bool licenseBlocked;
   final bool serviceBlocked;
   final String? motionState;
   final DateTime? motionStateSince;
+  final bool motionStateSinceIsMinimum;
+  final DateTime? motionStateObservedThrough;
   final String? pendingMotionState;
   final DateTime? pendingMotionStateSince;
 
@@ -84,8 +94,7 @@ class VehicleSummary {
     final latitude = (json['latitude'] as num?)?.toDouble();
     final longitude = (json['longitude'] as num?)?.toDouble();
     final hasValidLocation = _isValidCoordinatePair(latitude, longitude);
-    final plateNumber =
-        json['plateNumber']?.toString() ??
+    final plateNumber = json['plateNumber']?.toString() ??
         json['plate_number']?.toString() ??
         '';
     final name = json['name']?.toString().trim() ?? '';
@@ -95,12 +104,12 @@ class VehicleSummary {
     final deviceMap = json['device'];
     final deviceTypeViaDevice = deviceMap is Map
         ? (deviceMap['type'] is Map
-              ? deviceMap['type']
-              : (deviceMap['deviceType'] is Map
-                    ? deviceMap['deviceType']
-                    : (deviceMap['device_type'] is Map
-                          ? deviceMap['device_type']
-                          : null)))
+            ? deviceMap['type']
+            : (deviceMap['deviceType'] is Map
+                ? deviceMap['deviceType']
+                : (deviceMap['device_type'] is Map
+                    ? deviceMap['device_type']
+                    : null)))
         : null;
     final deviceTypeId = _asInt(
       json['deviceTypeId'] ??
@@ -115,8 +124,7 @@ class VehicleSummary {
 
     return VehicleSummary(
       id: json['id']?.toString() ?? '',
-      imei:
-          json['imei']?.toString() ??
+      imei: json['imei']?.toString() ??
           json['deviceImei']?.toString() ??
           json['device_imei']?.toString() ??
           json['trackerImei']?.toString() ??
@@ -156,6 +164,11 @@ class VehicleSummary {
             json['gpsTime'] ??
             json['gps_time'],
       ),
+      positionDeviceTime:
+          _asDateTime(json['positionDeviceTime'] ?? json['deviceTime']),
+      positionBreakBefore:
+          json['positionBreakBefore'] == true || json['breakBefore'] == true,
+      bindingVersion: int.tryParse('${json['bindingVersion']}'),
       locationServerTime: hasValidLocation
           ? _asDateTime(
               json['locationServerTime'] ??
@@ -166,8 +179,7 @@ class VehicleSummary {
                   json['timestamp'],
             )
           : null,
-      vehicleTypeSlug:
-          json['vehicleTypeSlug']?.toString() ??
+      vehicleTypeSlug: json['vehicleTypeSlug']?.toString() ??
           (json['vehicleType'] is Map
               ? json['vehicleType']['slug']?.toString()
               : null),
@@ -177,8 +189,10 @@ class VehicleSummary {
           _asBool(json['serviceBlocked'] ?? json['service_blocked']) ?? false,
       motionState: json['motionState']?.toString(),
       motionStateSince: _asDateTime(json['motionStateSince']),
-      pendingMotionState:
-          json['pendingMotionState']?.toString() ??
+      motionStateSinceIsMinimum: json['motionStateSinceIsMinimum'] == true,
+      motionStateObservedThrough:
+          _asDateTime(json['motionStateObservedThrough']),
+      pendingMotionState: json['pendingMotionState']?.toString() ??
           (json['pendingStopSince'] != null ? 'stop' : null),
       pendingMotionStateSince: _asDateTime(
         json['pendingMotionStateSince'] ?? json['pendingStopSince'],
@@ -267,8 +281,7 @@ class VehicleSummary {
             json['accessoryOn'] ??
             json['accessory_on'],
       ),
-      deviceConnectionStatus:
-          json['deviceConnectionStatus']?.toString() ??
+      deviceConnectionStatus: json['deviceConnectionStatus']?.toString() ??
           json['device_connection_status']?.toString() ??
           json['connectionStatus']?.toString() ??
           json['connection_status']?.toString(),
@@ -312,11 +325,16 @@ class VehicleSummary {
     Object? serverTime = _unset,
     Object? deviceTime = _unset,
     Object? locationServerTime = _unset,
+    Object? positionDeviceTime = _unset,
+    bool? positionBreakBefore,
+    int? bindingVersion,
     Object? vehicleTypeSlug = _unset,
     bool? licenseBlocked,
     bool? serviceBlocked,
     Object? motionState = _unset,
     Object? motionStateSince = _unset,
+    bool? motionStateSinceIsMinimum,
+    Object? motionStateObservedThrough = _unset,
     Object? pendingMotionState = _unset,
     Object? pendingMotionStateSince = _unset,
   }) {
@@ -360,9 +378,8 @@ class VehicleSummary {
       totalEngineHours: identical(totalEngineHours, _unset)
           ? this.totalEngineHours
           : totalEngineHours as double?,
-      satellites: identical(satellites, _unset)
-          ? this.satellites
-          : satellites as int?,
+      satellites:
+          identical(satellites, _unset) ? this.satellites : satellites as int?,
       headingDegrees: identical(headingDegrees, _unset)
           ? this.headingDegrees
           : headingDegrees as double?,
@@ -377,6 +394,11 @@ class VehicleSummary {
       deviceTime: identical(deviceTime, _unset)
           ? this.deviceTime
           : deviceTime as DateTime?,
+      bindingVersion: bindingVersion ?? this.bindingVersion,
+      positionDeviceTime: identical(positionDeviceTime, _unset)
+          ? this.positionDeviceTime
+          : positionDeviceTime as DateTime?,
+      positionBreakBefore: positionBreakBefore ?? this.positionBreakBefore,
       locationServerTime: identical(locationServerTime, _unset)
           ? this.locationServerTime
           : locationServerTime as DateTime?,
@@ -391,6 +413,11 @@ class VehicleSummary {
       motionStateSince: identical(motionStateSince, _unset)
           ? this.motionStateSince
           : motionStateSince as DateTime?,
+      motionStateSinceIsMinimum:
+          motionStateSinceIsMinimum ?? this.motionStateSinceIsMinimum,
+      motionStateObservedThrough: identical(motionStateObservedThrough, _unset)
+          ? this.motionStateObservedThrough
+          : motionStateObservedThrough as DateTime?,
       pendingMotionState: identical(pendingMotionState, _unset)
           ? this.pendingMotionState
           : pendingMotionState as String?,
@@ -413,19 +440,16 @@ class VehicleSummary {
   }) {
     final localNow = (now ?? DateTime.now()).toLocal();
     final dayStart = DateTime(localNow.year, localNow.month, localNow.day);
-    final dayKey =
-        '${localNow.year.toString().padLeft(4, '0')}-'
+    final dayKey = '${localNow.year.toString().padLeft(4, '0')}-'
         '${localNow.month.toString().padLeft(2, '0')}-'
         '${localNow.day.toString().padLeft(2, '0')}';
     final currentTime = serverTime ?? updatedAt;
     final incomingTime = incoming.serverTime ?? incoming.updatedAt;
-    final stale =
-        currentTime != null &&
+    final stale = currentTime != null &&
         incomingTime != null &&
         incomingTime.isBefore(currentTime);
     final incomingOdometer = incoming.odometerKm;
-    final acceptedOdometer =
-        !stale &&
+    final acceptedOdometer = !stale &&
             incomingOdometer != null &&
             incomingOdometer.isFinite &&
             incomingOdometer >= 0
@@ -434,8 +458,7 @@ class VehicleSummary {
 
     if (authoritativeBaseline && incoming.browserDayKey == dayKey) {
       final baseline = incoming.browserDayBaseOdometer;
-      final distance =
-          baseline != null &&
+      final distance = baseline != null &&
               baseline.isFinite &&
               acceptedOdometer != null &&
               acceptedOdometer.isFinite
@@ -469,8 +492,7 @@ class VehicleSummary {
       );
     }
     final baseline = browserDayBaseOdometer;
-    final distance =
-        baseline != null &&
+    final distance = baseline != null &&
             baseline.isFinite &&
             acceptedOdometer != null &&
             acceptedOdometer.isFinite

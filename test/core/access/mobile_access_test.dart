@@ -7,17 +7,36 @@ import 'package:open_vts/shared/models/user_role.dart';
 Map<String, dynamic> userPermissions({
   Set<String> disabled = const {},
   Set<String> disabledReports = const {},
-}) => {
-  'features': {
-    for (final key in MobileAccess.userFeatures) key: !disabled.contains(key),
-  },
-  'reports': {
-    for (final key in MobileAccess.userReports)
-      key: !disabledReports.contains(key),
-  },
-  'version': 3,
-};
+}) =>
+    {
+      'features': {
+        for (final key in MobileAccess.userFeatures)
+          key: !disabled.contains(key),
+      },
+      'reports': {
+        for (final key in MobileAccess.userReports)
+          key: !disabledReports.contains(key),
+      },
+      'version': 3,
+    };
 void main() {
+  test('V2 grants require valid report IDs and owner-only Operations for R12',
+      () {
+    final access = MobileAccess.user(
+        {...userPermissions(), 'catalogVersion': 2, 'revision': 8});
+    expect(access.version, 8);
+    expect(access.canReport(UserRole.user, 'r12'), isTrue);
+    expect(access.canReport(UserRole.subuser, 'r12'), isFalse);
+    expect(access.canReport(UserRole.subuser, 'r02'), isTrue);
+    expect(
+        access.canAccessPath(UserRole.user, '/user/reports/distance'), isFalse);
+    expect(
+        MobileAccess.user(userPermissions(disabled: {'routeOptimization'}))
+            .canReport(UserRole.user, 'r12'),
+        isFalse);
+    expect(() => MobileAccess.user({...userPermissions(), 'catalogVersion': 1}),
+        throwsFormatException);
+  });
   test(
     'all six server roles parse and unknown roles never fall back to USER',
     () {
@@ -70,7 +89,7 @@ void main() {
     final access = MobileAccess.user(
       userPermissions(
         disabled: {'maps', 'vehicles', 'landmarks'},
-        disabledReports: {'logs'},
+        disabledReports: {'r08'},
       ),
     );
     for (final role in [UserRole.user, UserRole.subuser]) {
@@ -79,18 +98,18 @@ void main() {
         '/user/history',
         '/user/vehicles/3',
         '/user/landmarks-studio/geofences/editor',
-        '/user/reports/logs',
+        '/user/reports/r08',
         '/user/reports/arbitrary',
       ]) {
         expect(access.canAccessPath(role, path), isFalse, reason: path);
       }
-      expect(access.canAccessPath(role, '/user/reports/distance'), isTrue);
+      expect(access.canAccessPath(role, '/user/reports/r01'), isTrue);
     }
   });
   test('report feature denial overrides individual grants', () {
     final access = MobileAccess.user(userPermissions(disabled: {'reports'}));
     expect(access.canAccessPath(UserRole.user, '/user/reports'), isFalse);
-    expect(access.canReport(UserRole.user, 'distance'), isFalse);
+    expect(access.canReport(UserRole.user, 'r01'), isFalse);
   });
   test('subusers cannot manage subusers or enter USER-only Operations', () {
     final access = MobileAccess.user(userPermissions());

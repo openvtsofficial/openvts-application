@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_vts/core/utils/unit_formatter.dart';
 import 'package:open_vts/features/user/controllers/user_providers.dart';
 import 'package:open_vts/features/user/models/user_dashboard_model.dart';
 import 'package:open_vts/features/user/screens/dashboard/widgets/user_dashboard_vehicle_selector.dart';
@@ -41,6 +42,7 @@ const _config = UserDashboardWidgetConfig(id: 'w1', type: 'usage_last_7_days');
 Widget _pump() {
   return ProviderScope(
     overrides: [
+      unitFormatterProvider.overrideWithValue(const UnitFormatter(units: 'KM')),
       userDashboardUsageProvider(
         const UserDashboardVehicleScopedArgs(
           widgetId: 'w1',

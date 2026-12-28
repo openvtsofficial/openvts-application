@@ -21,6 +21,7 @@ import '../../../../shared/widgets/open_vts_loader.dart';
 import '../../../../shared/widgets/open_vts_page_scaffold.dart';
 import '../../../../shared/widgets/open_vts_vehicle_tracking_button.dart';
 import '../../../auth/controllers/auth_controller.dart';
+import '../../../fleet_list/screens/fleet_list_action.dart';
 import '../../controllers/superadmin_providers.dart';
 import '../../models/superadmin_vehicle_model.dart';
 
@@ -140,6 +141,7 @@ class _SuperadminVehiclesScreenState
       title: context.mobileText('Vehicles'),
       headerMode: OpenVtsPageHeaderMode.closeable,
       actions: [
+        const FleetListAction(),
         Padding(
           padding: const EdgeInsetsDirectional.only(end: OpenVtsSpacing.xs),
           child: IconButton(
@@ -792,7 +794,8 @@ class _PaginationFooter extends StatelessWidget {
                   icon: Icons.chevron_left_rounded,
                   onPressed: canPrev ? onPrev : null,
                 ),
-                Padding(
+                Flexible(
+                    child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: OpenVtsSpacing.sm,
                   ),
@@ -805,7 +808,7 @@ class _PaginationFooter extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
+                )),
                 _PageButton(
                   icon: Icons.chevron_right_rounded,
                   onPressed: canNext ? onNext : null,
@@ -1631,7 +1634,7 @@ class _VehicleTimestamp extends StatelessWidget {
           color: OpenVtsColors.textSecondary,
         ),
         const SizedBox(width: OpenVtsSpacing.xs),
-        Column(
+        Flexible(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -1647,7 +1650,7 @@ class _VehicleTimestamp extends StatelessWidget {
               ),
             ),
           ],
-        ),
+        )),
       ],
     );
   }

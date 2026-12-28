@@ -55,13 +55,14 @@ class OpenVtsSupportFilterChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
+                Flexible(
+                    child: Text(
                   label,
                   style: OpenVtsTypography.meta.copyWith(
                     color: textColor,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                   ),
-                ),
+                )),
                 if (count > 0) ...[
                   const SizedBox(width: OpenVtsSpacing.xxs),
                   Container(

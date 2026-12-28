@@ -18,7 +18,6 @@ import '../controllers/user_landmark_geometry_editor_controller.dart';
 import '../controllers/user_landmark_studio_controller.dart';
 import '../controllers/user_notification_settings_controller.dart';
 import '../controllers/user_pois_controller.dart';
-import '../controllers/user_report_controller.dart';
 import '../controllers/user_routes_controller.dart';
 import '../controllers/user_settings_controller.dart';
 import '../controllers/user_share_track_link_controller.dart';
@@ -47,7 +46,6 @@ import '../services/user_driver_service.dart';
 import '../services/user_landmark_service.dart';
 import '../services/user_notification_service.dart';
 import '../services/user_notification_settings_service.dart';
-import '../services/user_report_service.dart';
 import '../services/user_settings_service.dart';
 import '../services/user_share_track_link_service.dart';
 import '../services/user_subuser_service.dart';
@@ -65,19 +63,6 @@ final userVehicleServiceProvider = Provider<UserVehicleService>((ref) {
   return UserVehicleService(ref.watch(apiClientProvider));
 });
 
-final userReportServiceProvider = Provider<UserReportService>((ref) {
-  ref.watch(workspaceDataScopeProvider);
-  return UserReportService(ref.watch(apiClientProvider));
-});
-
-final userReportControllerProvider = Provider<UserReportController>((ref) {
-  return UserReportController(
-    reportService: ref.watch(userReportServiceProvider),
-    vehicleService: ref.watch(userVehicleServiceProvider),
-    landmarkService: ref.watch(userLandmarkServiceProvider),
-  );
-});
-
 final userNotificationServiceProvider = Provider<UserNotificationService>((
   ref,
 ) {
@@ -86,10 +71,9 @@ final userNotificationServiceProvider = Provider<UserNotificationService>((
 });
 
 final userVehicleNotificationServiceProvider =
-    Provider<UserNotificationService>((ref) {
+    Provider<UserVehicleNotificationService>((ref) {
   ref.watch(workspaceDataScopeProvider);
-  return UserNotificationService(ref.watch(apiClientProvider),
-      vehicleFeed: true);
+  return UserVehicleNotificationService(ref.watch(apiClientProvider));
 });
 
 final userNotificationSettingsServiceProvider =
@@ -545,6 +529,14 @@ final userDashboardSendCommandProvider = FutureProvider.autoDispose.family<
   );
 });
 
+/// One reference list per active vehicles screen. Server pages may contain
+/// only a single vehicle type, including while a filter is active.
+final vehicleFilterTypesProvider =
+    FutureProvider.autoDispose<List<UserVehicleTypeOption>>((ref) {
+  ref.watch(workspaceDataScopeProvider);
+  return ref.watch(userVehicleServiceProvider).getVehicleTypes();
+});
+
 final userVehiclesControllerProvider = StateNotifierProvider.autoDispose<
     UserVehiclesController, UserVehiclesState>((ref) {
   final controller = UserVehiclesController(
@@ -603,19 +595,22 @@ class UserVehicleDetailsProviderArgs {
   const UserVehicleDetailsProviderArgs({
     required this.vehicleId,
     this.initialVehicle,
+    this.initialTab = UserVehicleDetailsTab.details,
   });
 
   final String vehicleId;
   final UserVehicleListItem? initialVehicle;
+  final UserVehicleDetailsTab initialTab;
 
   @override
   bool operator ==(Object other) {
     return other is UserVehicleDetailsProviderArgs &&
-        other.vehicleId == vehicleId;
+        other.vehicleId == vehicleId &&
+        other.initialTab == initialTab;
   }
 
   @override
-  int get hashCode => vehicleId.hashCode;
+  int get hashCode => Object.hash(vehicleId, initialTab);
 }
 
 final userVehicleDetailsControllerProvider = StateNotifierProvider.autoDispose
@@ -624,6 +619,7 @@ final userVehicleDetailsControllerProvider = StateNotifierProvider.autoDispose
   return UserVehicleDetailsController(
     vehicleId: args.vehicleId,
     initialVehicle: args.initialVehicle,
+    initialTab: args.initialTab,
     service: ref.watch(userVehicleServiceProvider),
   )..loadInitial();
 });

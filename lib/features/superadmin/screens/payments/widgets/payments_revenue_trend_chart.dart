@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/widgets/open_vts_card.dart';
 import '../../../../../shared/widgets/open_vts_empty_state.dart';
@@ -61,25 +61,24 @@ class PaymentsRevenueTrendChart extends StatelessWidget {
       return const <_TrendPoint>[];
     }
 
-    final points =
-        series.points
-            .map(
-              (point) => _TrendPoint(
-                date: point.dateTime ?? DateTime.tryParse(point.date),
-                dateRaw: point.date,
-                value: point.totalAmountAsDouble ?? 0,
-              ),
-            )
-            .toList(growable: false)
-          ..sort((left, right) {
-            final leftDate = left.date;
-            final rightDate = right.date;
-            if (leftDate != null && rightDate != null) {
-              return leftDate.compareTo(rightDate);
-            }
+    final points = series.points
+        .map(
+          (point) => _TrendPoint(
+            date: point.dateTime ?? DateTime.tryParse(point.date),
+            dateRaw: point.date,
+            value: point.totalAmountAsDouble ?? 0,
+          ),
+        )
+        .toList(growable: false)
+      ..sort((left, right) {
+        final leftDate = left.date;
+        final rightDate = right.date;
+        if (leftDate != null && rightDate != null) {
+          return leftDate.compareTo(rightDate);
+        }
 
-            return left.dateRaw.compareTo(right.dateRaw);
-          });
+        return left.dateRaw.compareTo(right.dateRaw);
+      });
 
     return points;
   }
@@ -149,12 +148,12 @@ class _TrendChartBody extends StatelessWidget {
     final snapped = normalized <= 1
         ? 1
         : normalized <= 2
-        ? 2
-        : normalized <= 2.5
-        ? 2.5
-        : normalized <= 5
-        ? 5
-        : 10;
+            ? 2
+            : normalized <= 2.5
+                ? 2.5
+                : normalized <= 5
+                    ? 5
+                    : 10;
 
     return snapped * magnitude;
   }
@@ -276,9 +275,8 @@ class _RevenueTrendPainter extends CustomPainter {
     required double value,
   }) {
     final safeMax = maxValue <= 0 ? 1 : maxValue;
-    final x = total <= 1
-        ? rect.left
-        : rect.left + (rect.width * index / (total - 1));
+    final x =
+        total <= 1 ? rect.left : rect.left + (rect.width * index / (total - 1));
     final y = rect.bottom - ((value / safeMax) * rect.height);
 
     return Offset(x, y.clamp(rect.top, rect.bottom));
@@ -409,8 +407,8 @@ class _XAxisLabels extends StatelessWidget {
                 textAlign: labels.first == item
                     ? TextAlign.left
                     : labels.last == item
-                    ? TextAlign.right
-                    : TextAlign.center,
+                        ? TextAlign.right
+                        : TextAlign.center,
                 style: OpenVtsTypography.meta.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 11,
@@ -444,12 +442,12 @@ class _XAxisLabels extends StatelessWidget {
   String _shortLabel(_TrendPoint point) {
     final date = point.date;
     if (date != null) {
-      return DateFormat('dd MMM').format(date.toLocal());
+      return const DateTimeFormatter().formatMonthDay(date.toLocal());
     }
 
     final parsed = DateTime.tryParse(point.dateRaw);
     if (parsed != null) {
-      return DateFormat('dd MMM').format(parsed.toLocal());
+      return const DateTimeFormatter().formatMonthDay(parsed.toLocal());
     }
 
     return point.dateRaw.trim().isEmpty ? '-' : point.dateRaw.trim();

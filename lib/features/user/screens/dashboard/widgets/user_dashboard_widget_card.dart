@@ -9,11 +9,11 @@ import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
 import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
+import '../../../models/user_dashboard_model.dart';
 
 class UserDashboardWidgetCard extends StatelessWidget {
   const UserDashboardWidgetCard({
     required this.title,
-    required this.icon,
     required this.child,
     this.isLoading = false,
     this.onRefresh,
@@ -22,7 +22,6 @@ class UserDashboardWidgetCard extends StatelessWidget {
   });
 
   final String title;
-  final IconData icon;
   final Widget child;
   final bool isLoading;
   final VoidCallback? onRefresh;
@@ -30,94 +29,113 @@ class UserDashboardWidgetCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(OpenVtsRadius.xl),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(OpenVtsRadius.xl),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OpenVtsSpacing.md,
-                OpenVtsSpacing.sm,
-                OpenVtsSpacing.xs,
-                OpenVtsSpacing.sm,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(OpenVtsRadius.sm),
-                      border: Border.all(color: colorScheme.outlineVariant),
-                    ),
-                    child: Icon(
-                      icon,
-                      size: 17,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(width: OpenVtsSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: OpenVtsTypography.label.copyWith(
-                        color: colorScheme.onSurface,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  if (isLoading)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: OpenVtsSpacing.xs,
-                      ),
-                      child: SizedBox.square(
-                        dimension: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colorScheme.primary,
-                        ),
-                      ),
-                    ),
-                  if (trailing != null) trailing!,
-                  if (onRefresh != null)
-                    IconButton(
-                      tooltip: context.mobileText('Refresh widget'),
-                      onPressed: isLoading ? null : onRefresh,
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size.square(32),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        padding: EdgeInsets.zero,
-                        foregroundColor: colorScheme.onSurfaceVariant,
-                        disabledForegroundColor: colorScheme.outline,
-                      ),
-                      icon: const Icon(Icons.refresh_rounded, size: 17),
-                    ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: colorScheme.outlineVariant),
-            Padding(
-              padding: const EdgeInsets.all(OpenVtsSpacing.md),
-              child: child,
-            ),
-          ],
-        ),
-      ),
+    final colors = Theme.of(context).colorScheme;
+    final ink = colors.onSurface;
+    final muted = colors.onSurfaceVariant;
+    final refresh = onRefresh == null
+        ? const SizedBox(width: 8)
+        : IconButton(
+            tooltip: context.mobileText('Refresh widget'),
+            onPressed: isLoading ? null : onRefresh,
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            color: muted,
+            iconSize: 18,
+            icon: isLoading
+                ? SizedBox.square(
+                    dimension: 16,
+                    child:
+                        CircularProgressIndicator(color: muted, strokeWidth: 2))
+                : const Icon(Icons.refresh_rounded));
+    final heading = Semantics(
+        header: true,
+        child: Text(title,
+            style: OpenVtsTypography.titleSmall.copyWith(
+                color: ink,
+                fontSize: 17,
+                letterSpacing: -.45,
+                fontWeight: FontWeight.w700)));
+    return Material(
+      color: colors.surface,
+      borderRadius: BorderRadius.circular(OpenVtsRadius.xl),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 2, 0),
+            child: LayoutBuilder(builder: (context, box) {
+              final stacked = trailing != null &&
+                  (MediaQuery.textScalerOf(context).scale(14) > 17 ||
+                      box.maxWidth < 275);
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(child: heading),
+                      if (!stacked && trailing != null)
+                        ConstrainedBox(
+                            constraints:
+                                BoxConstraints(maxWidth: box.maxWidth * .42),
+                            child: trailing!),
+                      refresh,
+                    ]),
+                    if (stacked)
+                      Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 14),
+                          child: trailing),
+                  ]);
+            })),
+        Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), child: child),
+      ]),
     );
+  }
+}
+
+/// Dashboard destinations are only supplied by the authorized User page.
+class DashboardLinks extends InheritedWidget {
+  const DashboardLinks(
+      {super.key,
+      required this.openMap,
+      required this.track,
+      required super.child});
+  final VoidCallback? openMap;
+  final ValueChanged<String>? track;
+  static DashboardLinks? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DashboardLinks>();
+  @override
+  bool updateShouldNotify(DashboardLinks oldWidget) =>
+      oldWidget.openMap != openMap || oldWidget.track != track;
+}
+
+class DashboardSampleNote extends StatelessWidget {
+  const DashboardSampleNote(this.sample, {super.key});
+  final DashboardSample sample;
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Row(spacing: 6, children: [
+          Icon(Icons.info_outline_rounded, size: 15, color: muted),
+          Expanded(
+              child: Text(
+                  '${context.mobileText("Recent activity")} · ${userDashboardFormatNumber(sample.selected)} / ${userDashboardFormatNumber(sample.available)} ${context.mobileText("Vehicles").toLowerCase()}',
+                  style: OpenVtsTypography.meta.copyWith(color: muted))),
+        ]));
+  }
+}
+
+/// A static placeholder avoids reanimating a busy dashboard on every tick.
+class DashboardLoading extends StatelessWidget {
+  const DashboardLoading({super.key, this.height = 158});
+  final double height;
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+        height: height,
+        decoration: BoxDecoration(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(OpenVtsRadius.md)));
   }
 }
 
@@ -198,7 +216,7 @@ class UserDashboardWidgetEmpty extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: OpenVtsSpacing.lg),
+      padding: const EdgeInsets.symmetric(vertical: OpenVtsSpacing.md),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -244,13 +262,11 @@ class UserDashboardMetricTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            label.toUpperCase(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            label,
             style: OpenVtsTypography.meta.copyWith(
               color: colorScheme.outline,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(height: 4),
@@ -375,7 +391,7 @@ String userDashboardFormatDateTime(
 }) {
   if (value == null) return 'Not updated yet';
   if (formatter != null) return formatter.formatDateTime(value);
-  return DateFormat('dd MMM yyyy, hh:mm a').format(value);
+  return const DateTimeFormatter().formatDateTime(value);
 }
 
 String userDashboardFormatShortTime(
@@ -383,8 +399,12 @@ String userDashboardFormatShortTime(
   AppDateFormatter? formatter,
 }) {
   if (value == null) return 'No time';
-  if (formatter != null) return formatter.formatDate(value);
-  return DateFormat('dd MMM, hh:mm a').format(value);
+  if (formatter != null) {
+    return DateUtils.isSameDay(value.toLocal(), DateTime.now())
+        ? formatter.formatTime(value)
+        : formatter.formatDateTime(value);
+  }
+  return const DateTimeFormatter().formatDateTime(value);
 }
 
 String? userDashboardPropString(Map<String, dynamic> props, List<String> keys) {

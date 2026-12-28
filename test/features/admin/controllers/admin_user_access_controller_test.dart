@@ -14,24 +14,23 @@ import 'package:open_vts/features/auth/models/current_user.dart';
 import 'package:open_vts/shared/models/user_role.dart';
 
 Map<String, dynamic> _permissions({bool workflow = false}) => {
-  'catalogVersion': 1,
-  'features': {
-    for (final key in AdminUserPermissions.featureKeys)
-      key: key != 'workflow' || workflow,
-  },
-  'reports': {for (final key in AdminUserPermissions.reportKeys) key: true},
-};
+      'catalogVersion': 2,
+      'features': {
+        for (final key in AdminUserPermissions.featureKeys)
+          key: key != 'workflow' || workflow,
+      },
+      'reports': {for (final key in AdminUserPermissions.reportKeys) key: true},
+    };
 Map<String, dynamic> _retention({int? configured = 365, int max = 90}) => {
-  'globalRetentionDays': 180,
-  'parentRetentionDays': max,
-  'configuredRetentionDays': configured,
-  'effectiveRetentionDays': configured == null || configured > max
-      ? max
-      : configured,
-  'maxAllowedDays': max,
-  'source': configured == null ? 'ADMIN' : 'USER',
-  'isCapped': configured != null && configured > max,
-};
+      'globalRetentionDays': 180,
+      'parentRetentionDays': max,
+      'configuredRetentionDays': configured,
+      'effectiveRetentionDays':
+          configured == null || configured > max ? max : configured,
+      'maxAllowedDays': max,
+      'source': configured == null ? 'ADMIN' : 'USER',
+      'isCapped': configured != null && configured > max,
+    };
 CurrentUser _admin({String id = '11', UserRole role = UserRole.admin}) =>
     CurrentUser(
       id: id,
@@ -42,6 +41,19 @@ CurrentUser _admin({String id = '11', UserRole role = UserRole.admin}) =>
     );
 
 void main() {
+  test('changing unrelated permissions preserves a masked Operations report',
+      () {
+    final raw = _permissions();
+    (raw['features'] as Map)['routeOptimization'] = false;
+    (raw['reports'] as Map)['r12'] = false;
+    raw['disabledReports'] = <String>[];
+    final model = AdminUserPermissions.fromJson(raw).withFeature('maps', false);
+    expect(model.toJson()['disabledReports'], isEmpty);
+    expect(model.withReport('r12', false), same(model));
+    raw['disabledReports'] = ['r12'];
+    expect(AdminUserPermissions.fromJson(raw).toJson()['disabledReports'],
+        ['r12']);
+  });
   late CurrentUser? principal;
   late Dio dio;
   late List<RequestOptions> requests;
@@ -75,19 +87,21 @@ void main() {
   });
   tearDown(() => dio.close(force: true));
 
-  test('permission editor loads exact API, preserves Workflow and posts complete deny lists', () async {
+  test(
+      'permission editor loads exact API, preserves Workflow and posts complete deny lists',
+      () async {
     final controller = AdminUserPermissionsController(service, '42');
     addTearDown(controller.dispose);
     await controller.load();
     expect(controller.state.draft!.features['workflow'], false);
     controller.setFeature('vehicles', false);
-    controller.setReport('distance', false);
+    controller.setReport('r01', false);
     controller.setFeature('workflow', true);
     expect(controller.state.dirty, true);
     response = {
       ..._permissions(),
       'features': {..._permissions()['features'] as Map, 'vehicles': false},
-      'reports': {..._permissions()['reports'] as Map, 'distance': false},
+      'reports': {..._permissions()['reports'] as Map, 'r01': false},
     };
     expect(await controller.save(), true);
     expect(requests.map((r) => '${r.method} ${r.path}'), [
@@ -96,21 +110,23 @@ void main() {
     ]);
     expect(requests.last.data, {
       'disabledFeatures': ['vehicles', 'workflow'],
-      'disabledReports': ['distance'],
+      'disabledReports': ['r01'],
     });
     expect(controller.state.dirty, false);
   });
 
-  test('disabled Reports freezes report-specific grants without losing their prior values', () async {
+  test(
+      'disabled Reports freezes report-specific grants without losing their prior values',
+      () async {
     final controller = AdminUserPermissionsController(service, '42');
     addTearDown(controller.dispose);
     await controller.load();
     controller.setFeature('reports', false);
-    controller.setReport('distance', false);
-    expect(controller.state.draft!.reports['distance'], true);
+    controller.setReport('r01', false);
+    expect(controller.state.draft!.reports['r01'], true);
     controller.setFeature('reports', true);
-    controller.setReport('distance', false);
-    expect(controller.state.draft!.reports['distance'], false);
+    controller.setReport('r01', false);
+    expect(controller.state.draft!.reports['r01'], false);
     controller.reset();
     expect(controller.state.dirty, false);
   });
@@ -118,14 +134,14 @@ void main() {
   test('missing or future catalogs fail closed and cannot submit', () async {
     final controller = AdminUserPermissionsController(service, '42');
     addTearDown(controller.dispose);
-    response = {..._permissions(), 'catalogVersion': 2};
+    response = {..._permissions(), 'catalogVersion': 3};
     await controller.load();
     expect(controller.state.draft, isNull);
     expect(await controller.save(), false);
     expect(requests, hasLength(1));
     response = {
       ..._permissions(),
-      'reports': {'distance': true},
+      'reports': {'r01': true},
     };
     await controller.load();
     expect(controller.state.draft, isNull);
@@ -180,7 +196,9 @@ void main() {
     },
   );
 
-  test('disposed permission controller accepts neither late state nor follow-up save', () async {
+  test(
+      'disposed permission controller accepts neither late state nor follow-up save',
+      () async {
     final controller = AdminUserPermissionsController(service, '42');
     pending = Completer<void>();
     final task = controller.load();
@@ -216,7 +234,9 @@ void main() {
     },
   );
 
-  test('Data Backup saves a bounded explicit period and refuses over-parent submissions', () async {
+  test(
+      'Data Backup saves a bounded explicit period and refuses over-parent submissions',
+      () async {
     response = _retention(configured: null);
     final controller = AdminUserRetentionController(service, '42');
     addTearDown(controller.dispose);
@@ -232,7 +252,9 @@ void main() {
     expect(requests, hasLength(2));
   });
 
-  test('invalid retention policy and pending principal change never expose editable data', () async {
+  test(
+      'invalid retention policy and pending principal change never expose editable data',
+      () async {
     final controller = AdminUserRetentionController(service, '42');
     addTearDown(controller.dispose);
     response = {..._retention(), 'effectiveRetentionDays': 3660};
@@ -248,7 +270,9 @@ void main() {
     expect(controller.state.policy, isNull);
   });
 
-  test('custom inherited cap can be displayed without enabling invalid longer presets', () {
+  test(
+      'custom inherited cap can be displayed without enabling invalid longer presets',
+      () {
     final policy = AdminUserRetentionPolicy.fromJson(
       _retention(configured: 90, max: 45),
     );

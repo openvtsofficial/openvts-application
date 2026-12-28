@@ -1,15 +1,13 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
-import '../../../../../core/theme/open_vts_colors.dart';
-import '../../../../../core/theme/open_vts_radius.dart';
-import '../../../../../core/theme/open_vts_spacing.dart';
-import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../core/utils/date_time_formatter.dart';
+import '../../../../../core/utils/unit_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../controllers/user_providers.dart';
 import '../../../models/user_dashboard_model.dart';
+import 'user_dashboard_chart.dart';
 import 'user_dashboard_vehicle_selector.dart';
 import 'user_dashboard_widget_card.dart';
 
@@ -31,6 +29,7 @@ class UserUsageLast7DaysWidget extends ConsumerStatefulWidget {
 class _UserUsageLast7DaysWidgetState
     extends ConsumerState<UserUsageLast7DaysWidget> {
   late String _selectedVehicleId;
+  DashboardMetric _metric = DashboardMetric.distance;
   int _refreshKey = 0;
 
   @override
@@ -64,6 +63,7 @@ class _UserUsageLast7DaysWidgetState
 
   @override
   Widget build(BuildContext context) {
+    final unitFormatter = ref.watch(unitFormatterProvider);
     final state = ref.watch(
       userDashboardUsageProvider(
         UserDashboardVehicleScopedArgs(
@@ -73,305 +73,59 @@ class _UserUsageLast7DaysWidgetState
         ),
       ),
     );
-    return UserDashboardWidgetCard(
-      title: widget.config.title,
-      icon: Icons.bar_chart_rounded,
-      isLoading: state.isLoading,
-      onRefresh: _reload,
-      child: _buildBody(state),
-    );
-  }
-
-  Widget _buildBody(
-    AsyncValue<
-            ({
-              List<UserDashboardVehicleOption> vehicles,
-              UserDashboardUsageLast7Days usage,
-            })>
-        state,
-  ) {
-    if (state.hasError) {
-      return UserDashboardWidgetError(
-        error: state.error!,
-        onRetry: _reload,
-      );
-    }
-
     final data = state.valueOrNull;
-    if (data == null) {
-      return const _UsageSkeleton();
+    final series = data?.usage;
+    return UserDashboardWidgetCard(
+        title: context.mobileText('7-Day Usage'),
+        isLoading: state.isLoading,
+        onRefresh: _reload,
+        trailing: data == null
+            ? null
+            : UserDashboardVehicleSelector(
+                compact: true,
+                vehicles: data.vehicles,
+                value: _selectedVehicleId,
+                sampled: series?.sample != null,
+                onChanged: _changeVehicle),
+        child: state.hasError
+            ? UserDashboardWidgetError(error: state.error!, onRetry: _reload)
+            : series == null
+                ? const DashboardLoading()
+                : _content(series, unitFormatter));
+  }
+
+  Widget _content(UserDashboardUsageLast7Days usage, UnitFormatter units) {
+    final totals = usage.totals;
+    final locale = Localizations.localeOf(context).toString();
+    final dow = DateFormat.E(locale);
+    const full = DateTimeFormatter();
+    final points = <DashboardPoint>[];
+    for (final p in usage.points) {
+      final date = DateTime.tryParse(p.day);
+      points.add((
+        day: date == null ? p.label : dow.format(date),
+        caption: date == null ? p.label : full.formatMonthDay(date),
+        value: _metric == DashboardMetric.distance ? p.drivenKm : p.engineHours,
+        comparison: null
+      ));
     }
-
-    final usage = data.usage;
-    final selectedVehicleId = _validatedVehicleId(data.vehicles);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        UserDashboardVehicleSelector(
-          vehicles: data.vehicles,
-          value: selectedVehicleId,
-          onChanged: _changeVehicle,
-        ),
-        const SizedBox(height: OpenVtsSpacing.sm),
-        Row(
-          children: [
-            Expanded(
-              child: UserDashboardMetricTile(
-                label: context.mobileText('Driven'),
-                value: userDashboardFormatDistance(usage.totals.drivenKm),
-                subtitle: context.mobileText('last 7 days'),
-              ),
-            ),
-            const SizedBox(width: OpenVtsSpacing.xs),
-            Expanded(
-              child: UserDashboardMetricTile(
-                label: context.mobileText('Engine'),
-                value: userDashboardFormatHours(usage.totals.engineHours),
-                subtitle: selectedVehicleId == 'all'
-                    ? context.mobileText('all vehicles')
-                    : _vehicleName(data.vehicles, selectedVehicleId),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: OpenVtsSpacing.md),
-        if (usage.points.isEmpty)
-          UserDashboardWidgetEmpty(
-            message: context.mobileText(
-              'No usage data for the selected range.',
-            ),
-            icon: Icons.bar_chart_rounded,
-          )
-        else
-          _UsageChart(points: usage.points),
-      ],
-    );
-  }
-
-  String _validatedVehicleId(List<UserDashboardVehicleOption> vehicles) {
-    if (_selectedVehicleId == 'all') return 'all';
-    final exists = vehicles.any((vehicle) => vehicle.id == _selectedVehicleId);
-    return exists ? _selectedVehicleId : 'all';
-  }
-
-  String _vehicleName(List<UserDashboardVehicleOption> vehicles, String id) {
-    for (final vehicle in vehicles) {
-      if (vehicle.id == id) return vehicle.name;
-    }
-    return 'selected vehicle';
-  }
-}
-
-class _UsageChart extends StatelessWidget {
-  const _UsageChart({required this.points});
-
-  final List<UserDashboardUsagePoint> points;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 168,
-      child: CustomPaint(
-        painter: _UsageChartPainter(
-          points,
-          textColor: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-        size: Size.infinite,
-      ),
-    );
-  }
-}
-
-class _UsageChartPainter extends CustomPainter {
-  _UsageChartPainter(this.points, {required this.textColor});
-
-  final List<UserDashboardUsagePoint> points;
-  final Color textColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (points.isEmpty || size.width <= 0 || size.height <= 0) return;
-
-    const left = 4.0;
-    const right = 4.0;
-    const top = 8.0;
-    const bottom = 24.0;
-    final chartWidth = math.max(size.width - left - right, 1).toDouble();
-    final chartHeight = math.max(size.height - top - bottom, 1).toDouble();
-    final origin = Offset(left, top + chartHeight);
-    final maxKm = points.fold<double>(
-      0,
-      (max, point) => math.max(max, point.drivenKm),
-    );
-    final maxHours = points.fold<double>(
-      0,
-      (max, point) => math.max(max, point.engineHours),
-    );
-    final kmScale = math.max(maxKm, 1);
-    final hourScale = math.max(maxHours, 1);
-
-    final gridPaint = Paint()
-      ..color = OpenVtsColors.border // Keep as constant in CustomPainter
-      ..strokeWidth = 1;
-    for (var line = 0; line < 4; line++) {
-      final y = top + chartHeight * line / 3;
-      canvas.drawLine(
-        Offset(left, y),
-        Offset(size.width - right, y),
-        gridPaint,
-      );
-    }
-
-    final barPaint = Paint()
-      ..color = OpenVtsColors.brandInk
-      ..style = PaintingStyle.fill;
-    final barTrackPaint = Paint()
-      ..color = OpenVtsColors.surface // Keep as constant in CustomPainter
-      ..style = PaintingStyle.fill;
-    final slot = chartWidth / points.length;
-    final barWidth = math.min(18.0, slot * 0.42).toDouble();
-    final linePoints = <Offset>[];
-
-    for (var index = 0; index < points.length; index++) {
-      final point = points[index];
-      final centerX = left + slot * index + slot / 2;
-      final trackRect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(centerX - barWidth / 2, top, barWidth, chartHeight),
-        const Radius.circular(8),
-      );
-      canvas.drawRRect(trackRect, barTrackPaint);
-
-      final barHeight =
-          chartHeight * (point.drivenKm / kmScale).clamp(0.0, 1.0).toDouble();
-      final barRect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(
-          centerX - barWidth / 2,
-          origin.dy - barHeight,
-          barWidth,
-          barHeight,
-        ),
-        const Radius.circular(8),
-      );
-      canvas.drawRRect(barRect, barPaint);
-
-      final hourY = origin.dy -
-          chartHeight * (point.engineHours / hourScale).clamp(0.0, 1.0);
-      linePoints.add(Offset(centerX, hourY));
-    }
-
-    final linePaint = Paint()
-      ..color = OpenVtsColors.textTertiary
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    final path = Path();
-    for (var index = 0; index < linePoints.length; index++) {
-      final point = linePoints[index];
-      if (index == 0) {
-        path.moveTo(point.dx, point.dy);
-      } else {
-        path.lineTo(point.dx, point.dy);
-      }
-    }
-    canvas.drawPath(path, linePaint);
-
-    final dotPaint = Paint()..color = OpenVtsColors.textTertiary;
-    for (final point in linePoints) {
-      canvas.drawCircle(point, 3, dotPaint);
-    }
-
-    _drawLabels(canvas, size, slot, left);
-    _drawLegend(canvas, size);
-  }
-
-  void _drawLabels(Canvas canvas, Size size, double slot, double left) {
-    for (var index = 0; index < points.length; index++) {
-      final label = points[index].label.trim().isEmpty
-          ? points[index].day
-          : points[index].label;
-      final painter = TextPainter(
-        text: TextSpan(
-          text: label.length > 3 ? label.substring(0, 3) : label,
-          style: OpenVtsTypography.meta.copyWith(
-            color: textColor,
-            fontSize: 9.5,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        maxLines: 1,
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: slot);
-      final x = left + slot * index + slot / 2 - painter.width / 2;
-      painter.paint(canvas, Offset(x, size.height - 14));
-    }
-  }
-
-  void _drawLegend(Canvas canvas, Size size) {
-    final driven = _legendPainter('Driven km', OpenVtsColors.brandInk);
-    final engine = _legendPainter('Engine hours', textColor);
-    driven.paint(canvas, const Offset(4, 0));
-    engine.paint(canvas, const Offset(92, 0));
-  }
-
-  TextPainter _legendPainter(String text, Color color) {
-    return TextPainter(
-      text: TextSpan(
-        text: text,
-        style: OpenVtsTypography.meta.copyWith(
-          color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-  }
-
-  @override
-  bool shouldRepaint(covariant _UsageChartPainter oldDelegate) {
-    return oldDelegate.points != points;
-  }
-}
-
-class _UsageSkeleton extends StatelessWidget {
-  const _UsageSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        const _SkeletonBlock(height: 46),
-        const SizedBox(height: OpenVtsSpacing.sm),
-        Row(
-          children: [
-            for (var index = 0; index < 2; index++) ...[
-              const Expanded(child: _SkeletonBlock(height: 58)),
-              if (index != 1) const SizedBox(width: OpenVtsSpacing.xs),
-            ],
-          ],
-        ),
-        const SizedBox(height: OpenVtsSpacing.md),
-        const _SkeletonBlock(height: 168),
-      ],
-    );
-  }
-}
-
-class _SkeletonBlock extends StatelessWidget {
-  const _SkeletonBlock({required this.height});
-
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-    );
+    (String, String) summary(DashboardMetric m) =>
+        (m.label(context), m.format(m.read(totals), units));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      DashboardTotals(
+          first: summary(DashboardMetric.distance),
+          second: summary(DashboardMetric.hours),
+          selected: _metric.index,
+          onTap: (i) => setState(() => _metric = DashboardMetric.values[i])),
+      const SizedBox(height: 6),
+      if (points.isEmpty)
+        UserDashboardWidgetEmpty(
+            message:
+                context.mobileText('No usage data for the selected range.'),
+            icon: Icons.bar_chart_rounded)
+      else
+        DashboardChart(points: points, metric: _metric, units: units),
+      if (usage.sample != null) DashboardSampleNote(usage.sample!),
+    ]);
   }
 }

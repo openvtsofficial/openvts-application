@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,6 +9,7 @@ import '../../../core/utils/date_time_formatter.dart';
 import '../../../core/utils/unit_formatter.dart';
 import '../../../shared/helpers/mobile_text.dart';
 import '../../../shared/widgets/open_vts_page_scaffold.dart';
+import '../../../shared/widgets/open_vts_search_field.dart';
 import '../controllers/driver_actions_controller.dart';
 import '../controllers/driver_providers.dart';
 import '../models/driver_workspace_models.dart';
@@ -30,8 +33,29 @@ class _DriverTripsScreenState extends ConsumerState<DriverTripsScreen> {
   String _scope = 'today', _search = '';
   int _page = 1;
   final _searchController = TextEditingController();
+  Timer? _debounce;
+
+  void _applySearch(String text) {
+    _debounce?.cancel();
+    if (_search == text.trim()) return;
+    setState(() {
+      _search = text.trim();
+      _page = 1;
+    });
+  }
+
+  void _queueSearch(String text) {
+    _debounce?.cancel();
+    if (text.trim().isEmpty) {
+      _applySearch('');
+    } else {
+      _debounce = Timer(const Duration(milliseconds: 300), () => _applySearch(text));
+    }
+  }
+
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -64,6 +88,8 @@ class _DriverTripsScreenState extends ConsumerState<DriverTripsScreen> {
                         label: Text(context.mobileText(entry.value)),
                         selected: _scope == entry.key,
                         onSelected: (_) => setState(() {
+                          _debounce?.cancel();
+                          _search = _searchController.text.trim();
                           _scope = entry.key;
                           _page = 1;
                         }),
@@ -73,27 +99,12 @@ class _DriverTripsScreenState extends ConsumerState<DriverTripsScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            TextField(
+            OpenVtsSearchField(
               controller: _searchController,
               maxLength: 100,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                labelText: context.mobileText('Search trips'),
-                counterText: '',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                  tooltip: context.mobileText('Search'),
-                  icon: const Icon(Icons.arrow_forward),
-                  onPressed: () => setState(() {
-                    _search = _searchController.text.trim();
-                    _page = 1;
-                  }),
-                ),
-              ),
-              onSubmitted: (value) => setState(() {
-                _search = value.trim();
-                _page = 1;
-              }),
+              hintText: context.mobileText('Search trips'),
+              onChanged: _queueSearch,
+              onSubmitted: _applySearch,
             ),
             const SizedBox(height: 8),
             Expanded(
@@ -106,6 +117,7 @@ class _DriverTripsScreenState extends ConsumerState<DriverTripsScreen> {
                     await ref.read(provider.future);
                   },
                   child: ListView(
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: [
                       if (data.items.isEmpty)

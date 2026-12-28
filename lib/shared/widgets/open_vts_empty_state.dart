@@ -22,6 +22,10 @@ class OpenVtsEmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Icon(Icons.inbox_outlined,
+                  size: 36,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+              const SizedBox(height: OpenVtsSpacing.sm),
               Text(
                 title,
                 style: OpenVtsTypography.titleSmall,

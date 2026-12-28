@@ -1,306 +1,164 @@
-import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_vts/core/api/api_client.dart';
-import 'package:open_vts/core/api/api_endpoints.dart';
-import 'package:open_vts/core/platform/platform_time_zone.dart';
 import 'package:open_vts/features/user/controllers/user_report_controller.dart';
-import 'package:open_vts/features/user/controllers/user_report_workspace_notifier.dart';
 import 'package:open_vts/features/user/models/user_report_model.dart';
-import 'package:open_vts/features/user/models/user_report_state.dart';
-import 'package:open_vts/features/user/screens/reports/widgets/user_report_state_views.dart';
-import 'package:open_vts/features/user/services/user_landmark_service.dart';
 import 'package:open_vts/features/user/services/user_report_service.dart';
-import 'package:open_vts/features/user/services/user_vehicle_service.dart';
-import 'package:open_vts/features/user/utils/user_report_validation.dart';
-import 'package:open_vts/l10n/app_localizations.dart';
-import 'package:open_vts/l10n/app_localizations_hi.dart';
 
 class _Adapter implements HttpClientAdapter {
-  final requests = <RequestOptions>[];
-  int status = 200;
-  bool hasMore = false;
-  int row = 1;
-  Object? malformed;
-  Completer<ResponseBody>? pending;
-
-  static ResponseBody result({int row = 1, bool hasMore = false}) => json({
-        'success': true,
-        'data': {
-          'action': true,
-          'data': {
-            'rows': [
-              {
-                'vehicleId': row,
-                'vehicleName': 'Truck $row',
-                'distanceKm': 12.5
-              }
-            ],
-            'meta': {
-              'generatedAt': '2026-10-15T10:00:00Z',
-              'hasMore': hasMore,
-              'nextCursor': hasMore ? 'vehicle:$row' : null,
-              'source': 'bounded-query',
-            },
-          },
-        },
-      });
-  static ResponseBody json(Object payload, {int status = 200}) =>
-      ResponseBody.fromString(jsonEncode(payload), status, headers: {
-        Headers.contentTypeHeader: [Headers.jsonContentType],
-      });
-
+  final sent = <RequestOptions>[];
+  final job = <String, dynamic>{
+    'id': 'job_1',
+    'createdAt': '2026-08-02T02:30:00Z',
+    'reportKey': 'r01',
+    'status': 'COMPLETED',
+    'rowCount': 5
+  };
   @override
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
-    requests.add(options);
-    if (options.method == 'GET' &&
-        options.uri.path == ApiEndpoints.user.reportOptions) {
-      return json({
-        'vehicles': [
-          {'id': 7, 'name': 'Truck', 'imei': '123456789012345'}
-        ],
-        'groups': [],
+    sent.add(options);
+    final path = options.uri.path;
+    if (path.endsWith('/download') || path.endsWith('/export')) {
+      return ResponseBody.fromString('file', 200, headers: {
+        'content-type': ['application/octet-stream']
       });
     }
-    if (options.method != 'POST') throw StateError('Unexpected request');
-    if (pending != null) return pending!.future;
-    final zone = (options.data as Map)['timeZone']?.toString() ?? '';
-    // Match the current backend's named-zone requirement. The previous web
-    // fallback (+05:30) must fail this contract rather than fabricate empty rows.
-    if (RegExp(r'^[+-]|:').hasMatch(zone) || status != 200) {
-      return json({
-        'statusCode': 503,
-        'code': 'REPORT_TIMEZONE_UNAVAILABLE',
-        'message': 'private backend diagnostic',
-      }, status: 503);
-    }
-    if (malformed != null) return json(malformed!);
-    return result(row: row, hasMore: hasMore);
+    final data = switch (path) {
+      '/user/reports/jobs/r01' => job,
+      '/user/reports/jobs' => {
+          'jobs': [
+            job,
+            {...job, 'reportKey': 'r02', 'id': 'denied'},
+            {...job, 'reportKey': 'distance', 'id': 'retired'}
+          ],
+          'nextCursor': '201',
+          'active': null
+        },
+      '/user/reports/jobs/job_1' =>
+        options.method == 'DELETE' ? {'deleted': true} : job,
+      '/user/reports/jobs/job_1/rows' => {
+          'rows': [
+            {'vehicleId': 4, 'date': '2026-08-01'}
+          ],
+          'meta': {'nextCursor': '5', 'hasMore': true}
+        },
+      '/user/reports/jobs/job_1/cancel' => {...job, 'status': 'CANCELLING'},
+      '/user/reports/jobs/job_1/journey' => {'paths': []},
+      '/user/reports/options' => {'vehicles': [], 'groups': []},
+      '/user/reports/options/landmarks' ||
+      '/user/reports/options/users' ||
+      '/user/reports/options/sensors' =>
+        {'items': []},
+      _ => throw StateError('Unexpected endpoint $path'),
+    };
+    return ResponseBody.fromString(
+        jsonEncode({
+          'success': true,
+          'data': {'action': true, 'data': data}
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType]
+        });
   }
 
   @override
   void close({bool force = false}) {}
 }
 
-Future<void> _optionsReady(UserReportWorkspaceNotifier notifier) async {
-  if (!notifier.state.isLoadingOptions) return;
-  final done = Completer<void>();
-  final stop = notifier.addListener((state) {
-    if (!state.isLoadingOptions && !done.isCompleted) done.complete();
-  });
-  await done.future;
-  stop();
-}
-
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('openvts/timezone');
   late _Adapter adapter;
-  late Dio dio;
-  late UserReportService service;
   late UserReportController controller;
-
+  const scope = {'mode': 'single', 'vehicleId': '4'};
+  final input = ReportInput(
+      report: UserReportKey.r01,
+      scope: scope,
+      start: DateTime(2026, 8),
+      end: DateTime(2026, 8, 2));
   setUp(() {
-    if (!kIsWeb) {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (_) async => 'Asia/Kolkata');
-    }
     adapter = _Adapter();
-    dio = Dio(BaseOptions(baseUrl: 'https://reports.test'))
+    final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid'))
       ..httpClientAdapter = adapter;
-    final client = ApiClient(dio);
-    service = UserReportService(client);
     controller = UserReportController(
-      reportService: service,
-      vehicleService: UserVehicleService(client),
-      landmarkService: UserLandmarkService(client),
-    );
+        UserReportService(ApiClient(dio)),
+        [
+          UserReportKey.r01,
+          UserReportKey.r03,
+          UserReportKey.r06,
+          UserReportKey.r11
+        ],
+        zone: () async => 'Asia/Kolkata');
   });
-  tearDown(() {
-    dio.close(force: true);
-    if (!kIsWeb) {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null);
+  tearDown(() => controller.dispose());
+  test('create, resume, page, journey and remove use saved job endpoints',
+      () async {
+    final job = await controller.create(input);
+    expect(adapter.sent.single.method, 'POST');
+    expect(adapter.sent.single.data, {
+      'vehicleScope': scope,
+      'timeZone': 'Asia/Kolkata',
+      'filters': {},
+      'dateRange': {
+        'mode': 'dateOnly',
+        'startDate': '2026-08-01',
+        'endDate': '2026-08-02'
+      }
+    });
+    expect(job.done, isTrue);
+    final (list, next) = await controller.saved(before: '400');
+    expect(adapter.sent.last.queryParameters, {'before': '400'});
+    expect(list.single.id, job.id);
+    expect(next, '201');
+    expect((await controller.refresh(job)).id, job.id);
+    final page = await controller.rows(job, after: '3');
+    expect(adapter.sent.last.queryParameters, {'after': '3'});
+    expect(page.next, '5');
+    await controller.journey(job, journeyQuery(job.key, page.rows.single)!);
+    expect(adapter.sent.last.queryParameters,
+        {'vehicleId': 4, 'date': '2026-08-01'});
+    await controller.remove(job);
+    expect(adapter.sent.last.method, 'DELETE');
+    expect(
+        (await controller.refresh(
+                ReportJob.parse({...adapter.job, 'status': 'RUNNING'}),
+                cancel: true))
+            .status,
+        'CANCELLING');
+    expect(adapter.sent.last.method, 'POST');
+  });
+  test('file responses bypass JSON envelopes and keep format and method',
+      () async {
+    final job = await controller.create(input);
+    for (final file in ReportFile.values) {
+      final bytes =
+          await controller.export(job, file).expand((part) => part).toList();
+      expect(utf8.decode(bytes), 'file');
+      final req = adapter.sent.last;
+      if (file == ReportFile.csv || file == ReportFile.jsonl) {
+        expect(req.method, 'GET');
+        expect(req.queryParameters, {'format': file.name});
+      } else {
+        expect(req.method, 'POST');
+        expect(req.data['format'], file.name);
+      }
     }
   });
-
-  for (final key in UserReportKey.values) {
-    test(
-        '${key.name} uses the current web/backend transport and parses nested rows',
-        () async {
-      final zone = await PlatformTimeZone.current();
-      expect(zone, isNotEmpty);
-      expect(zone, isNot(matches(r'^[+-]|:')));
-      final range = key.usesDateOnly
-          ? const ReportDateRange.dateOnly(
-              startDate: '2026-10-15', endDate: '2026-10-15')
-          : const ReportDateRange.dateTime(
-              from: '2026-10-14T18:30:00Z', to: '2026-10-15T18:30:00Z');
-      final bounds = buildApiDateBounds(range)!;
-      final filters = switch (key) {
-        UserReportKey.sensor => {
-            'sensorIds': ['11']
-          },
-        UserReportKey.overspeed => {'speedLimitKmh': 80},
-        UserReportKey.timeline => {
-            'states': ['running', 'stopped']
-          },
-        _ => <String, dynamic>{},
-      };
-      final page = await service.generate(
-        reportKey: key,
-        vehicleScope: key.requiresSingleVehicle
-            ? {'mode': 'single', 'vehicleId': 7}
-            : {'mode': 'all'},
-        dateRange: range.toJson(),
-        filters: filters,
-        timeZone: zone,
-        from: bounds.from,
-        to: bounds.to,
-      );
-      final request = adapter.requests.single;
-      expect(request.uri.path, '/user/reports/${key.name}');
-      expect(request.method, 'POST');
-      expect((request.data as Map)['timeZone'], zone);
-      expect((request.data as Map)['filters'], filters);
-      expect((request.data as Map)['dateRange'], range.toJson());
-      if (key.usesDateOnly) {
-        expect((request.data as Map)['from'],
-            DateTime(2026, 10, 15).toUtc().toIso8601String());
-        expect((request.data as Map)['to'],
-            DateTime(2026, 10, 16).toUtc().toIso8601String());
-      }
-      expect(page.rows.single['distanceKm'], 12.5);
-      expect(page.source, 'bounded-query');
-    });
-  }
-
-  test('genuine 503 is safe and retry retains selections and succeeds',
-      () async {
-    final notifier = UserReportWorkspaceNotifier(
-        initialKey: UserReportKey.distance, controller: controller);
-    addTearDown(notifier.dispose);
-    await _optionsReady(notifier);
-    notifier.setScope(const ReportVehicleScope.multiple(['7']));
-    adapter.status = 503;
-    await notifier.generate();
-    expect(notifier.state.genStatus, ReportGenStatus.error);
-    expect(notifier.state.genError,
-        'This information is temporarily unavailable. Please try again later.');
-    expect(notifier.state.scope.vehicleIds, ['7']);
-    adapter.status = 200;
-    await notifier.generate();
-    expect(notifier.state.genStatus, ReportGenStatus.success);
-    expect(notifier.state.genError, isNull);
-    expect(adapter.requests.where((r) => r.method == 'POST').length, 2);
-  });
-
-  test('paging keeps the submitted dates, scope, filters and timezone',
-      () async {
-    var zoneCalls = 0;
-    final notifier = UserReportWorkspaceNotifier(
-      initialKey: UserReportKey.overspeed,
-      controller: controller,
-      resolveTimeZone: () async =>
-          ++zoneCalls == 1 ? 'Asia/Kolkata' : 'America/New_York',
-    );
-    addTearDown(notifier.dispose);
-    await _optionsReady(notifier);
-    notifier.setScope(const ReportVehicleScope.single('7'));
-    notifier.setOverspeedFilters(const OverspeedFilters(speedLimitKmh: 80));
-    adapter.hasMore = true;
-    await notifier.generate();
-    final original = Map<String, dynamic>.of(
-        adapter.requests.last.data as Map<String, dynamic>);
-    notifier.setScope(const ReportVehicleScope.group('22'));
-    notifier.setDateRange(const ReportDateRange.dateTime(
-        from: '2026-10-10T00:00:00Z', to: '2026-10-10T01:00:00Z'));
-    notifier.setOverspeedFilters(const OverspeedFilters(speedLimitKmh: 120));
-    adapter.row = 2;
-    adapter.hasMore = false;
-    await notifier.loadMore();
-    expect(adapter.requests.last.data, {...original, 'cursor': 'vehicle:1'});
-    expect(zoneCalls, 1);
-    expect(notifier.state.rows.length, 2);
-  });
-
-  test('failed next page preserves rows and retries the same cursor', () async {
-    final notifier = UserReportWorkspaceNotifier(
-        initialKey: UserReportKey.distance, controller: controller);
-    addTearDown(notifier.dispose);
-    await _optionsReady(notifier);
-    adapter.hasMore = true;
-    await notifier.generate();
-    adapter.status = 503;
-    await notifier.loadMore();
-    expect(notifier.state.rows.length, 1);
-    expect(notifier.state.isLoadingMore, isFalse);
-    expect(notifier.state.loadMoreError, isNot(contains('DioException')));
-    adapter.status = 200;
-    adapter.hasMore = false;
-    await notifier.loadMore();
-    expect(notifier.state.rows.length, 2);
-    expect(notifier.state.loadMoreError, isNull);
-  });
-
-  test('duplicate generation is suppressed and reset rejects stale responses',
-      () async {
-    final notifier = UserReportWorkspaceNotifier(
-        initialKey: UserReportKey.distance, controller: controller);
-    addTearDown(notifier.dispose);
-    await _optionsReady(notifier);
-    adapter.pending = Completer<ResponseBody>();
-    final first = notifier.generate();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    await notifier.generate();
-    expect(adapter.requests.where((r) => r.method == 'POST').length, 1);
-    final pending = adapter.pending!;
-    notifier.reset();
-    adapter.pending = null;
-    adapter.row = 2;
-    await notifier.generate();
-    pending.complete(_Adapter.result(row: 1));
-    await first;
-    expect(notifier.state.rows.single['vehicleId'], 2);
-  });
-
-  test('malformed success does not become a misleading empty report', () async {
-    final notifier = UserReportWorkspaceNotifier(
-        initialKey: UserReportKey.distance, controller: controller);
-    addTearDown(notifier.dispose);
-    await _optionsReady(notifier);
-    adapter.malformed = {'unexpected': 'not a report'};
-    await notifier.generate();
-    expect(notifier.state.genStatus, ReportGenStatus.error);
-    expect(notifier.state.genError,
-        'Unable to complete the request. Please try again.');
-  });
-
-  testWidgets('generation error is localized and retry is operable',
-      (tester) async {
-    var retries = 0;
-    await tester.pumpWidget(MaterialApp(
-      locale: const Locale('hi'),
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      home: Scaffold(
-          body: ReportErrorView(
-        message:
-            'This information is temporarily unavailable. Please try again later.',
-        onRetry: () => retries++,
-      )),
-    ));
-    await tester.pumpAndSettle();
-    expect(find.text(AppLocalizationsHi().mobileErrorServiceUnavailable),
-        findsOneWidget);
-    await tester.tap(find.text(AppLocalizationsHi().retry));
-    expect(retries, 1);
-    expect(tester.takeException(), isNull);
+  test('permission guard and sensor, landmark and activity options', () async {
+    expect(() => controller.options(UserReportKey.r02), throwsStateError);
+    expect(adapter.sent, isEmpty);
+    await controller.options(UserReportKey.r01);
+    await controller.lookup(UserReportKey.r03, 'yard');
+    expect(adapter.sent.last.queryParameters['q'], 'yard');
+    await controller.lookup(UserReportKey.r11, 'fleet', after: '25');
+    expect(adapter.sent.last.queryParameters['after'], '25');
+    await controller.lookup(UserReportKey.r06, 'fuel', scope: scope);
+    expect(adapter.sent.last.data, {'vehicleScope': scope, 'q': 'fuel'});
+    expect(adapter.sent.last.method, 'POST');
+    controller.dispose();
+    expect(controller.create(input), throwsStateError);
   });
 }

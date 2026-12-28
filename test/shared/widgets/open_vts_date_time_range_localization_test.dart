@@ -31,11 +31,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text(DateFormat.yMMMd('en').format(date)), findsOneWidget);
+    expect(find.text(DateFormat('dd MMM yyyy', 'en').format(date)), findsOneWidget);
     setAppState(() => locale = const Locale('es'));
     await tester.pumpAndSettle();
-    expect(find.text(DateFormat.yMMMd('es').format(date)), findsOneWidget);
-    expect(find.text(DateFormat.yMMMd('en').format(date)), findsNothing);
+    expect(find.text(DateFormat('dd MMM yyyy', 'es').format(date)), findsOneWidget);
+    expect(find.text(DateFormat('dd MMM yyyy', 'en').format(date)), findsNothing);
   });
 
   testWidgets('French week preset starts on the locale first weekday', (

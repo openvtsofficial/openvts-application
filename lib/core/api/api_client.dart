@@ -5,7 +5,14 @@ import '../../shared/models/user_role.dart';
 import '../demo/demo_api_policy.dart';
 import '../performance/open_vts_perf.dart';
 import 'api_exception.dart';
+import 'api_options.dart';
 import 'api_response.dart';
+
+/// Owns the lifetime of one replaceable read, e.g. a debounced server search.
+class ApiReadCancellation {
+  final token = CancelToken();
+  void cancel() => token.cancel();
+}
 
 class ApiClient {
   ApiClient(
@@ -34,6 +41,42 @@ class ApiClient {
     if (!resolved.hasAuthority) return resolved.path;
     final port = resolved.hasPort ? ':${resolved.port}' : '';
     return '${resolved.scheme}://${resolved.host}$port${resolved.path}';
+  }
+
+  /// Stream files through the same account, demo and auth checks as JSON reads.
+  /// Avoid keeping complete fleet exports in the Dart heap.
+  Future<Stream<List<int>>> streamFile(
+    String endpoint, {
+    Map<String, dynamic>? query,
+    Map<String, dynamic>? body,
+    required ApiReadCancellation stop,
+  }) async {
+    final options = downloadOptions()..responseType = ResponseType.stream;
+    Stream<List<int>> parse(dynamic raw) {
+      if (raw is! ResponseBody ||
+          raw.statusCode < 200 ||
+          raw.statusCode >= 300) {
+        throw const ApiException(message: 'Invalid file response');
+      }
+      final type = raw.headers['content-type']?.firstOrNull ?? '';
+      if (type.startsWith('application/json') && !type.contains('jsonl')) {
+        throw const ApiException(message: 'Expected a file response');
+      }
+      return raw.stream;
+    }
+
+    final result = body == null
+        ? await get<Stream<List<int>>>(endpoint,
+            queryParameters: query,
+            options: options,
+            cancelToken: stop.token,
+            parser: parse)
+        : await post<Stream<List<int>>>(endpoint,
+            data: body,
+            options: options,
+            cancelToken: stop.token,
+            parser: parse);
+    return result.data;
   }
 
   Future<ApiResponse<T>> get<T>(
@@ -76,6 +119,7 @@ class ApiClient {
     dynamic data,
     Map<String, dynamic>? queryParameters,
     Options? options,
+    CancelToken? cancelToken,
     required T Function(dynamic json) parser,
   }) {
     return OpenVtsPerf.traceAsync(_apiPerfLabel('POST', endpoint), () async {
@@ -85,6 +129,7 @@ class ApiClient {
         data: data,
         queryParameters: queryParameters,
         options: options,
+        cancelToken: cancelToken,
       );
       return _parseResponse(response, parser);
     });

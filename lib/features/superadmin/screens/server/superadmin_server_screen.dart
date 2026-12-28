@@ -7,6 +7,7 @@ import '../../../../core/theme/open_vts_spacing.dart';
 import '../../../../core/theme/open_vts_typography.dart';
 import '../../../../core/utils/date_time_formatter.dart';
 import '../../../../shared/helpers/mobile_text.dart';
+import '../../../../shared/helpers/widget_localizations.dart';
 import '../../../../shared/widgets/open_vts_card.dart';
 import '../../../../shared/widgets/open_vts_error_view.dart';
 import '../../../../shared/widgets/open_vts_page_scaffold.dart';
@@ -96,6 +97,8 @@ class _ServerPageBody extends StatelessWidget {
                   const SizedBox(height: OpenVtsSpacing.sm),
                   _MetricsRow(isLoading: isLoading, overview: overview),
                   const SizedBox(height: OpenVtsSpacing.sm),
+                  _DiskPoolMetrics(isLoading: isLoading, overview: overview),
+                  const SizedBox(height: OpenVtsSpacing.sm),
                   if (isLoading)
                     const _ServicesSkeleton()
                   else
@@ -110,6 +113,63 @@ class _ServerPageBody extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DiskPoolMetrics extends StatelessWidget {
+  const _DiskPoolMetrics({required this.isLoading, required this.overview});
+
+  final bool isLoading;
+  final SuperadminServerOverview? overview;
+
+  @override
+  Widget build(BuildContext context) {
+    final backend = overview?.backendPendingRecordsEstimate;
+    final listener = overview?.listenerPendingRecordsEstimate;
+    final cards = <Widget>[
+      _MetricCard(
+        title: context.mobileText('Backend disk pool'),
+        value: isLoading ? null : backend?.toString() ?? context.mobileText('Unknown'),
+        caption: isLoading
+            ? null
+            : backend == null ? context.widgetL10n.poolUnavailable : context.widgetL10n.poolPending,
+        icon: Icons.storage_outlined,
+        showProgress: false,
+        isLoading: isLoading,
+      ),
+      _MetricCard(
+        title: context.mobileText('Listener disk pool'),
+        value: isLoading ? null : listener?.toString() ?? context.mobileText('Unknown'),
+        caption: isLoading
+            ? null
+            : listener == null ? context.widgetL10n.poolUnavailable : context.widgetL10n.poolPending,
+        icon: Icons.storage_outlined,
+        showProgress: false,
+        isLoading: isLoading,
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(context.mobileText('Disk pool data'), style: OpenVtsTypography.titleSmall),
+        const SizedBox(height: OpenVtsSpacing.sm),
+        LayoutBuilder(builder: (context, constraints) {
+          if (constraints.maxWidth < 420) {
+            return Column(children: [
+              cards[0],
+              const SizedBox(height: OpenVtsSpacing.sm),
+              cards[1],
+            ]);
+          }
+          return Row(children: [
+            Expanded(child: cards[0]),
+            const SizedBox(width: OpenVtsSpacing.sm),
+            Expanded(child: cards[1]),
+          ]);
+        }),
+      ],
     );
   }
 }

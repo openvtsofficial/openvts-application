@@ -30,7 +30,7 @@ void main() {
                     'hasMore': false,
                     'nextCursor': null,
                     'disabledFeatures': ['maps'],
-                    'disabledReports': ['logs'],
+                    'disabledReports': ['r08'],
                     'availableFeatures': {'maps': true},
                   },
                 },
@@ -149,13 +149,13 @@ void main() {
       final result = await UserSubUserService(api).replacePermissions(
         '42',
         disabledFeatures: ['maps', 'workflow'],
-        disabledReports: ['logs'],
+        disabledReports: ['r08'],
       );
       expect(requests.single.method, 'PUT');
       expect(requests.single.uri.path, '/api/user/subusers/42/permissions');
       expect(requests.single.data, {
         'disabledFeatures': ['maps', 'workflow'],
-        'disabledReports': ['logs'],
+        'disabledReports': ['r08'],
       });
       expect(result['availableFeatures'], {'maps': true});
     },

@@ -41,7 +41,6 @@ class TokenStorage {
   final List<UserRole> _sessionRoleStack = <UserRole>[];
   RoleSession? _activeSessionCache;
   Future<void>? _cacheHydration;
-  bool _didCheckLegacyMigration = false;
   int _sessionGeneration = 0;
   Future<void> _mutations = Future<void>.value();
   CurrentUser? _verifiedActiveUser;
@@ -64,8 +63,8 @@ class TokenStorage {
     final active = cachedActiveSession;
     _verifiedActiveUser =
         user != null && active?.user.id == user.id && active?.role == user.role
-        ? user
-        : null;
+            ? user
+            : null;
   }
 
   void Function() listenToSession(void Function() listener) {
@@ -182,12 +181,11 @@ class TokenStorage {
     final hydration = _cacheHydration;
     if (hydration != null) return hydration;
 
-    final future =
-        OpenVtsPerf.traceAsync('token.hydrateCache', () async {
-          await _hydrateCacheInternal();
-        }).whenComplete(() {
-          _cacheHydration = null;
-        });
+    final future = OpenVtsPerf.traceAsync('token.hydrateCache', () async {
+      await _hydrateCacheInternal();
+    }).whenComplete(() {
+      _cacheHydration = null;
+    });
     _cacheHydration = future;
     return future;
   }
@@ -206,13 +204,19 @@ class TokenStorage {
   Future<void> _hydrateCacheInternal() async {
     if (_cacheHydrated) return;
 
-    await _migrateLegacySessionIfNeeded();
-
-    final preferredRole = await _readStoredActiveRole();
-    final storedRoleStack = await _readStoredRoleStack();
+    // One encrypted platform read instead of scanning every role over the
+    // method channel twice on each cold start. Keep the snapshot local.
+    final stored = await _storage.readAll();
+    final preferredRole = _storedActiveRole(stored[StorageKeys.activeRole]);
+    final storedRoleStack =
+        _storedRoleStack(stored[StorageKeys.sessionRoleStack]);
     _roleSessionCache.clear();
     for (final role in UserRole.values) {
-      _roleSessionCache[role] = await _readRoleSession(role);
+      _roleSessionCache[role] = _readRoleSession(role, stored);
+    }
+    if (!_roleSessionCache.values.any((session) => session != null) &&
+        await _migrateLegacySession(stored)) {
+      return;
     }
     _sessionRoleStack
       ..clear()
@@ -225,9 +229,16 @@ class TokenStorage {
     _activeSessionCache = _resolveActiveSessionFromCache(
       preferredRole: preferredRole,
     );
+    final stack = _sessionRoleStack.isEmpty
+        ? null
+        : jsonEncode(_sessionRoleStack.map((role) => role.apiValue).toList());
+    if (stored[StorageKeys.sessionRoleStack] != stack) {
+      await _persistRoleStack();
+    }
+    if (stored[StorageKeys.activeRole] != _activeSessionCache?.role.apiValue) {
+      await _syncActiveRoleKeyFromCache();
+    }
     _cacheHydrated = true;
-    await _persistRoleStack();
-    await _syncActiveRoleKeyFromCache();
   }
 
   Future<void> saveSessionForRole({
@@ -276,8 +287,6 @@ class TokenStorage {
       key: StorageKeys.currentUserForRole(role.apiValue),
       value: normalizedCurrentUserJson,
     );
-    await _storage.write(key: StorageKeys.activeRole, value: role.apiValue);
-
     final savedSession = RoleSession(
       role: role,
       accessToken: normalizedAccessToken,
@@ -295,32 +304,19 @@ class TokenStorage {
   }
 
   Future<String?> getAccessTokenForRole(UserRole role) async {
-    if (_cacheHydrated) {
-      return _roleSessionCache[role]?.accessToken;
-    }
-
-    await _migrateLegacySessionIfNeeded();
-    return _readNonEmpty(StorageKeys.accessTokenForRole(role.apiValue));
+    await hydrateCache();
+    return _roleSessionCache[role]?.accessToken;
   }
 
   Future<String?> getRefreshTokenForRole(UserRole role) async {
-    if (_cacheHydrated) {
-      return _roleSessionCache[role]?.refreshToken;
-    }
-
-    await _migrateLegacySessionIfNeeded();
-    return _readNonEmpty(StorageKeys.refreshTokenForRole(role.apiValue));
+    await hydrateCache();
+    return _roleSessionCache[role]?.refreshToken;
   }
 
   Future<String?> getCurrentUserJsonForRole(UserRole role) async {
-    if (_cacheHydrated) {
-      final session = _roleSessionCache[role];
-      if (session == null) return null;
-      return jsonEncode(session.user.toJson());
-    }
-
-    await _migrateLegacySessionIfNeeded();
-    return _readNonEmpty(StorageKeys.currentUserForRole(role.apiValue));
+    await hydrateCache();
+    final session = _roleSessionCache[role];
+    return session == null ? null : jsonEncode(session.user.toJson());
   }
 
   Future<void> clearSessionForRole(UserRole role) async {
@@ -415,7 +411,7 @@ class TokenStorage {
   }
 
   Future<void> migrateLegacySessionIfNeeded() {
-    return _migrateLegacySessionIfNeeded();
+    return hydrateCache();
   }
 
   @Deprecated('Use saveSessionForRole instead.')
@@ -424,8 +420,7 @@ class TokenStorage {
     required String refreshToken,
   }) async {
     final activeRole = await getActiveRoleByPriority() ?? UserRole.user;
-    final currentUserJson =
-        await getCurrentUserJsonForRole(activeRole) ??
+    final currentUserJson = await getCurrentUserJsonForRole(activeRole) ??
         _fallbackUserJson(activeRole);
     await saveSessionForRole(
       role: activeRole,
@@ -475,62 +470,30 @@ class TokenStorage {
     await clearAllSessions();
   }
 
-  Future<void> _migrateLegacySessionIfNeeded() async {
-    if (_didCheckLegacyMigration) {
-      return;
+  Future<bool> _migrateLegacySession(Map<String, String> stored) async {
+    final access = stored[StorageKeys.accessToken]?.trim();
+    final role = UserRole.fromString(stored[StorageKeys.userRole]?.trim());
+    if (access == null || access.isEmpty || role == UserRole.unknown) {
+      return false;
     }
-
-    _didCheckLegacyMigration = true;
-
-    if (await _hasAnyRoleSessionRaw()) {
-      await _syncActiveRoleKey();
-      return;
-    }
-
-    final legacyAccessToken = await _readNonEmpty(StorageKeys.accessToken);
-    final legacyRoleValue = await _readNonEmpty(StorageKeys.userRole);
-
-    if (legacyAccessToken == null || legacyRoleValue == null) {
-      return;
-    }
-
-    final role = UserRole.fromString(legacyRoleValue);
-    final legacyRefreshToken =
-        (await _storage.read(key: StorageKeys.refreshToken))?.trim() ?? '';
-    final legacyCurrentUserJson = await _storage.read(
-      key: StorageKeys.currentUser,
-    );
-
     await _writeSession(
       role: role,
-      accessToken: legacyAccessToken,
-      refreshToken: legacyRefreshToken,
-      currentUserJson: _normalizedCurrentUserJson(
-        legacyCurrentUserJson ?? '',
-        role,
-      ),
+      accessToken: access,
+      refreshToken: stored[StorageKeys.refreshToken] ?? '',
+      currentUserJson: stored[StorageKeys.currentUser] ?? '',
     );
-
     await _deleteLegacyKeys();
-    await _syncActiveRoleKey();
+    return true;
   }
 
-  Future<RoleSession?> _readRoleSession(UserRole role) async {
-    final accessToken = await _readNonEmpty(
-      StorageKeys.accessTokenForRole(role.apiValue),
-    );
-    if (accessToken == null) {
-      return null;
-    }
-
+  RoleSession? _readRoleSession(UserRole role, Map<String, String> stored) {
+    final accessToken =
+        stored[StorageKeys.accessTokenForRole(role.apiValue)]?.trim();
+    if (accessToken == null || accessToken.isEmpty) return null;
     final refreshToken =
-        (await _storage.read(
-          key: StorageKeys.refreshTokenForRole(role.apiValue),
-        ))?.trim() ??
-        '';
-    final currentUserJson = await _storage.read(
-      key: StorageKeys.currentUserForRole(role.apiValue),
-    );
+        stored[StorageKeys.refreshTokenForRole(role.apiValue)]?.trim() ?? '';
+    final currentUserJson =
+        stored[StorageKeys.currentUserForRole(role.apiValue)];
 
     return RoleSession(
       role: role,
@@ -594,55 +557,13 @@ class TokenStorage {
     );
   }
 
-  Future<bool> _hasAnyRoleSessionRaw() async {
-    for (final role in UserRole.values) {
-      if (await _hasSessionForRoleRaw(role)) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  Future<bool> _hasSessionForRoleRaw(UserRole role) async {
-    final token = await _readNonEmpty(
-      StorageKeys.accessTokenForRole(role.apiValue),
-    );
-    return token != null;
-  }
-
-  Future<void> _syncActiveRoleKey() async {
-    final preferredRole = await _readStoredActiveRole();
-    if (preferredRole != null && await _hasSessionForRoleRaw(preferredRole)) {
-      return;
-    }
-
-    final roleStack = await _readStoredRoleStack();
-    for (final role in roleStack.reversed) {
-      if (await _hasSessionForRoleRaw(role)) {
-        await _storage.write(key: StorageKeys.activeRole, value: role.apiValue);
-        return;
-      }
-    }
-
-    for (final role in _rolePriority) {
-      if (await _hasSessionForRoleRaw(role)) {
-        await _storage.write(key: StorageKeys.activeRole, value: role.apiValue);
-        return;
-      }
-    }
-
-    await _storage.delete(key: StorageKeys.activeRole);
-  }
-
   void _recordActiveRole(UserRole role) {
     if (role == UserRole.unknown) return;
     _sessionRoleStack.removeWhere((storedRole) => storedRole == role);
     _sessionRoleStack.add(role);
   }
 
-  Future<List<UserRole>> _readStoredRoleStack() async {
-    final raw = await _readNonEmpty(StorageKeys.sessionRoleStack);
+  List<UserRole> _storedRoleStack(String? raw) {
     if (raw == null) return const <UserRole>[];
     try {
       final decoded = jsonDecode(raw);
@@ -674,10 +595,8 @@ class TokenStorage {
     );
   }
 
-  Future<UserRole?> _readStoredActiveRole() async {
-    final raw = (await _storage.read(
-      key: StorageKeys.activeRole,
-    ))?.trim().toLowerCase();
+  UserRole? _storedActiveRole(String? value) {
+    final raw = value?.trim().toLowerCase();
     if (raw == null || raw.isEmpty) {
       return null;
     }
@@ -689,16 +608,6 @@ class TokenStorage {
     }
 
     return null;
-  }
-
-  Future<String?> _readNonEmpty(String key) async {
-    final raw = await _storage.read(key: key);
-    final normalized = raw?.trim();
-    if (normalized == null || normalized.isEmpty) {
-      return null;
-    }
-
-    return normalized;
   }
 
   String _normalizedCurrentUserJson(String rawJson, UserRole role) {
@@ -732,8 +641,8 @@ class TokenStorage {
       name: role == UserRole.superadmin
           ? 'Super Admin'
           : role == UserRole.admin
-          ? 'Admin'
-          : 'User',
+              ? 'Admin'
+              : 'User',
       email: '',
       role: role,
       username: role.apiValue,

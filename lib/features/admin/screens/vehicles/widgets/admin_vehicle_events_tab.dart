@@ -6,6 +6,7 @@ import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/widgets/open_vts_bottom_sheet.dart';
 import '../../../../../shared/widgets/open_vts_button.dart';
@@ -330,15 +331,8 @@ class _AdminVehicleEventsTabState extends State<AdminVehicleEventsTab> {
 
   String _safe(String value) => value.trim().isEmpty ? '-' : value.trim();
 
-  String _fmtDateTime(DateTime? value) {
-    if (value == null) return '-';
-    final local = value.toLocal();
-    final d =
-        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
-    final t =
-        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-    return '$d $t';
-  }
+  String _fmtDateTime(DateTime? value) =>
+      value == null ? '-' : const DateTimeFormatter().formatDateTime(value);
 
   String _formatDateRange(DateTime start, DateTime end) {
     if (start.year == end.year &&
@@ -349,23 +343,8 @@ class _AdminVehicleEventsTabState extends State<AdminVehicleEventsTab> {
     return '${_formatDate(start)} – ${_formatDate(end)}';
   }
 
-  String _formatDate(DateTime date) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${date.day.toString().padLeft(2, '0')} ${months[date.month - 1]} ${date.year}';
-  }
+  String _formatDate(DateTime date) =>
+      const DateTimeFormatter().formatDate(date);
 
   Widget _filterDropdown({
     required String label,
@@ -506,20 +485,23 @@ class _DateRangePickerDialogState extends State<_DateRangePickerDialog> {
     final month = _displayMonth.month;
     final firstDay = DateTime(year, month, 1);
     final lastDay = DateTime(year, month + 1, 0);
-    final prevMonthDays = firstDay.weekday - 1;
+    final localizations = MaterialLocalizations.of(context);
+    final firstWeekday = localizations.firstDayOfWeekIndex;
+    final prevMonthDays = (firstDay.weekday - firstWeekday) % 7;
 
     return Column(
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              _monthYear(_displayMonth),
+            Flexible(
+                child: Text(
+              localizations.formatMonthYear(_displayMonth),
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: colorScheme.onSurface,
                   ),
-            ),
+            )),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -558,13 +540,10 @@ class _DateRangePickerDialogState extends State<_DateRangePickerDialog> {
           padding: const EdgeInsets.symmetric(horizontal: OpenVtsSpacing.xs),
           child: Row(
             children: [
-              _WeekdayLabel('S', colorScheme: colorScheme),
-              _WeekdayLabel('M', colorScheme: colorScheme),
-              _WeekdayLabel('T', colorScheme: colorScheme),
-              _WeekdayLabel('W', colorScheme: colorScheme),
-              _WeekdayLabel('T', colorScheme: colorScheme),
-              _WeekdayLabel('F', colorScheme: colorScheme),
-              _WeekdayLabel('S', colorScheme: colorScheme),
+              for (var i = 0; i < 7; i++)
+                _WeekdayLabel(
+                    localizations.narrowWeekdays[(firstWeekday + i) % 7],
+                    colorScheme: colorScheme),
             ],
           ),
         ),
@@ -653,24 +632,6 @@ class _DateRangePickerDialogState extends State<_DateRangePickerDialog> {
   bool _isInRange(DateTime date, DateTime start, DateTime end) {
     return (date.isAfter(start) || _isSameDay(date, start)) &&
         (date.isBefore(end) || _isSameDay(date, end));
-  }
-
-  String _monthYear(DateTime date) {
-    const months = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    return '${months[date.month - 1]} ${date.year}';
   }
 }
 
@@ -829,14 +790,8 @@ class _EventCard extends StatelessWidget {
     );
   }
 
-  String _formatDateTime(DateTime dt) {
-    final local = dt.toLocal();
-    final d =
-        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
-    final t =
-        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-    return '$d $t';
-  }
+  String _formatDateTime(DateTime dt) =>
+      const DateTimeFormatter().formatDateTime(dt);
 }
 
 class _InfoItem extends StatelessWidget {

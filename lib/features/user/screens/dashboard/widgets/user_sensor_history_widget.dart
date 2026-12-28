@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
@@ -101,9 +100,18 @@ class _UserSensorHistoryWidgetState
         ),
       ),
     );
+    final data = state.valueOrNull;
     return UserDashboardWidgetCard(
-      title: widget.config.title,
-      icon: Icons.sensors_rounded,
+      trailing: data == null || data.vehicles.isEmpty
+          ? null
+          : UserDashboardVehicleSelector(
+              compact: true,
+              vehicles: data.vehicles,
+              value: data.selectedVehicleId,
+              onChanged: _changeVehicle,
+              includeAll: false,
+            ),
+      title: context.mobileText('Sensor History'),
       isLoading: state.isLoading,
       onRefresh: _reload,
       child: _buildBody(state),
@@ -131,7 +139,7 @@ class _UserSensorHistoryWidgetState
 
     final data = state.valueOrNull;
     if (data == null) {
-      return const _SensorHistorySkeleton();
+      return const DashboardLoading(height: 180);
     }
 
     final history = data.history;
@@ -141,15 +149,6 @@ class _UserSensorHistoryWidgetState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (data.vehicles.isNotEmpty) ...[
-          UserDashboardVehicleSelector(
-            vehicles: data.vehicles,
-            value: data.selectedVehicleId,
-            onChanged: _changeVehicle,
-            includeAll: false,
-          ),
-          const SizedBox(height: OpenVtsSpacing.sm),
-        ],
         if (data.sensors.isNotEmpty) ...[
           _SensorSelector(
             sensors: data.sensors,
@@ -157,16 +156,16 @@ class _UserSensorHistoryWidgetState
             onChanged: _changeSensor,
           ),
           const SizedBox(height: OpenVtsSpacing.sm),
+          OpenVtsDateTimeRangeField(
+            label: context.mobileText('Range'),
+            title: context.mobileText('Sensor History Range'),
+            value: _range,
+            dateTimeEnabled: true,
+            lastDate: DateTime.now(),
+            onChanged: _changeRange,
+          ),
+          const SizedBox(height: OpenVtsSpacing.sm),
         ],
-        OpenVtsDateTimeRangeField(
-          label: context.mobileText('Range'),
-          title: context.mobileText('Sensor History Range'),
-          value: _range,
-          dateTimeEnabled: true,
-          lastDate: DateTime.now(),
-          onChanged: _changeRange,
-        ),
-        const SizedBox(height: OpenVtsSpacing.md),
         if (data.emptyMessage != null)
           UserDashboardWidgetEmpty(
             message: data.emptyMessage!,
@@ -183,28 +182,13 @@ class _UserSensorHistoryWidgetState
             icon: Icons.show_chart_rounded,
           )
         else ...[
-          _SensorSummary(
-            sensor: selectedSensor ?? history.sensor,
-            vehicleName: _vehicleName(data.vehicles, data.selectedVehicleId),
-            unit: unit,
-          ),
-          const SizedBox(height: OpenVtsSpacing.sm),
+          const SizedBox(height: OpenVtsSpacing.xs),
           _SensorStatsGrid(stats: history.stats, unit: unit),
           const SizedBox(height: OpenVtsSpacing.md),
           _SensorHistoryChart(points: history.points, unit: unit),
         ],
       ],
     );
-  }
-
-  static String _vehicleName(
-    List<UserDashboardVehicleOption> vehicles,
-    String? id,
-  ) {
-    for (final vehicle in vehicles) {
-      if (vehicle.id == id) return vehicle.name;
-    }
-    return 'selected vehicle';
   }
 
   static OpenVtsDateTimeRange _initialRange(Map<String, dynamic> props) {
@@ -306,79 +290,6 @@ class _SensorSelector extends StatelessWidget {
   }
 }
 
-class _SensorSummary extends StatelessWidget {
-  const _SensorSummary({
-    required this.sensor,
-    required this.vehicleName,
-    required this.unit,
-  });
-
-  final UserDashboardSensorOption? sensor;
-  final String vehicleName;
-  final String unit;
-
-  @override
-  Widget build(BuildContext context) {
-    final sensorName = sensor?.name ?? 'Sensor';
-    final unitLabel = unit.trim().isEmpty ? 'No unit' : unit;
-    return Container(
-      padding: const EdgeInsets.all(OpenVtsSpacing.sm),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(OpenVtsRadius.sm),
-              border: Border.all(
-                color: Theme.of(context).colorScheme.outlineVariant,
-              ),
-            ),
-            child: Icon(
-              Icons.sensors_rounded,
-              size: 16,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: OpenVtsSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  sensorName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: OpenVtsTypography.label.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '$vehicleName - $unitLabel',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: OpenVtsTypography.meta.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _SensorStatsGrid extends StatelessWidget {
   const _SensorStatsGrid({required this.stats, required this.unit});
 
@@ -387,36 +298,55 @@ class _SensorStatsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisSpacing: OpenVtsSpacing.xs,
-      mainAxisSpacing: OpenVtsSpacing.xs,
-      childAspectRatio: 2.35,
-      children: [
-        UserDashboardMetricTile(
-          label: context.mobileText('Min'),
-          value: _formatSensorValue(stats.min, unit),
-        ),
-        UserDashboardMetricTile(
-          label: context.mobileText('Max'),
-          value: _formatSensorValue(stats.max, unit),
-        ),
-        UserDashboardMetricTile(
-          label: context.mobileText('Avg'),
-          value: _formatSensorValue(stats.avg, unit),
-        ),
-        UserDashboardMetricTile(
-          label: context.mobileText('First'),
-          value: _formatSensorValue(stats.first, unit),
-        ),
-        UserDashboardMetricTile(
-          label: context.mobileText('Last'),
-          value: _formatSensorValue(stats.last, unit),
-        ),
-      ],
-    );
+    final bounds = [
+      (context.mobileText('First'), stats.first),
+      (context.mobileText('Last'), stats.last),
+    ];
+    final summary = [
+      (context.mobileText('Min'), stats.min),
+      (context.mobileText('Avg'), stats.avg),
+      (context.mobileText('Max'), stats.max),
+    ];
+    final colors = Theme.of(context).colorScheme;
+    return LayoutBuilder(builder: (context, box) {
+      final large = MediaQuery.textScalerOf(context).scale(14) > 18;
+      final numeric = OpenVtsTypography.label
+          .copyWith(color: colors.onSurface, fontWeight: FontWeight.w700);
+      final meta =
+          OpenVtsTypography.meta.copyWith(color: colors.onSurfaceVariant);
+      Widget statsRow(List<(String, double?)> values) {
+        if (large) {
+          return Column(children: [
+            for (final (key, value) in values)
+              Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    Expanded(child: Text(key, style: meta)),
+                    Flexible(
+                        child: Text(_formatSensorValue(value, unit),
+                            style: numeric))
+                  ])),
+          ]);
+        }
+        return Row(spacing: 8, children: [
+          for (final (key, value) in values)
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(key, style: meta),
+                  const SizedBox(height: 2),
+                  Text(_formatSensorValue(value, unit), style: numeric),
+                ])),
+        ]);
+      }
+
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        statsRow(bounds),
+        Divider(height: 20, color: colors.outlineVariant),
+        statsRow(summary),
+      ]);
+    });
   }
 }
 
@@ -436,6 +366,7 @@ class _SensorHistoryChart extends ConsumerWidget {
           points: points,
           unit: unit,
           formatter: formatter,
+          ink: Theme.of(context).colorScheme.onSurface,
           gridColor: Theme.of(context).colorScheme.outlineVariant,
         ),
         size: Size.infinite,
@@ -449,12 +380,14 @@ class _SensorHistoryChartPainter extends CustomPainter {
     required this.points,
     required this.unit,
     required this.formatter,
+    required this.ink,
     required this.gridColor,
   });
 
   final List<UserDashboardSensorHistoryPoint> points;
   final String unit;
   final AppDateFormatter formatter;
+  final Color ink;
   final Color gridColor;
 
   @override
@@ -463,7 +396,7 @@ class _SensorHistoryChartPainter extends CustomPainter {
         points.where((point) => point.v != null).toList(growable: false);
     if (validPoints.isEmpty || size.width <= 0 || size.height <= 0) return;
 
-    const left = 36.0;
+    final left = math.min(78.0, size.width * .26);
     const right = 10.0;
     const top = 10.0;
     const bottom = 24.0;
@@ -530,19 +463,19 @@ class _SensorHistoryChartPainter extends CustomPainter {
     canvas.drawPath(
       areaPath,
       Paint()
-        ..color = OpenVtsColors.brandInk.withValues(alpha: 0.08)
+        ..color = ink.withValues(alpha: 0.08)
         ..style = PaintingStyle.fill,
     );
     canvas.drawPath(
       linePath,
       Paint()
-        ..color = OpenVtsColors.brandInk
+        ..color = ink
         ..strokeWidth = 2
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
-    final pointPaint = Paint()..color = OpenVtsColors.brandInk;
+    final pointPaint = Paint()..color = ink;
     for (final offset in offsets.take(24)) {
       canvas.drawCircle(offset, 2.4, pointPaint);
     }
@@ -559,18 +492,22 @@ class _SensorHistoryChartPainter extends CustomPainter {
       Offset(0, top + chartHeight - 10),
       alignment: TextAlign.left,
     );
+    final sameDay = DateUtils.isSameDay(
+        validPoints.first.t?.toLocal(), validPoints.last.t?.toLocal());
+    String axisTime(DateTime? value) =>
+        sameDay ? formatter.formatTime(value) : formatter.formatDate(value);
     if (validPoints.first.t != null) {
       _paintLabel(
         canvas,
-        userDashboardFormatShortTime(validPoints.first.t, formatter: formatter),
+        axisTime(validPoints.first.t),
         Offset(left, top + chartHeight + 8),
         alignment: TextAlign.left,
       );
     }
-    if (validPoints.last.t != null) {
+    if (validPoints.length > 1 && validPoints.last.t != null) {
       _paintLabel(
         canvas,
-        userDashboardFormatShortTime(validPoints.last.t, formatter: formatter),
+        axisTime(validPoints.last.t),
         Offset(size.width - right, top + chartHeight + 8),
         alignment: TextAlign.right,
       );
@@ -609,7 +546,7 @@ class _SensorHistoryChartPainter extends CustomPainter {
       text: TextSpan(
         text: text,
         style: OpenVtsTypography.meta.copyWith(
-          color: OpenVtsColors.textTertiary,
+          color: ink.withValues(alpha: .8),
           fontSize: 10,
           fontWeight: FontWeight.w600,
         ),
@@ -618,7 +555,7 @@ class _SensorHistoryChartPainter extends CustomPainter {
       textAlign: alignment,
       maxLines: 1,
       ellipsis: '',
-    )..layout(maxWidth: 92);
+    )..layout(maxWidth: offset.dx == 0 ? 58 : 92);
 
     final dx = switch (alignment) {
       TextAlign.right => offset.dx - painter.width,
@@ -632,16 +569,9 @@ class _SensorHistoryChartPainter extends CustomPainter {
   bool shouldRepaint(covariant _SensorHistoryChartPainter oldDelegate) {
     return oldDelegate.points != points ||
         oldDelegate.unit != unit ||
-        oldDelegate.formatter != formatter;
-  }
-}
-
-class _SensorHistorySkeleton extends StatelessWidget {
-  const _SensorHistorySkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return const SizedBox(height: 230);
+        oldDelegate.formatter != formatter ||
+        oldDelegate.ink != ink ||
+        oldDelegate.gridColor != gridColor;
   }
 }
 

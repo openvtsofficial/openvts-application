@@ -17,6 +17,21 @@ void main() {
     ),
   );
 
+  test('history, report seconds and schedule wall clocks use account formats',
+      () {
+    const fmt = DateTimeFormatter();
+    updateGlobalDateFormatConfig(datePattern: 'YYYY-MM-DD', use24Hour: true);
+    final local = DateTime(2026, 3, 5, 15, 4, 9);
+    expect(fmt.formatDateTimeWithSeconds(local), '2026-03-05, 15:04:09');
+    expect(fmt.formatClock(15, 4), '15:04');
+    expect(fmt.formatMonthDay(local), '03-05');
+    updateGlobalDateFormatConfig(datePattern: 'DD/MM/YYYY', use24Hour: false);
+    expect(fmt.formatMonthDay(local), '05/03');
+    expect(fmt.formatDateTimeWithSeconds(local), '05/03/2026, 03:04:09 PM');
+    expect(fmt.formatWallDateTime(DateTime.utc(2026, 3, 5, 23, 4)),
+        '05/03/2026, 11:04 PM');
+  });
+
   test(
     'existing display formatter follows language selection without changing wire-format locale',
     () async {

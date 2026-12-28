@@ -6,12 +6,14 @@ class SuperadminVehicleHistoryRequest {
     required this.from,
     required this.to,
     required this.stopMinutes,
+    this.overspeedKph,
   });
 
   final VehicleSummary vehicle;
   final DateTime from;
   final DateTime to;
   final int stopMinutes;
+  final int? overspeedKph;
 
   String get imei => vehicle.imei.trim();
 
@@ -151,6 +153,9 @@ class SuperadminVehicleHistory {
 
 class SuperadminVehicleHistoryAnalytics {
   const SuperadminVehicleHistoryAnalytics({
+    this.provisional = false,
+    this.sampledDuration = false,
+    this.source = const {},
     this.totalDistanceKm,
     this.movingTimeSec,
     this.idleTimeSec,
@@ -162,6 +167,9 @@ class SuperadminVehicleHistoryAnalytics {
     this.overspeedCount,
   });
 
+  final bool provisional;
+  final bool sampledDuration;
+  final Map<String, dynamic> source;
   final double? totalDistanceKm;
   final int? movingTimeSec;
   final int? idleTimeSec;
@@ -191,6 +199,7 @@ enum SuperadminVehicleHistorySegmentKind { running, stop, other }
 
 class SuperadminVehicleHistorySegment {
   const SuperadminVehicleHistorySegment({
+    this.breakBefore = false,
     required this.id,
     required this.type,
     required this.rawType,
@@ -212,6 +221,7 @@ class SuperadminVehicleHistorySegment {
     required this.endLongitude,
   });
 
+  final bool breakBefore;
   final String id;
   final SuperadminVehicleHistorySegmentType type;
   final String rawType;
@@ -259,6 +269,12 @@ class SuperadminVehicleHistorySegment {
 
 class SuperadminVehicleHistoryPoint {
   const SuperadminVehicleHistoryPoint({
+    this.eventTime,
+    this.packetType,
+    this.protocol,
+    this.valid,
+    this.satellites,
+    this.breakBefore = false,
     required this.serverTime,
     required this.deviceTime,
     required this.latitude,
@@ -274,6 +290,11 @@ class SuperadminVehicleHistoryPoint {
     required this.stopDuration,
   });
 
+  final bool breakBefore;
+  final DateTime? eventTime;
+  final String? packetType, protocol;
+  final int? satellites;
+  final bool? valid;
   final DateTime? serverTime;
   final DateTime? deviceTime;
   final double? latitude;

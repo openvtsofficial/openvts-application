@@ -58,7 +58,8 @@ class OpenVtsButton extends StatelessWidget {
             child: Text(
               label,
               textAlign: TextAlign.center,
-              style: OpenVtsTypography.label,
+              style:
+                  OpenVtsTypography.label.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
           if (isLoading || trailingIcon != null) ...[

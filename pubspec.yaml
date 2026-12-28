@@ -1,5 +1,5 @@
 name: open_vts
-description: Simple role-based Flutter boilerplate for OpenVTS mobile application.
+description: OpenVTS mobile fleet tracking, operations and reporting.
 publish_to: 'none'
 
 version: 0.1.2+3
@@ -68,6 +68,7 @@ dependencies:
   share_plus: ^10.1.4
   path_provider: ^2.1.5
   mobile_scanner: 7.4.2
+  webview_flutter: 4.13.0
 
 dev_dependencies:
   flutter_test:
@@ -84,28 +85,15 @@ flutter:
     - assets/fonts/
     - assets/images/
     - assets/images/vehicleicons/
-  # Font implementation policy:
-  # - Runtime network font fetching is disabled for production startup performance.
-  # - Add licensed font files under assets/fonts/inter/ and assets/fonts/satoshi/,
-  #   then uncomment and use the font registration block below when assets are available.
-  # - Do not commit or distribute font files unless the license allows it.
-  #
-  # fonts:
-  #   - family: Inter
-  #     fonts:
-  #       - asset: assets/fonts/inter/Inter-Regular.ttf
-  #         weight: 400
-  #       - asset: assets/fonts/inter/Inter-Medium.ttf
-  #         weight: 500
-  #       - asset: assets/fonts/inter/Inter-SemiBold.ttf
-  #         weight: 600
-  #       - asset: assets/fonts/inter/Inter-Bold.ttf
-  #         weight: 700
-  #   - family: Satoshi
-  #     fonts:
-  #       - asset: assets/fonts/satoshi/Satoshi-Regular.ttf
-  #         weight: 400
-  #       - asset: assets/fonts/satoshi/Satoshi-Medium.ttf
-  #         weight: 500
-  #       - asset: assets/fonts/satoshi/Satoshi-Bold.ttf
-  #         weight: 700
+    - assets/fonts/inter/LICENSE.txt
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/inter/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/inter/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/inter/Inter-Bold.ttf
+          weight: 700

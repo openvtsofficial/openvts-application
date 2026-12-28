@@ -106,7 +106,8 @@ class UserSubUserCard extends ConsumerWidget {
           const SizedBox(height: OpenVtsSpacing.xs),
           Row(
             children: [
-              Container(
+              Flexible(
+                  child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
@@ -130,7 +131,7 @@ class UserSubUserCard extends ConsumerWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
+              )),
               const Spacer(),
               Text(
                 context.mobileText('Status'),

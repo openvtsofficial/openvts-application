@@ -7,10 +7,10 @@ import '../storage/storage_keys.dart';
 import '../utils/date_time_formatter.dart';
 import 'core_providers.dart';
 
-Set<String> get flutterSupportedLanguageCodes => AppLocalizations
-    .supportedLocales
-    .map((locale) => locale.languageCode)
-    .toSet();
+Set<String> get flutterSupportedLanguageCodes =>
+    AppLocalizations.supportedLocales
+        .map((locale) => locale.languageCode)
+        .toSet();
 
 String flutterLanguageCodeFor(String? value) {
   if (value == null || value.trim().isEmpty) return 'en';
@@ -77,7 +77,7 @@ class AppLocalizationPreferences {
   final String layoutDirection;
   final String units;
 
-  bool get use24Hour => timeFormat == '24h';
+  bool get use24Hour => timeFormat.trim().toLowerCase() == '24h';
 
   bool get isRtl => layoutDirection.toUpperCase() == 'RTL';
 
@@ -114,7 +114,7 @@ class AppLocalizationPreferences {
 class AppLocalizationPreferencesController
     extends StateNotifier<AppLocalizationPreferences> {
   AppLocalizationPreferencesController(this._localCache, this._themeModeCtrl)
-    : super(const AppLocalizationPreferences()) {
+      : super(const AppLocalizationPreferences()) {
     hydrate();
   }
 
@@ -364,12 +364,9 @@ class AppLocalizationPreferencesController
   }
 }
 
-final appLocalizationPreferencesProvider =
-    StateNotifierProvider<
-      AppLocalizationPreferencesController,
-      AppLocalizationPreferences
-    >((ref) {
-      final localCache = ref.watch(localCacheProvider);
-      final themeModeCtrl = ref.watch(themeModeProvider.notifier);
-      return AppLocalizationPreferencesController(localCache, themeModeCtrl);
-    });
+final appLocalizationPreferencesProvider = StateNotifierProvider<
+    AppLocalizationPreferencesController, AppLocalizationPreferences>((ref) {
+  final localCache = ref.watch(localCacheProvider);
+  final themeModeCtrl = ref.watch(themeModeProvider.notifier);
+  return AppLocalizationPreferencesController(localCache, themeModeCtrl);
+});

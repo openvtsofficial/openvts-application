@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/api/api_endpoints.dart';
 import '../../../core/api/api_options.dart';
 import '../controllers/live_map_scene_store.dart';
 import '../models/live_map_fleet.dart';
@@ -35,17 +36,20 @@ class LiveMapFleetService {
     String search = '',
     String status = 'all',
     String? cursor,
+    int limit = 100,
   }) async {
-    final data =
-        await get('/map/v2/vehicles', cancelToken: cancelToken, query: {
-      'limit': 100,
-      'sort': 'name',
-      if (search.isNotEmpty) 'search': search,
-      if (status != 'all') 'status': status,
-      if (cursor != null) 'cursor': cursor,
-    });
+    RangeError.checkValueInInterval(limit, 1, 100, 'limit');
+    final data = await get(ApiEndpoints.fleetDirectory,
+        cancelToken: cancelToken,
+        query: {
+          'limit': limit,
+          'sort': 'name',
+          if (search.isNotEmpty) 'search': search,
+          if (status != 'all') 'status': status,
+          if (cursor != null) 'cursor': cursor,
+        });
     final rows = data['rows'];
-    if (rows is! List || rows.length > 100 || rows.any((row) => row is! Map)) {
+    if (rows is! List || rows.length > limit || rows.any((row) => row is! Map)) {
       throw const FormatException('Invalid vehicle directory page');
     }
     if (data['scopeRevision'] is! String ||

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_vts/core/access/home_navigation_cache.dart';
 import 'package:open_vts/core/access/mobile_access.dart';
 import 'package:open_vts/core/access/mobile_access_service.dart';
 import 'package:open_vts/core/api/api_client.dart';
@@ -13,6 +14,8 @@ import 'package:open_vts/core/demo/demo_session.dart';
 import 'package:open_vts/core/demo/demo_session_service.dart';
 import 'package:open_vts/core/notifications/mobile_push_controller.dart';
 import 'package:open_vts/core/providers/app_preferences_provider.dart';
+import 'package:open_vts/core/router/route_paths.dart';
+import 'package:open_vts/core/storage/local_cache.dart';
 import 'package:open_vts/core/storage/token_storage.dart';
 import 'package:open_vts/features/auth/controllers/auth_controller.dart';
 import 'package:open_vts/features/auth/controllers/auth_state.dart';
@@ -22,6 +25,7 @@ import 'package:open_vts/features/auth/models/login_response.dart';
 import 'package:open_vts/features/auth/models/mfa_challenge.dart';
 import 'package:open_vts/features/auth/services/auth_service.dart';
 import 'package:open_vts/shared/models/user_role.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -29,13 +33,19 @@ void main() {
   late _AuthService service;
   late _Push push;
   late AuthController controller;
-  setUp(() {
+  late HomeNavigationCache home;
+  late LocalCache local;
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    local = LocalCache(await SharedPreferences.getInstance());
+    home = HomeNavigationCache(local, 'server-one');
     FlutterSecureStorage.setMockInitialValues({});
     storage = TokenStorage(const FlutterSecureStorage());
     service = _AuthService();
     push = _Push();
     controller = AuthController(
       authService: service,
+      navigationCache: home,
       accessService: _Access(),
       tokenStorage: storage,
       mobilePushController: push,
@@ -45,6 +55,38 @@ void main() {
     );
   });
   tearDown(() => controller.dispose());
+
+  test(
+      'slow profile renders only matching local navigation and never grants access',
+      () async {
+    final user = _user.copyWith(
+        role: UserRole.driver, access: const MobileAccess.account());
+    await home.remember(user);
+    expect(home.read(user), contains(RoutePaths.driverTrips));
+    expect(HomeNavigationCache(local, 'server-two').read(user), isEmpty);
+    expect(home.read(user.copyWith(id: 'other')), isEmpty);
+    expect(home.read(user.copyWith(role: UserRole.admin)), isEmpty);
+    await storage.saveSessionForRole(
+        role: user.role,
+        accessToken: 'saved',
+        refreshToken: 'refresh',
+        currentUserJson: jsonEncode(user.toJson()));
+    service.profile = Completer<CurrentUser>();
+    final restore = controller.restoreSession();
+    await service.profileStarted.future;
+    final preview = controller.state;
+    expect(preview.checkingAccess, isTrue);
+    expect(preview.previewRoutes, contains(RoutePaths.driverTrips));
+    expect(preview.hasVerifiedAccess, isFalse);
+    expect(
+        preview.user!.access.canAccessPath(user.role, RoutePaths.driverTrips),
+        isFalse);
+    service.profile!.complete(user);
+    await restore;
+    expect(controller.state.checkingAccess, isFalse);
+    expect(controller.state.hasVerifiedAccess, isTrue);
+    expect(controller.state.previewRoutes, isEmpty);
+  });
   test(
     'logout during profile bootstrap cannot resurrect the prior account',
     () async {
@@ -129,7 +171,8 @@ void main() {
     },
   );
 
-  test('declared account hierarchy can traverse every supported role', () async {
+  test('declared account hierarchy can traverse every supported role',
+      () async {
     await controller.setSession(_loginForRole(UserRole.superadmin));
     await controller.switchToChildSession(_loginForRole(UserRole.admin));
     await controller.switchToChildSession(_loginForRole(UserRole.team));
@@ -285,7 +328,8 @@ class _AuthService extends AuthService {
   Future<LoginResponse> verifyMfaLogin(
     MfaChallenge challenge,
     String code,
-  ) async => _login;
+  ) async =>
+      _login;
   @override
   Future<CurrentUser> getProfile(CurrentUser user) {
     if (!profileStarted.isCompleted) profileStarted.complete();

@@ -3,13 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
-import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../core/utils/unit_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../controllers/user_providers.dart';
 import '../../../models/user_dashboard_model.dart';
+import 'user_dashboard_chart.dart';
 import 'user_dashboard_widget_card.dart';
 
 class UserTopPerformingAssetsWidget extends ConsumerStatefulWidget {
@@ -63,11 +63,11 @@ class _UserTopPerformingAssetsWidgetState
     });
   }
 
-  void _changeRange(Set<_TopAssetsRange> value) {
-    if (value.isEmpty) return;
-    final r = value.first.resolve();
+  void _changeRange(_TopAssetsRange value) {
+    if (value == _range) return;
+    final r = value.resolve();
     setState(() {
-      _range = value.first;
+      _range = value;
       _resolvedFrom = r.from;
       _resolvedTo = r.to;
       _refreshKey++;
@@ -89,8 +89,7 @@ class _UserTopPerformingAssetsWidgetState
       ),
     );
     return UserDashboardWidgetCard(
-      title: widget.config.title,
-      icon: Icons.leaderboard_outlined,
+      title: context.mobileText('Top Performing Assets'),
       isLoading: state.isLoading,
       onRefresh: _reload,
       child: _buildBody(state),
@@ -99,213 +98,131 @@ class _UserTopPerformingAssetsWidgetState
 
   Widget _buildBody(AsyncValue<UserDashboardTopAssets> state) {
     if (state.hasError) {
-      return UserDashboardWidgetError(
-        error: state.error!,
-        onRetry: _reload,
-      );
+      return UserDashboardWidgetError(error: state.error!, onRetry: _reload);
     }
-
     final data = state.valueOrNull;
-    if (data == null) {
-      return const _TopAssetsSkeleton();
-    }
-
+    if (data == null) return const DashboardLoading();
+    final units = ref.watch(unitFormatterProvider);
+    final peak = data.items.fold(0.0, (m, item) => math.max(m, item.drivenKm));
+    final track = DashboardLinks.of(context)?.track;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SegmentedButton<_TopAssetsRange>(
-          segments: [
-            ButtonSegment(
-              value: _TopAssetsRange.today,
-              label: Text(context.mobileText('Today')),
-            ),
-            ButtonSegment(
-              value: _TopAssetsRange.last7Days,
-              label: Text(context.mobileText('Last 7 Days')),
-            ),
-            ButtonSegment(
-              value: _TopAssetsRange.last30Days,
-              label: Text(context.mobileText('Last 30 Days')),
-            ),
-          ],
-          selected: {_range},
-          showSelectedIcon: false,
-          style: ButtonStyle(
-            visualDensity: VisualDensity.compact,
-            textStyle: WidgetStatePropertyAll(
-              OpenVtsTypography.meta.copyWith(fontWeight: FontWeight.w800),
-            ),
-          ),
-          onSelectionChanged: _changeRange,
+        DashboardSwitch(
+          labels: {
+            _TopAssetsRange.today: context.mobileText('Today'),
+            _TopAssetsRange.last7Days: context.mobileText('Last 7 Days'),
+            _TopAssetsRange.last30Days: context.mobileText('Last 30 Days'),
+          },
+          current: _range,
+          onSelect: _changeRange,
         ),
-        const SizedBox(height: OpenVtsSpacing.sm),
+        const SizedBox(height: 8),
         if (data.items.isEmpty)
           UserDashboardWidgetEmpty(
             message: context.mobileText('No top assets for this range.'),
-            icon: Icons.leaderboard_outlined,
-          )
-        else
-          _TopAssetsList(items: data.items.take(10).toList(growable: false)),
+            icon: Icons.route_outlined,
+          ),
+        for (final (i, item) in data.items.indexed)
+          _AssetRow(
+            rank: i + 1,
+            item: item,
+            distance: DashboardMetric.distance.format(item.drivenKm, units),
+            fraction: peak <= 0 ? 0 : (item.drivenKm / peak).clamp(0.0, 1.0),
+            onTap: track == null || item.vehicleId.isEmpty
+                ? null
+                : () => track(item.vehicleId),
+          ),
+        if (data.sample != null) DashboardSampleNote(data.sample!),
       ],
     );
   }
 }
 
-class _TopAssetsList extends StatelessWidget {
-  const _TopAssetsList({required this.items});
-
-  final List<UserDashboardTopAssetItem> items;
-
-  @override
-  Widget build(BuildContext context) {
-    final maxKm = items.fold<double>(
-      0,
-      (max, item) => math.max(max, item.drivenKm),
-    );
-
-    return Column(
-      children: [
-        for (var index = 0; index < items.length; index++) ...[
-          _TopAssetRow(rank: index + 1, item: items[index], maxKm: maxKm),
-          if (index != items.length - 1)
-            const SizedBox(height: OpenVtsSpacing.sm),
-        ],
-      ],
-    );
-  }
-}
-
-class _TopAssetRow extends StatelessWidget {
-  const _TopAssetRow({
-    required this.rank,
-    required this.item,
-    required this.maxKm,
-  });
+class _AssetRow extends StatelessWidget {
+  const _AssetRow(
+      {required this.rank,
+      required this.item,
+      required this.distance,
+      required this.fraction,
+      required this.onTap});
 
   final int rank;
   final UserDashboardTopAssetItem item;
-  final double maxKm;
+  final String distance;
+  final double fraction;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final percent = (item.drivenKm / math.max(maxKm, 1)).clamp(0.0, 1.0);
-    final subtitle = [
-      if (item.plateNumber?.trim().isNotEmpty ?? false) item.plateNumber!,
-      if (item.imei.trim().isNotEmpty) item.imei,
-    ].join(' · ');
-
-    return Row(
+    final colors = Theme.of(context).colorScheme;
+    final names = <String>{
+      item.vehicleName.trim(),
+      item.plateNumber?.trim() ?? '',
+    }..remove('');
+    if (names.isEmpty) {
+      names.add(item.imei.isNotEmpty ? item.imei : item.vehicleId);
+    }
+    final label = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 30,
-          height: 30,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(OpenVtsRadius.sm),
-            border: Border.all(
-              color: Theme.of(context).colorScheme.outlineVariant,
-            ),
-          ),
-          child: Text(
-            '$rank',
-            style: OpenVtsTypography.meta.copyWith(
-              color: Theme.of(context).colorScheme.onSurface,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-        const SizedBox(width: OpenVtsSpacing.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      item.vehicleName.trim().isEmpty
-                          ? 'Vehicle ${item.vehicleId}'
-                          : item.vehicleName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: OpenVtsTypography.label.copyWith(
-                        color: Theme.of(context).colorScheme.onSurface,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: OpenVtsSpacing.sm),
-                  Text(
-                    userDashboardFormatDistance(item.drivenKm),
-                    style: OpenVtsTypography.meta.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-              if (subtitle.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: OpenVtsTypography.meta.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
-                child: LinearProgressIndicator(
-                  value: percent,
-                  minHeight: 7,
-                  color: OpenVtsColors.brandInk,
-                  backgroundColor: Theme.of(context).colorScheme.surface,
-                ),
-              ),
-            ],
-          ),
-        ),
+        Text(names.first,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: OpenVtsTypography.label.copyWith(
+                color: colors.onSurface, fontWeight: FontWeight.w600)),
+        if (names.length > 1)
+          Text(names.last,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: OpenVtsTypography.meta
+                  .copyWith(color: colors.onSurfaceVariant)),
       ],
     );
-  }
-}
-
-class _TopAssetsSkeleton extends StatelessWidget {
-  const _TopAssetsSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        const _SkeletonBlock(height: 40),
-        const SizedBox(height: OpenVtsSpacing.sm),
-        for (var index = 0; index < 5; index++) ...[
-          const _SkeletonBlock(height: 42),
-          if (index != 4) const SizedBox(height: OpenVtsSpacing.sm),
-        ],
-      ],
-    );
-  }
-}
-
-class _SkeletonBlock extends StatelessWidget {
-  const _SkeletonBlock({required this.height});
-
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
+    final value = Text(distance,
+        style: OpenVtsTypography.label
+            .copyWith(color: colors.onSurface, fontWeight: FontWeight.w700));
+    return Semantics(
+      button: onTap != null,
+      hint: onTap == null ? null : context.mobileText('Open map'),
+      child: InkWell(
         borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(spacing: 10, children: [
+            SizedBox(
+                width: 26,
+                child: Text(rank.toString().padLeft(2, '0'),
+                    style: OpenVtsTypography.meta.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w600))),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                  if (MediaQuery.textScalerOf(context).scale(14) > 18)
+                    Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [label, value])
+                  else
+                    Row(spacing: 8, children: [Expanded(child: label), value]),
+                  const SizedBox(height: 8),
+                  ExcludeSemantics(
+                    child: LinearProgressIndicator(
+                      value: fraction,
+                      minHeight: 4,
+                      borderRadius: BorderRadius.circular(4),
+                      backgroundColor: colors.surfaceContainerHighest,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ])),
+            if (onTap != null)
+              Icon(Icons.chevron_right_rounded,
+                  size: 17, color: colors.onSurfaceVariant),
+          ]),
+        ),
       ),
     );
   }

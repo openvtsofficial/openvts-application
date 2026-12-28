@@ -45,6 +45,173 @@ void main() {
   }
 
   _testWidgets(
+      'panning away during a slow selection keeps live data until the drawer closes',
+      (tester) async {
+    final harness = _Harness(LiveMapRoleConfig.user());
+    await harness.start(tester);
+    harness.scene();
+    const tick = Duration(milliseconds: 130);
+    await tester.pump(tick);
+    late void Function() release;
+    harness.dio.interceptors.insert(0,
+        InterceptorsWrapper(onRequest: (request, handler) {
+      if (request.uri.path.endsWith('/vehicles/1')) {
+        release = () => handler.next(request);
+      } else {
+        handler.next(request);
+      }
+    }));
+    final controller = harness.controller;
+    final initial = controller.state.telemetry.vehicles.single;
+    final request = controller.selectFleetVehicle(initial);
+    controller.setViewport([10, 20, 11, 21], 16);
+    await tester.pump(tick);
+    dynamic interest() => harness.socket.emitted
+        .lastWhere((entry) => entry.$1 == 'map:set-interest')
+        .$2;
+    expect(interest()['selectedId'], 1);
+    harness.socket.event('map:scene-delta', {
+      ...harness.envelope,
+      'baseSceneRevision': 1,
+      'sceneRevision': 2,
+      'removeIds': ['v:1'],
+      'upserts': [],
+    });
+    await tester.pump(tick);
+    expect(controller.state.telemetry.vehicles.single, same(initial));
+
+    // Offscreen fixes are independent of the visible scene. An older HTTP
+    // baseline arriving later must not move the selected vehicle backwards.
+    harness.socket.event('map:state', {
+      ...harness.envelope,
+      'sceneRevision': 2,
+      'sequence': 1,
+      'states': [
+        fleetWireVehicle(1, revision: 2, now: harness.now)..['latitude'] = 28.62
+      ],
+      'removeIds': [],
+    });
+    await tester.pump(tick);
+    expect(controller.state.telemetry.vehicles.single.latitude, 28.62);
+    release();
+    await _flush(tester);
+    expect((await request)?.latitude, 28.62);
+    expect(controller.state.telemetry.vehicles.single.latitude, 28.62);
+    await controller.selectFleetVehicle(null);
+    await tester.pump(tick);
+    expect(controller.state.telemetry.vehicles, isEmpty);
+    expect(interest()['selectedId'], isNull);
+  });
+
+  _testWidgets(
+      'selected vehicle gets motion detail ahead of batched directory metrics',
+      (tester) async {
+    final harness = _Harness(LiveMapRoleConfig.user());
+    await harness.start(tester);
+    harness.scene();
+    await tester.pump(const Duration(milliseconds: 130));
+    final controller = harness.controller;
+    final since = harness.now.toUtc().subtract(const Duration(minutes: 14));
+    harness.detail = {
+      'vehicleId': 1,
+      'imei': 'imei-1',
+      'bindingVersion': 1,
+      'serviceRevision': 1,
+      'metricsAvailable': false,
+      'telemetry': null,
+      'motionState': 'running',
+      'motionStateSince': since.toIso8601String(),
+    };
+    controller.setDirectoryVisible(true);
+    await _flush(tester);
+    controller.setVisibleRowIds(['1', '2']);
+    final selection = controller
+        .selectFleetVehicle(controller.state.telemetry.vehicles.single);
+    await _flush(tester);
+    await selection;
+    await tester.pump(const Duration(milliseconds: 210));
+    await _flush(tester);
+    final detail = harness.requests.last.queryParameters;
+    expect(detail['purpose'], 'detail');
+    expect(detail['ids'], '1');
+    final selected = controller.state.telemetry.vehicles.single;
+    expect(selected.motionState, 'running');
+    expect(selected.motionStateSince?.toUtc(), since);
+    expect(selected.distanceKm, isNull);
+    await tester.pump(const Duration(milliseconds: 210));
+    await _flush(tester);
+    expect(harness.requests.last.queryParameters['ids'], '2');
+    expect(
+        harness.requests.last.queryParameters.containsKey('purpose'), isFalse);
+    expect(controller.state.telemetry.vehicles.single.motionStateSince?.toUtc(),
+        since);
+  });
+
+  for (final sameScope in [true, false]) {
+    _testWidgets(
+        'resume after sharing revalidates selection only in its original scope '
+        '(same scope: $sameScope)', (tester) async {
+      final harness = _Harness(LiveMapRoleConfig.user());
+      await harness.start(tester);
+      harness.scene();
+      await tester.pump(const Duration(milliseconds: 130));
+      final controller = harness.controller;
+      final selection = controller
+          .selectFleetVehicle(controller.state.telemetry.vehicles.single);
+      await _flush(tester);
+      expect(await selection, isNotNull);
+      controller.setScreenVisible(false);
+      expect(controller.state.telemetry.vehicles, isEmpty);
+      controller.setScreenVisible(true);
+      await _flush(tester);
+      final resumed = harness.sockets.connections.last..connect();
+      resumed.event('map:open', {
+        ...fleetEnvelope(scene: 0, interest: 0),
+        if (!sameScope) 'scopeRevision': 'new-scope',
+      });
+      final interest = resumed.emitted
+          .lastWhere((entry) => entry.$1 == 'map:set-interest')
+          .$2;
+      expect(interest['selectedId'], sameScope ? 1 : null);
+      expect(controller.state.telemetry.vehicles, isEmpty);
+      await _flush(tester);
+      final reads = harness.requests
+          .where((request) => request.uri.path.endsWith('/map/v2/vehicles/1'));
+      expect(reads, hasLength(sameScope ? 2 : 1));
+      expect(controller.state.telemetry.vehicles.map((vehicle) => vehicle.id),
+          sameScope ? ['1'] : isEmpty);
+    });
+  }
+
+  _testWidgets('a scope reset cannot revive a pending selected vehicle',
+      (tester) async {
+    final harness = _Harness(LiveMapRoleConfig.admin());
+    await harness.start(tester);
+    harness.scene();
+    await tester.pump(const Duration(milliseconds: 130));
+    late RequestOptions options;
+    late RequestInterceptorHandler pending;
+    harness.dio.interceptors.insert(0,
+        InterceptorsWrapper(onRequest: (request, handler) {
+      options = request;
+      pending = handler;
+    }));
+    final controller = harness.controller;
+    final request = controller
+        .selectFleetVehicle(controller.state.telemetry.vehicles.single);
+    await _flush(tester);
+    harness.socket.event('map:scope-changed', {'scopeRevision': 'changed'});
+    expect(options.cancelToken!.isCancelled, isTrue);
+    pending.resolve(Response(requestOptions: options, statusCode: 200, data: {
+      'action': true,
+      'data': {'row': fleetDirectoryRow(1, now: harness.now)}
+    }));
+    await _flush(tester);
+    expect(await request, isNull);
+    expect(controller.state.telemetry.vehicles, isEmpty);
+  });
+
+  _testWidgets(
       'directory search is scoped, paged, and retains only the current page',
       (tester) async {
     final harness = _Harness(LiveMapRoleConfig.user());
@@ -346,14 +513,18 @@ class _Harness {
       if (request.uri.path.endsWith('/metrics')) {
         data = {
           'rows': [
-            {
-              'vehicleId': 1,
-              'imei': 'imei-1',
-              'bindingVersion': 999,
-              'serviceRevision': 1,
-              'metricsAvailable': true,
-              'telemetry': {'distanceToday': 99}
-            }
+            if (detail != null &&
+                request.queryParameters['purpose'] == 'detail')
+              detail!
+            else
+              {
+                'vehicleId': 1,
+                'imei': 'imei-1',
+                'bindingVersion': 999,
+                'serviceRevision': 1,
+                'metricsAvailable': true,
+                'telemetry': {'distanceToday': 99}
+              }
           ]
         };
       } else if (RegExp(r'/vehicles/\d+$').hasMatch(request.uri.path)) {
@@ -403,6 +574,7 @@ class _Harness {
   DateTime now = DateTime.now();
   bool holdDirectory = false;
   bool metadataOnly = false;
+  Map<String, dynamic>? detail;
   bool expireNextCursor = false;
   _Connection get socket => sockets.connections.first;
   Map<String, dynamic> get envelope => fleetEnvelope(

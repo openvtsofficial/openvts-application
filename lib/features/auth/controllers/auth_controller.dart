@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/access/home_navigation_cache.dart';
 import '../../../core/access/mobile_access.dart';
 import '../../../core/access/mobile_access_service.dart';
 import '../../../core/api/api_exception.dart';
@@ -28,37 +29,41 @@ final Provider<AuthService> authServiceProvider = Provider<AuthService>(
 );
 final StateNotifierProvider<AuthController, AuthState> authControllerProvider =
     StateNotifierProvider<AuthController, AuthState>(
-      (ref) => AuthController(
-        authService: ref.watch(authServiceProvider),
-        accessService: MobileAccessService(ref.watch(apiClientProvider)),
-        mobilePushController: ref.watch(mobilePushControllerProvider.notifier),
-        tokenStorage: ref.watch(tokenStorageProvider),
-        demoModeStore: ref.watch(demoModeStoreProvider),
-        demoSessionService: ref.watch(demoSessionServiceProvider),
-        appPreferencesCtrl: ref.watch(
-          appLocalizationPreferencesProvider.notifier,
-        ),
-      ),
-    );
+  (ref) => AuthController(
+    authService: ref.watch(authServiceProvider),
+    navigationCache: HomeNavigationCache(
+        ref.watch(localCacheProvider), ref.watch(apiBaseUrlProvider)),
+    accessService: MobileAccessService(ref.watch(apiClientProvider)),
+    mobilePushController: ref.watch(mobilePushControllerProvider.notifier),
+    tokenStorage: ref.watch(tokenStorageProvider),
+    demoModeStore: ref.watch(demoModeStoreProvider),
+    demoSessionService: ref.watch(demoSessionServiceProvider),
+    appPreferencesCtrl: ref.watch(
+      appLocalizationPreferencesProvider.notifier,
+    ),
+  ),
+);
 
 class AuthController extends StateNotifier<AuthState>
     with WidgetsBindingObserver {
   AuthController({
     required AuthService authService,
     MobileAccessService? accessService,
+    HomeNavigationCache? navigationCache,
     required MobilePushController mobilePushController,
     required TokenStorage tokenStorage,
     required DemoModeStore demoModeStore,
     required DemoSessionService demoSessionService,
     required AppLocalizationPreferencesController appPreferencesCtrl,
-  }) : _authService = authService,
-       _accessService = accessService,
-       _mobilePushController = mobilePushController,
-       _tokenStorage = tokenStorage,
-       _demoModeStore = demoModeStore,
-       _demoSessionService = demoSessionService,
-       _appPreferencesCtrl = appPreferencesCtrl,
-       super(const AuthState.initial()) {
+  })  : _authService = authService,
+        _accessService = accessService,
+        _navigationCache = navigationCache,
+        _mobilePushController = mobilePushController,
+        _tokenStorage = tokenStorage,
+        _demoModeStore = demoModeStore,
+        _demoSessionService = demoSessionService,
+        _appPreferencesCtrl = appPreferencesCtrl,
+        super(const AuthState.initial()) {
     WidgetsBinding.instance.addObserver(this);
     _removeSessionListener = _tokenStorage.listenToSession(
       _handleStoredSessionChanged,
@@ -69,6 +74,7 @@ class AuthController extends StateNotifier<AuthState>
     );
   }
   final AuthService _authService;
+  final HomeNavigationCache? _navigationCache;
   final MobileAccessService? _accessService;
   final MobilePushController _mobilePushController;
   final TokenStorage _tokenStorage;
@@ -96,20 +102,31 @@ class AuthController extends StateNotifier<AuthState>
     super.dispose();
   }
 
+  Future<CurrentUser> _verify(CurrentUser user) async {
+    // Both reads are scoped by the same stored session. Never publish one
+    // without the other, even if permission verification finishes first.
+    final access = _accessService;
+    if (access == null) return _authService.getProfile(user);
+    final results = await Future.wait([
+      _authService.getProfile(user),
+      access.loadAccess(user),
+    ]);
+    return results.first.copyWith(access: results.last.access);
+  }
+
   Future<void> refreshAccess() async {
     final user = state.user;
     if (!state.isRealSession ||
         user == null ||
         _accessService == null ||
+        state.checkingAccess ||
         _refreshingAccess) {
       return;
     }
     final generation = _generation;
     _refreshingAccess = true;
     try {
-      final verified = await _authService.getProfile(user);
-      if (!_valid(generation)) return;
-      final updated = await _accessService.loadAccess(verified);
+      final updated = await _verify(user);
       if (_valid(generation)) _setAuthenticated(updated);
     } catch (error) {
       if (!_valid(generation)) return;
@@ -142,7 +159,15 @@ class AuthController extends StateNotifier<AuthState>
   Future<void> restoreSession() async {
     final generation = ++_generation;
     state = const AuthState.loading();
-    await _restore(generation);
+    try {
+      await _restore(generation, preview: true);
+    } catch (error) {
+      // A locked or unavailable keystore must not hold the splash forever.
+      // Keep the saved session intact for the next launch.
+      if (_valid(generation)) {
+        _setUnauthenticated(errorMessage: _friendlyLoginError(error));
+      }
+    }
   }
 
   Future<void> login({
@@ -316,7 +341,7 @@ class AuthController extends StateNotifier<AuthState>
     );
   }
 
-  Future<void> _restore(int generation) async {
+  Future<void> _restore(int generation, {bool preview = false}) async {
     if (!_valid(generation)) return;
     final demo = _demoModeStore.cachedSession;
     if (_demoModeStore.isEnabled && demo != null) {
@@ -330,10 +355,13 @@ class AuthController extends StateNotifier<AuthState>
       _setUnauthenticated();
       return;
     }
+    if (preview) {
+      _setAuthenticated(
+          session.user.copyWith(access: const MobileAccess.unavailable()),
+          checkingAccess: true);
+    }
     try {
-      final profile = await _authService.getProfile(session.user);
-      if (!_valid(generation)) return;
-      final user = await _accessService?.loadAccess(profile) ?? profile;
+      final user = await _verify(session.user);
       if (!_valid(generation)) return;
       _setAuthenticated(user);
       // The current backend push-token table references User IDs, not Driver IDs.
@@ -361,9 +389,7 @@ class AuthController extends StateNotifier<AuthState>
         _setAuthenticated(
           session.user.copyWith(access: const MobileAccess.unavailable()),
         );
-        _mobilePushController.updateAuthenticationState(
-          isAuthenticated: session.role != UserRole.driver,
-        );
+        _mobilePushController.updateAuthenticationState(isAuthenticated: false);
         _appPreferencesCtrl.rehydrate();
       }
     }
@@ -426,8 +452,7 @@ class AuthController extends StateNotifier<AuthState>
       UserRole.superadmin => child == UserRole.admin,
       UserRole.admin => child == UserRole.team || child == UserRole.user,
       UserRole.team => child == UserRole.user,
-      UserRole.user =>
-        child == UserRole.subuser || child == UserRole.driver,
+      UserRole.user => child == UserRole.subuser || child == UserRole.driver,
       UserRole.subuser => false,
       UserRole.driver => false,
       UserRole.unknown => false,
@@ -523,7 +548,8 @@ class AuthController extends StateNotifier<AuthState>
   Future<String> resetPassword({
     required String token,
     required String newPassword,
-  }) => _authService.resetPassword(token: token, newPassword: newPassword);
+  }) =>
+      _authService.resetPassword(token: token, newPassword: newPassword);
   Future<void> enterDemo() async {
     final generation = ++_generation;
     state = const AuthState.loading();
@@ -561,7 +587,7 @@ class AuthController extends StateNotifier<AuthState>
     _appPreferencesCtrl.rehydrate();
   }
 
-  void _setAuthenticated(CurrentUser user) {
+  void _setAuthenticated(CurrentUser user, {bool checkingAccess = false}) {
     final active = _tokenStorage.cachedActiveSession;
     if (active == null ||
         active.user.id != user.id ||
@@ -570,7 +596,12 @@ class AuthController extends StateNotifier<AuthState>
       return;
     }
     _tokenStorage.publishVerifiedUser(user);
-    state = AuthState.authenticated(user);
+    if (user.accessLoaded) unawaited(_navigationCache?.remember(user));
+    state = AuthState.authenticated(user,
+        checkingAccess: checkingAccess,
+        previewRoutes: user.accessLoaded
+            ? const {}
+            : _navigationCache?.read(user) ?? const {});
   }
 
   void _setUnauthenticated({String? errorMessage}) {

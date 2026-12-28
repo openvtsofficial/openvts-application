@@ -76,4 +76,19 @@ void main() {
     expect(overview.diskTotalGb, closeTo(100.0, 0.01));
     expect(overview.diskLabel, 'C:');
   });
+
+  test('parses pending disk-pool estimates and keeps missing counters unknown',
+      () {
+    final overview = SuperadminServerOverview.fromJson(<String, dynamic>{
+      'diskPools': {
+        'backend': {'pendingRecordsEstimate': 48},
+        'listener': {'pendingRecordsEstimate': null},
+      },
+    });
+
+    expect(overview.backendPendingRecordsEstimate, 48);
+    expect(overview.listenerPendingRecordsEstimate, isNull);
+    expect(SuperadminServerOverview.fromJson({}).backendPendingRecordsEstimate,
+        isNull);
+  });
 }

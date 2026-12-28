@@ -62,9 +62,9 @@ class OpenVtsListPageHeaderCard extends StatelessWidget {
                 child: Text(
                   countLabel,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
-                  ),
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                      ),
                 ),
               ),
               const SizedBox(width: OpenVtsSpacing.sm),
@@ -101,12 +101,10 @@ class OpenVtsListPageCreateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final backgroundColor = isDark
-        ? OpenVtsColors.white
-        : OpenVtsColors.brandInk;
-    final foregroundColor = isDark
-        ? OpenVtsColors.brandInk
-        : OpenVtsColors.white;
+    final backgroundColor =
+        isDark ? OpenVtsColors.white : OpenVtsColors.brandInk;
+    final foregroundColor =
+        isDark ? OpenVtsColors.brandInk : OpenVtsColors.white;
     final borderColor = isDark ? OpenVtsColors.white : OpenVtsColors.brandInk;
 
     return ElevatedButton.icon(
@@ -557,7 +555,8 @@ class OpenVtsListPagePaginationFooter extends StatelessWidget {
                   icon: Icons.chevron_left_rounded,
                   onPressed: canPrev ? onPrev : null,
                 ),
-                Padding(
+                Flexible(
+                    child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: OpenVtsSpacing.sm,
                   ),
@@ -571,7 +570,7 @@ class OpenVtsListPagePaginationFooter extends StatelessWidget {
                       color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
-                ),
+                )),
                 OpenVtsListPagePageButton(
                   icon: Icons.chevron_right_rounded,
                   onPressed: canNext ? onNext : null,
@@ -682,8 +681,8 @@ class OpenVtsListPageOptionsSheet extends StatelessWidget {
                   child: Text(
                     title,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                          fontWeight: FontWeight.w700,
+                        ),
                   ),
                 ),
                 IconButton(
@@ -761,16 +760,10 @@ class OpenVtsListPageChoiceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final backgroundColor = selected
-        ? (isDark ? OpenVtsColors.darkSurface : OpenVtsColors.surfaceElevated)
-        : Colors.transparent;
-    final textColor = isDark
-        ? OpenVtsColors.darkTextPrimary
-        : OpenVtsColors.textPrimary;
-    final borderColor = isDark
-        ? OpenVtsColors.darkBorder
-        : OpenVtsColors.border;
+    final scheme = Theme.of(context).colorScheme;
+    final backgroundColor = selected ? scheme.primary : scheme.surface;
+    final textColor = selected ? scheme.onPrimary : scheme.onSurface;
+    final borderColor = selected ? scheme.primary : scheme.outlineVariant;
 
     return Material(
       color: backgroundColor,
@@ -779,7 +772,7 @@ class OpenVtsListPageChoiceChip extends StatelessWidget {
         onTap: onSelected,
         borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 34),
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(
             horizontal: OpenVtsSpacing.sm,
             vertical: OpenVtsSpacing.xs,
@@ -882,9 +875,7 @@ class OpenVtsListPageTheme {
   OpenVtsListPageTheme._();
 
   static Color softSurfaceColor(BuildContext context) {
-    return Theme.of(context).brightness == Brightness.dark
-        ? OpenVtsColors.darkSurface
-        : OpenVtsColors.background;
+    return Theme.of(context).colorScheme.surfaceContainer;
   }
 
   static Color softBorderColor(BuildContext context) {

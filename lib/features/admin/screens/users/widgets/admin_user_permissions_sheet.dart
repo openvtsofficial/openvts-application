@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../../core/access/report_catalog.dart';
+import '../../../../../l10n/app_localizations.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/helpers/toast_helper.dart';
 import '../../../../../shared/widgets/open_vts_button.dart';
@@ -17,10 +19,10 @@ class AdminUserPermissionsSheet extends StatelessWidget {
   final String userId;
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    controller: PrimaryScrollController.maybeOf(context),
-    padding: const EdgeInsets.all(16),
-    child: AdminUserPermissionsTab(userId: userId),
-  );
+        controller: PrimaryScrollController.maybeOf(context),
+        padding: const EdgeInsets.all(16),
+        child: AdminUserPermissionsTab(userId: userId),
+      );
 }
 
 class AdminUserPermissionsTab extends ConsumerWidget {
@@ -84,9 +86,18 @@ class AdminUserPermissionsTab extends ConsumerWidget {
             children: [
               for (final key in AdminUserPermissions.reportKeys)
                 SwitchListTile.adaptive(
-                  title: Text(_reportLabel(context, key)),
-                  value: draft.reports[key] == true,
-                  onChanged: state.saving || draft.features['reports'] != true
+                  title: Text(reportTitle(AppLocalizations.of(context), key)),
+                  subtitle: key == 'r12' &&
+                          draft.features['routeOptimization'] != true
+                      ? Text(context.mobileText('Operations'))
+                      : null,
+                  value: draft.reports[key] == true &&
+                      (key != 'r12' ||
+                          draft.features['routeOptimization'] == true),
+                  onChanged: state.saving ||
+                          draft.features['reports'] != true ||
+                          (key == 'r12' &&
+                              draft.features['routeOptimization'] != true)
                       ? null
                       : (enabled) => controller.setReport(key, enabled),
                 ),
@@ -135,28 +146,16 @@ class AdminUserPermissionsTab extends ConsumerWidget {
 }
 
 String _featureLabel(BuildContext context, String key) => switch (key) {
-  'dashboard' => context.mobileText('Dashboard'),
-  'maps' => context.mobileText('Maps'),
-  'landmarks' => context.mobileText('Landmarks'),
-  'shareTrackLink' => context.mobileText('Share tracking link'),
-  'routeOptimization' => context.mobileText('Operations'),
-  'support' => context.mobileText('Support'),
-  'transactions' => context.mobileText('Transactions'),
-  'notifications' => context.mobileText('Notifications'),
-  'vehicles' => context.mobileText('Vehicles'),
-  'accounts' => context.mobileText('Accounts'),
-  'reports' => context.mobileText('Reports'),
-  _ => key,
-};
-String _reportLabel(BuildContext context, String key) => switch (key) {
-  'distance' => context.mobileText('Distance'),
-  'driven' => context.mobileText('Driven'),
-  'overspeed' => context.mobileText('Overspeed'),
-  'geofence' => context.mobileText('Geofence'),
-  'sensor' => context.mobileText('Sensor'),
-  'alerts' => context.mobileText('Alerts'),
-  'logs' => context.mobileText('Logs'),
-  'timeline' => context.mobileText('Timeline'),
-  'details' => context.mobileText('Details'),
-  _ => key,
-};
+      'dashboard' => context.mobileText('Dashboard'),
+      'maps' => context.mobileText('Maps'),
+      'landmarks' => context.mobileText('Landmarks'),
+      'shareTrackLink' => context.mobileText('Share tracking link'),
+      'routeOptimization' => context.mobileText('Operations'),
+      'support' => context.mobileText('Support'),
+      'transactions' => context.mobileText('Transactions'),
+      'notifications' => context.mobileText('Notifications'),
+      'vehicles' => context.mobileText('Vehicles'),
+      'accounts' => context.mobileText('Accounts'),
+      'reports' => context.mobileText('Reports'),
+      _ => key,
+    };

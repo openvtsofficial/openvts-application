@@ -10,6 +10,7 @@ import 'core/notifications/mobile_push_navigation.dart';
 import 'core/notifications/mobile_push_service.dart';
 import 'core/providers/app_preferences_provider.dart';
 import 'core/providers/core_providers.dart';
+import 'core/providers/network_status.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/open_vts_theme.dart';
 import 'features/auth/controllers/auth_controller.dart';
@@ -45,7 +46,8 @@ class App extends ConsumerWidget {
         builder: (context, child) {
           return Directionality(
             textDirection: prefs.textDirection,
-            child: AppEntry(child: child ?? const SizedBox.shrink()),
+            child: NetworkStatus(
+                child: AppEntry(child: child ?? const SizedBox.shrink())),
           );
         },
       ),
@@ -72,6 +74,11 @@ class _MobilePushLifecycleScopeState
   @override
   void initState() {
     super.initState();
+    // Start the encrypted read while Flutter builds the initial route.
+    // restoreSession shares this future and handles any storage failure.
+    if (!ref.read(demoModeStoreProvider).isEnabled) {
+      ref.read(tokenStorageProvider).hydrateCache().ignore();
+    }
     _mobilePushNavigation = MobilePushNavigation(ref);
     _mobilePushService = ref.read(mobilePushServiceProvider)
       ..setNavigationHandler(_mobilePushNavigation.handleNotificationTap)
@@ -96,13 +103,13 @@ class _MobilePushLifecycleScopeState
         final authState = ref.read(authControllerProvider);
         final controller = ref.read(mobilePushControllerProvider.notifier);
         controller.updateAuthenticationState(
-          isAuthenticated: authState.isRealSession,
+          isAuthenticated: authState.hasVerifiedAccess,
         );
         // Hydrate cached push state only. Do not trigger remote config
         // fetches or token registration at cold startup — those are gated
         // and performed only after auth/session restore when allowed.
         unawaited(controller.initializeAfterAppStart());
-        if (authState.isRealSession) {
+        if (authState.hasVerifiedAccess) {
           unawaited(
             _mobilePushNavigation.consumePendingNotificationTapIfPossible(),
           );
@@ -125,7 +132,7 @@ class _MobilePushLifecycleScopeState
     ref.listen<AuthState>(authControllerProvider, (previous, next) {
       final controller = ref.read(mobilePushControllerProvider.notifier);
       controller.updateAuthenticationState(
-        isAuthenticated: next.isRealSession,
+        isAuthenticated: next.hasVerifiedAccess,
       );
 
       if (_shouldRegisterForAuthChange(previous, next)) {
@@ -135,7 +142,7 @@ class _MobilePushLifecycleScopeState
           unawaited(controller.registerTokenForCurrentSession());
         }
       }
-      if (next.isRealSession) {
+      if (next.hasVerifiedAccess) {
         unawaited(
           _mobilePushNavigation.consumePendingNotificationTapIfPossible(),
         );
@@ -149,23 +156,23 @@ class _MobilePushLifecycleScopeState
     final authState = ref.read(authControllerProvider);
     final controller = ref.read(mobilePushControllerProvider.notifier);
     controller.updateAuthenticationState(
-      isAuthenticated: authState.isRealSession,
+      isAuthenticated: authState.hasVerifiedAccess,
     );
 
     // Resume path must not await network work and should only attempt
     // fire-and-forget registration when cached gating allows it.
-    if (authState.isRealSession &&
+    if (authState.hasVerifiedAccess &&
         controller.shouldAttemptBackgroundRegistration) {
       unawaited(controller.registerTokenForCurrentSession());
     }
   }
 
   bool _shouldRegisterForAuthChange(AuthState? previous, AuthState next) {
-    if (!next.isRealSession) {
+    if (!next.hasVerifiedAccess) {
       return false;
     }
 
-    return previous?.isRealSession != true ||
+    return previous?.hasVerifiedAccess != true ||
         previous?.user?.id != next.user?.id ||
         previous?.activeRole != next.activeRole;
   }

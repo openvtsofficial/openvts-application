@@ -31,15 +31,18 @@ import 'package:open_vts/shared/widgets/open_vts_searchable_dropdown.dart';
 Map<String, dynamic> _subPermissions({
   bool dashboard = true,
   List<String> disabled = const [],
-}) => {
-  'availableFeatures': {
-    for (final key in MobileAccess.userFeatures)
-      key: key == 'dashboard' ? dashboard : true,
-  },
-  'availableReports': {for (final key in MobileAccess.userReports) key: true},
-  'disabledFeatures': disabled,
-  'disabledReports': <String>[],
-};
+}) =>
+    {
+      'availableFeatures': {
+        for (final key in MobileAccess.userFeatures)
+          key: key == 'dashboard' ? dashboard : true,
+      },
+      'availableReports': {
+        for (final key in MobileAccess.userReports) key: true
+      },
+      'disabledFeatures': disabled,
+      'disabledReports': <String>[],
+    };
 
 final _catalog = {
   'features': [
@@ -73,12 +76,15 @@ final _catalog = {
   ],
 };
 AdminTeamPermissionSnapshot _teamPermissions() =>
-    AdminTeamPermissionSnapshot.fromJson(_catalog, {
-      'member': {'id': '7'},
-      'grants': [
-        {'permissionSlug': 'notify.view', 'scope': 'OWN'},
-      ],
-    }, '7');
+    AdminTeamPermissionSnapshot.fromJson(
+        _catalog,
+        {
+          'member': {'id': '7'},
+          'grants': [
+            {'permissionSlug': 'notify.view', 'scope': 'OWN'},
+          ],
+        },
+        '7');
 
 class _SubService extends UserSubUserService {
   _SubService() : super(ApiClient(Dio()));
@@ -149,20 +155,20 @@ class _TeamService extends AdminTeamDetailsService {
 
 class _Auth extends StateNotifier<AuthState> implements AuthController {
   _Auth(UserRole role)
-    : super(
-        AuthState.authenticated(
-          CurrentUser(
-            id: '11',
-            name: 'Manager',
-            email: '',
-            role: role,
-            access: const MobileAccess(
-              loaded: true,
-              features: {'accounts': true},
+      : super(
+          AuthState.authenticated(
+            CurrentUser(
+              id: '11',
+              name: 'Manager',
+              email: '',
+              role: role,
+              access: const MobileAccess(
+                loaded: true,
+                features: {'accounts': true},
+              ),
             ),
           ),
-        ),
-      );
+        );
   void account(String id, {bool accounts = true}) =>
       state = AuthState.authenticated(
         CurrentUser(
@@ -178,22 +184,22 @@ class _Auth extends StateNotifier<AuthState> implements AuthController {
 }
 
 Widget _app(Widget child, List<Override> overrides) => ProviderScope(
-  overrides: [
-    appDateFormatterProvider.overrideWithValue(
-      const AppDateFormatter(
-        datePattern: 'yyyy-MM-dd',
-        use24Hour: true,
-        timezone: 'UTC',
+      overrides: [
+        appDateFormatterProvider.overrideWithValue(
+          const AppDateFormatter(
+            datePattern: 'yyyy-MM-dd',
+            use24Hour: true,
+            timezone: 'UTC',
+          ),
+        ),
+        ...overrides,
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: SingleChildScrollView(child: child)),
       ),
-    ),
-    ...overrides,
-  ],
-  child: MaterialApp(
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
-    supportedLocales: AppLocalizations.supportedLocales,
-    home: Scaffold(body: SingleChildScrollView(child: child)),
-  ),
-);
+    );
 
 void main() {
   test(
@@ -213,7 +219,7 @@ void main() {
   test('Malformed or incomplete inherited permissions fail closed', () {
     expect(() => UserSubUserPermissions.fromJson({}), throwsFormatException);
     final raw = _subPermissions();
-    (raw['availableReports'] as Map).remove('details');
+    (raw['availableReports'] as Map).remove('r03');
     expect(() => UserSubUserPermissions.fromJson(raw), throwsFormatException);
     expect(
       () => UserSubUserPermissions.fromJson({
@@ -232,7 +238,7 @@ void main() {
       await controller.load();
       final first = controller.save(
         disabledFeatures: ['maps'],
-        disabledReports: ['distance'],
+        disabledReports: ['r01'],
       );
       expect(
         await controller.save(disabledFeatures: [], disabledReports: []),
@@ -243,7 +249,7 @@ void main() {
       service.pendingSave!.complete({
         ..._subPermissions(),
         'disabledFeatures': ['maps', 'workflow'],
-        'disabledReports': ['distance'],
+        'disabledReports': ['r01'],
       });
       expect(await first, true);
     },
@@ -327,10 +333,13 @@ void main() {
   );
   test('Team permission response verifies target member and valid catalog', () {
     expect(
-      () => AdminTeamPermissionSnapshot.fromJson(_catalog, {
-        'member': {'id': 'wrong'},
-        'grants': [],
-      }, '7'),
+      () => AdminTeamPermissionSnapshot.fromJson(
+          _catalog,
+          {
+            'member': {'id': 'wrong'},
+            'grants': [],
+          },
+          '7'),
       throwsFormatException,
     );
     expect(
@@ -532,9 +541,8 @@ void main() {
       final global = picker.options
           .singleWhere((option) => option.value == 'TENANT')
           .label;
-      final trigger = find
-          .descendant(of: field, matching: find.byType(InkWell))
-          .first;
+      final trigger =
+          find.descendant(of: field, matching: find.byType(InkWell)).first;
       await Scrollable.ensureVisible(tester.element(trigger), alignment: 0.1);
       await tester.pumpAndSettle();
       await tester.tap(trigger);

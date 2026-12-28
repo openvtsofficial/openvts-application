@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/error_mapper.dart';
+import '../../../core/utils/date_time_formatter.dart';
 import '../../../shared/helpers/mobile_text.dart';
 import '../../../shared/helpers/validation_localizations.dart';
 import '../controllers/driver_actions_controller.dart';
@@ -182,9 +183,8 @@ class _DriverUploadSheetState extends ConsumerState<_DriverUploadSheet> {
                           child: Text(context.mobileText('Other document')),
                         ),
                       ],
-                      onChanged: _busy
-                          ? null
-                          : (v) => setState(() => _proofType = v!),
+                      onChanged:
+                          _busy ? null : (v) => setState(() => _proofType = v!),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
@@ -207,9 +207,8 @@ class _DriverUploadSheetState extends ConsumerState<_DriverUploadSheet> {
                             ),
                           ),
                       ],
-                      onChanged: _busy
-                          ? null
-                          : (v) => setState(() => _stopId = v!),
+                      onChanged:
+                          _busy ? null : (v) => setState(() => _stopId = v!),
                     ),
                   ] else if (types != null)
                     types.when(
@@ -249,7 +248,8 @@ class _DriverUploadSheetState extends ConsumerState<_DriverUploadSheet> {
                               onChanged: _busy
                                   ? null
                                   : (v) => setState(() => _documentType = v),
-                              validator: context.localizedValidator((v) => v == null ? 'Select a document type.' : null),
+                              validator: context.localizedValidator((v) =>
+                                  v == null ? 'Select a document type.' : null),
                             ),
                     ),
                   const SizedBox(height: 12),
@@ -262,7 +262,10 @@ class _DriverUploadSheetState extends ConsumerState<_DriverUploadSheet> {
                           ? context.mobileText('Title (optional)')
                           : context.mobileText('Document title'),
                     ),
-                    validator: context.localizedValidator((v) => !_proof && (v?.trim().length ?? 0) < 2 ? 'Enter at least 2 characters.' : null),
+                    validator: context.localizedValidator((v) =>
+                        !_proof && (v?.trim().length ?? 0) < 2
+                            ? 'Enter at least 2 characters.'
+                            : null),
                   ),
                   TextFormField(
                     controller: _note,
@@ -295,14 +298,13 @@ class _DriverUploadSheetState extends ConsumerState<_DriverUploadSheet> {
                       label: Text(
                         _expiry == null
                             ? context.mobileText('Expiry date (optional)')
-                            : 'Expires ${_expiry!.year}-${_expiry!.month.toString().padLeft(2, '0')}-${_expiry!.day.toString().padLeft(2, '0')}',
+                            : 'Expires ${const DateTimeFormatter().formatDate(_expiry!)}',
                       ),
                     ),
                     if (_expiry != null)
                       TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() => _expiry = null),
+                        onPressed:
+                            _busy ? null : () => setState(() => _expiry = null),
                         child: Text(context.mobileText('Clear expiry date')),
                       ),
                   ],

@@ -3,19 +3,19 @@ import 'package:flutter/material.dart';
 class OpenVtsColors {
   const OpenVtsColors._();
 
-  static const brandInk = Color(0xFF141414);
-  static const brandInkSoft = Color(0xFF1D1D1D);
+  static const brandInk = Color(0xFF000000);
+  static const brandInkSoft = Color(0xFF1A1A1A);
   static const white = Color(0xFFFFFFFF);
 
-  static const background = Color(0xFFFAFAFA);
-  static const surface = Color(0xFFF4F4F4);
+  static const background = Color(0xFFF2F2F2);
+  static const surface = Color(0xFFF2F2F2);
   static const surfaceElevated = Color(0xFFFFFFFF);
-  static const border = Color(0xFFE5E5E5);
-  static const divider = Color(0xFFD4D4D4);
+  static const border = Color(0xFFD9D9D9);
+  static const divider = Color(0xFFD9D9D9);
 
-  static const textPrimary = Color(0xFF141414);
+  static const textPrimary = Color(0xFF0F0F0F);
   static const textSecondary = Color(0xFF666666);
-  static const textTertiary = Color(0xFF767676);
+  static const textTertiary = Color(0xFF666666);
 
   // Status meaning comes from labels/icons, never a hue. This mid-gray remains
   // readable against both black and white for legacy status foregrounds.
@@ -24,13 +24,13 @@ class OpenVtsColors {
   static const error = Color(0xFF767676);
   static const info = Color(0xFF767676);
 
-  static const darkBackground = Color(0xFF000000);
-  static const darkSurface = Color(0xFF0B0B0B);
-  static const darkSurfaceElevated = Color(0xFF111111);
-  static const darkBorder = Color(0x1FFFFFFF);
+  static const darkBackground = Color(0xFF0F0F0F);
+  static const darkSurface = Color(0xFF1A1A1A);
+  static const darkSurfaceElevated = Color(0xFF333333);
+  static const darkBorder = Color(0xFF333333);
   static const darkBorderStrong = Color(0x3DFFFFFF);
   static const darkTextPrimary = Color(0xFFFFFFFF);
-  static const darkTextSecondary = Color(0xB3FFFFFF);
+  static const darkTextSecondary = Color(0xFFD9D9D9);
   static const darkTextTertiary = Color(0x99FFFFFF);
 
   /// Paint-time treatment for app imagery; original media and stored colors

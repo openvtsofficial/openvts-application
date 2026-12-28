@@ -175,9 +175,17 @@ class _UserRecentAlertsWidgetState
       ),
     );
     _isRequestInFlight = state.isLoading;
+    final data = state.valueOrNull;
     return UserDashboardWidgetCard(
-      title: widget.config.title,
-      icon: Icons.notifications_active_outlined,
+      trailing: data == null
+          ? null
+          : UserDashboardVehicleSelector(
+              compact: true,
+              vehicles: data.vehicles,
+              value: _validatedVehicleId(data.vehicles),
+              sampled: data.page.sample != null,
+              onChanged: _changeVehicle),
+      title: context.mobileText('Recent Alerts'),
       isLoading: state.isLoading,
       onRefresh: () => _reload(forceRefresh: true),
       child: _buildBody(state),
@@ -204,18 +212,12 @@ class _UserRecentAlertsWidgetState
       return const _RecentAlertsSkeleton();
     }
 
-    final selectedVehicleId = _validatedVehicleId(data.vehicles);
     final items = data.page.items;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        UserDashboardVehicleSelector(
-          vehicles: data.vehicles,
-          value: selectedVehicleId,
-          onChanged: _changeVehicle,
-        ),
-        const SizedBox(height: OpenVtsSpacing.sm),
+        if (data.page.sample != null) DashboardSampleNote(data.page.sample!),
         if (items.isEmpty)
           UserDashboardWidgetEmpty(
             message: context.mobileText('No recent alerts.'),

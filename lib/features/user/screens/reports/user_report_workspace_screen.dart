@@ -1,609 +1,549 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/theme/open_vts_colors.dart';
-import '../../../../core/theme/open_vts_radius.dart';
-import '../../../../core/theme/open_vts_spacing.dart';
-import '../../../../core/theme/open_vts_typography.dart';
+import '../../../../core/utils/date_time_formatter.dart';
 import '../../../../shared/helpers/mobile_text.dart';
-import '../../../../shared/widgets/open_vts_button.dart';
+import '../../../../shared/helpers/widget_localizations.dart';
+import '../../../../shared/widgets/open_vts_date_time_range_selector.dart';
 import '../../../../shared/widgets/open_vts_page_scaffold.dart';
-import '../../../auth/controllers/auth_controller.dart';
-import '../../controllers/user_providers.dart';
-import '../../controllers/user_report_workspace_notifier.dart';
+import '../../controllers/user_report_controller.dart';
 import '../../models/user_report_model.dart';
-import '../../models/user_report_state.dart';
-import '../../services/user_report_export_service.dart';
-import 'widgets/filters/user_report_date_control.dart';
-import 'widgets/filters/user_report_filters.dart';
-import 'widgets/filters/user_report_vehicle_scope_selector.dart';
-import 'widgets/results/user_alerts_report_result.dart';
-import 'widgets/results/user_details_report_result.dart';
-import 'widgets/results/user_distance_report_result.dart';
-import 'widgets/results/user_driven_report_result.dart';
-import 'widgets/results/user_geofence_report_result.dart';
-import 'widgets/results/user_logs_report_result.dart';
-import 'widgets/results/user_overspeed_report_result.dart';
-import 'widgets/results/user_sensor_report_result.dart';
-import 'widgets/results/user_timeline_report_result.dart';
-import 'widgets/user_report_state_views.dart';
-
-final _workspaceProvider = StateNotifierProvider.family.autoDispose<
-    UserReportWorkspaceNotifier,
-    UserReportWorkspaceState,
-    UserReportKey>((ref, key) {
-  final ctrl = ref.watch(userReportControllerProvider);
-  return UserReportWorkspaceNotifier(initialKey: key, controller: ctrl);
-});
+import 'report_choice_sheet.dart';
+import 'report_jobs.dart';
 
 class UserReportWorkspaceScreen extends ConsumerWidget {
   const UserReportWorkspaceScreen({required this.reportKey, super.key});
-
   final UserReportKey reportKey;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authControllerProvider).user;
-    if (user == null || !user.access.canReport(user.role, reportKey.apiValue)) {
+    final l = context.widgetL10n;
+    if (!ref.watch(allowedReportsProvider).contains(reportKey)) {
       return OpenVtsPageScaffold(
-        title: context.mobileText('Reports'),
-        body: Center(
-          child: Text(
-            context.mobileText(
-              'This report is not available for your account.',
-            ),
-          ),
-        ),
-      );
+          title: l.reportsTitle,
+          body: Center(
+              child: Text(context.mobileText(
+                  'This report is not available for your account.'))));
     }
-    final state = ref.watch(_workspaceProvider(reportKey));
-    final notifier = ref.read(_workspaceProvider(reportKey).notifier);
-    final title = _titleForKey(reportKey);
-
-    return OpenVtsPageScaffold(
-      title: title,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(OpenVtsSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Filter card
-            _FilterSection(state: state, notifier: notifier),
-            const SizedBox(height: OpenVtsSpacing.md),
-            // Actions
-            _ActionRow(state: state, notifier: notifier),
-            const SizedBox(height: OpenVtsSpacing.md),
-            // Result area
-            _ResultArea(state: state, notifier: notifier),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _titleForKey(UserReportKey key) {
-    return switch (key) {
-      UserReportKey.distance => 'Distance',
-      UserReportKey.driven => 'Driven Days',
-      UserReportKey.details => 'Vehicle Details',
-      UserReportKey.overspeed => 'Overspeed',
-      UserReportKey.geofence => 'Geofence',
-      UserReportKey.alerts => 'Alerts',
-      UserReportKey.sensor => 'Sensor',
-      UserReportKey.logs => 'Device Logs',
-      UserReportKey.timeline => 'Timeline',
-    };
+    final controller = ref.watch(userReportControllerProvider);
+    return _Workspace(reportKey, controller,
+        key: ValueKey((reportKey, controller)));
   }
 }
 
-class _FilterSection extends StatelessWidget {
-  const _FilterSection({required this.state, required this.notifier});
-  final UserReportWorkspaceState state;
-  final UserReportWorkspaceNotifier notifier;
+class _Workspace extends StatefulWidget {
+  const _Workspace(this.report, this.controller, {super.key});
+  final UserReportKey report;
+  final UserReportController controller;
+  @override
+  State<_Workspace> createState() => _FormState();
+}
+
+class _FormState extends State<_Workspace> {
+  UserReportKey get report => widget.report;
+  bool get logs => report == UserReportKey.r08;
+  bool get activity => report == UserReportKey.r11;
+  bool get sensors => report == UserReportKey.r06;
+  bool get places => report == UserReportKey.r03;
+  DateTime start = DateUtils.dateOnly(DateTime.now()),
+      end = DateUtils.dateOnly(DateTime.now());
+  bool busy = false,
+      timed = false,
+      daily = false,
+      failed = false,
+      optionsError = false,
+      selecting = false;
+  TimeOfDay low = const TimeOfDay(hour: 8, minute: 0),
+      high = const TimeOfDay(hour: 18, minute: 0);
+  String mode = 'single';
+  Json? options;
+  List<Json> vehicles = [], selection = [];
+  int revision = 0;
+  final numbers = <String, String>{};
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final key = state.reportKey;
-    final errors = state.validationErrors;
-    final isGenerating = state.genStatus == ReportGenStatus.loading;
+  void initState() {
+    super.initState();
+    defaults();
+  }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(OpenVtsRadius.lg),
-        border: Border.all(
-          color: isDark ? OpenVtsColors.darkBorder : OpenVtsColors.border,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OpenVtsSpacing.sm,
-              OpenVtsSpacing.sm,
-              OpenVtsSpacing.sm,
-              0,
-            ),
-            child: Text(
-              context.mobileText('Filters'),
-              style: OpenVtsTypography.label.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.all(OpenVtsSpacing.sm),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Vehicle scope — with loading / error / empty states
-                _OptionsWrapper(
-                  state: state,
-                  notifier: notifier,
-                  isDark: isDark,
-                  reportKey: key,
-                  isGenerating: isGenerating,
-                  scopeError: errors['scope'],
-                ),
-                const SizedBox(height: OpenVtsSpacing.sm),
-                // Date range
-                UserReportDateControl(
-                  reportKey: key,
-                  dateRange: state.dateRange,
-                  onChanged: notifier.setDateRange,
-                  disabled: isGenerating || state.isLoadingOptions,
-                  startError: errors['startDate'],
-                  endError: errors['endDate'],
-                  rangeError: errors['dateRange'],
-                ),
-                // Per-report filters
-                if (_hasExtraFilters(key)) ...[
-                  const SizedBox(height: OpenVtsSpacing.sm),
-                  _ExtraFilters(
-                    state: state,
-                    notifier: notifier,
-                    disabled: isGenerating || state.isLoadingOptions,
-                  ),
-                ],
+  void defaults() {
+    start = end = DateUtils.dateOnly(DateTime.now());
+    low = const TimeOfDay(hour: 8, minute: 0);
+    high = const TimeOfDay(hour: 18, minute: 0);
+    timed = daily = failed = optionsError = false;
+    mode = 'single';
+    vehicles = [];
+    selection = [];
+    numbers
+      ..clear()
+      ..addAll({
+        'speedLimit': '80',
+        'poiRadius': '100',
+        for (final entry in ReportInput.qualityLimits.entries)
+          entry.key: entry.value.$1.toString()
+      });
+    revision++;
+  }
+
+  void clearScope() {
+    vehicles = [];
+    if (sensors) selection = [];
+    numbers.removeWhere(
+        (name, _) => name.startsWith('low-') || name.startsWith('high-'));
+    failed = optionsError = false;
+  }
+
+  Json? get scope {
+    if (activity) return null;
+    if (mode == 'all') return {'mode': mode};
+    if (vehicles.isEmpty) return null;
+    return {
+      'mode': mode,
+      if (mode == 'multiple')
+        'vehicleIds': [for (final row in vehicles) row['id'].toString()]
+      else if (mode == 'group')
+        'groupId': vehicles.first['id'].toString()
+      else
+        'vehicleId': vehicles.first['id'].toString()
+    };
+  }
+
+  String hm(TimeOfDay time) =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+  num? number(String field) =>
+      num.tryParse((numbers[field] ?? '').trim().replaceAll(',', '.'));
+  ReportInput get input => ReportInput(
+          report: report,
+          start: start,
+          end: end,
+          timed: timed,
+          scope: scope,
+          filters: {
+            if (daily) ...{'dailyStart': hm(low), 'dailyEnd': hm(high)},
+            if (activity)
+              'userScope': selection.isEmpty
+                  ? {'mode': 'self'}
+                  : selection.first['id'] == '*'
+                      ? {'mode': 'all'}
+                      : {
+                          'mode': 'selected',
+                          'userIds': [for (final user in selection) user['id']]
+                        },
+            if (places) ...{
+              'landmarkKeys': [for (final row in selection) row['key']],
+              'poiRadius': number('poiRadius')
+            },
+            if (report == UserReportKey.r04 || report == UserReportKey.r10)
+              'speedLimit': number('speedLimit'),
+            if (sensors)
+              'selections': [
+                for (final row in selection)
+                  {
+                    'id': row['id'],
+                    'updatedAt': row['updatedAt'],
+                    for (final field in ['low', 'high'])
+                      if ((numbers['$field-${row['id']}'] ?? '')
+                          .trim()
+                          .isNotEmpty)
+                        field: number('$field-${row['id']}') ?? double.nan,
+                  }
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+            if (report == UserReportKey.r09)
+              for (final name in ReportInput.qualityLimits.keys)
+                name: number(name),
+          });
 
-  bool _hasExtraFilters(UserReportKey key) {
-    return key != UserReportKey.distance &&
-        key != UserReportKey.driven &&
-        key != UserReportKey.details;
-  }
-}
-
-/// Renders the vehicle-scope selector with proper loading, error, empty, and
-/// success states. This is where the "All 0 vehicles" bug was manifested.
-class _OptionsWrapper extends StatelessWidget {
-  const _OptionsWrapper({
-    required this.state,
-    required this.notifier,
-    required this.isDark,
-    required this.reportKey,
-    required this.isGenerating,
-    this.scopeError,
-  });
-
-  final UserReportWorkspaceState state;
-  final UserReportWorkspaceNotifier notifier;
-  final bool isDark;
-  final UserReportKey reportKey;
-  final bool isGenerating;
-  final String? scopeError;
-
-  @override
-  Widget build(BuildContext context) {
-    // Case 1: still loading options for the first time.
-    if (state.isLoadingOptions && state.options == null) {
-      return _OptionsLoading(isDark: isDark);
+  Future<void> chooseVehicles() async {
+    final l = context.widgetL10n;
+    setState(() {
+      selecting = true;
+      optionsError = false;
+    });
+    try {
+      options ??= await widget.controller.options(report);
+      if (!mounted) return;
+      setState(() => selecting = false);
+      final group = mode == 'group', multi = mode == 'multiple';
+      final result = await pickReportItems(context,
+          title: group
+              ? l.reportsScopeSelectGroup
+              : multi
+                  ? l.reportsScopeSelectVehicles
+                  : l.reportsScopeSelectVehicle,
+          items: objects(options![group ? 'groups' : 'vehicles']),
+          max: multi ? null : 1,
+          selected: vehicles);
+      if (result != null && mounted) {
+        setState(() {
+          clearScope();
+          vehicles = result;
+        });
+      }
+    } catch (_) {
+      options = null;
+      if (mounted) setState(() => optionsError = true);
+    } finally {
+      if (mounted) setState(() => selecting = false);
     }
+  }
 
-    // Case 2: options failed to load and we have no cached options.
-    if (state.optionsError != null && state.options == null) {
-      return _OptionsError(
-        message: context.mobileText(state.optionsError!),
-        onRetry: notifier.refreshOptions,
-        isDark: isDark,
-      );
+  Future<void> chooseMore() async {
+    final l = context.widgetL10n;
+    final result = await pickReportItems(context,
+        title: activity
+            ? l.users
+            : places
+                ? l.jobPlaces
+                : l.jobSensor,
+        search: (q, after, stop) => widget.controller
+            .lookup(report, q, scope: scope, after: after, stop: stop),
+        selected: selection,
+        max: places
+            ? 50
+            : sensors
+                ? 64
+                : 1000,
+        users: activity,
+        sensors: sensors);
+    if (result == null || !mounted) return;
+    setState(() {
+      selection = result;
+      if (sensors) {
+        numbers.removeWhere((name, _) =>
+            name.contains('-') &&
+            !result.any((row) => name.endsWith('-${row['id']}')));
+      }
+    });
+  }
+
+  Future<void> changeTime(bool first) async {
+    final t =
+        await showTimePicker(context: context, initialTime: first ? low : high);
+    if (t != null && mounted) {
+      setState(() {
+        if (first) {
+          low = t;
+        } else {
+          high = t;
+        }
+      });
     }
+  }
 
-    final options =
-        state.options ?? const UserReportOptions(vehicles: [], groups: []);
-
-    // Case 3: options loaded but authenticated user has no assigned vehicles.
-    if (options.vehicles.isEmpty && !state.isLoadingOptions) {
-      return _OptionsEmpty(isDark: isDark, onRetry: notifier.refreshOptions);
+  Future<void> generate() async {
+    if (busy || selecting || !input.valid) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      final job = await widget.controller.create(input);
+      if (mounted) await openReport(context, job);
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
-
-    // Case 4: options loaded with vehicles — render the selector.
-    return UserReportVehicleScopeSelector(
-      scope: state.scope,
-      options: options,
-      onScopeChanged: notifier.setScope,
-      forceSingle: reportKey.requiresSingleVehicle,
-      disabled: isGenerating,
-      error: scopeError,
-    );
   }
-}
 
-class _OptionsLoading extends StatelessWidget {
-  const _OptionsLoading({required this.isDark});
-  final bool isDark;
+  Widget numeric(String field, String label,
+      {String? hint, bool decimal = false}) {
+    return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: TextFormField(
+            key: ValueKey((revision, field)),
+            initialValue: numbers[field],
+            keyboardType: TextInputType.numberWithOptions(
+                decimal: decimal, signed: field.contains('-')),
+            decoration: InputDecoration(
+                labelText: label, helperText: hint, helperMaxLines: 2),
+            onChanged: (v) => setState(() => numbers[field] = v)));
+  }
+
+  Widget picker(String label, String text, IconData icon, VoidCallback? tap) =>
+      Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(
+                  side: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant),
+                  borderRadius: BorderRadius.circular(12)),
+              leading: Icon(icon, size: 22),
+              title: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: text == label ? null : Text(label),
+              trailing: const Icon(Icons.expand_more_rounded),
+              enabled: tap != null,
+              onTap: tap));
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: OpenVtsSpacing.sm,
-        vertical: 14,
-      ),
-      decoration: BoxDecoration(
-        color: isDark ? OpenVtsColors.darkSurface : OpenVtsColors.surface,
-        borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-        border: Border.all(
-          color: isDark ? OpenVtsColors.darkBorder : OpenVtsColors.border,
-        ),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: isDark
-                  ? OpenVtsColors.darkTextSecondary
-                  : OpenVtsColors.textSecondary,
-            ),
-          ),
-          const SizedBox(width: OpenVtsSpacing.sm),
-          Text(
-            context.mobileText('Loading vehicles…'),
-            style: OpenVtsTypography.body.copyWith(
-              color: isDark
-                  ? OpenVtsColors.darkTextSecondary
-                  : OpenVtsColors.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OptionsError extends StatelessWidget {
-  const _OptionsError({
-    required this.message,
-    required this.onRetry,
-    required this.isDark,
-  });
-  final String message;
-  final VoidCallback onRetry;
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(OpenVtsSpacing.sm),
-      decoration: BoxDecoration(
-        color: isDark
-            ? OpenVtsColors.darkSurface
-            : OpenVtsColors.error.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-        border: Border.all(
-          color: isDark
-              ? OpenVtsColors.darkBorder
-              : OpenVtsColors.error.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.warning_amber_rounded,
-            size: 16,
-            color:
-                isDark ? OpenVtsColors.darkTextSecondary : OpenVtsColors.error,
-          ),
-          const SizedBox(width: OpenVtsSpacing.xs),
-          Expanded(
-            child: Text(
-              message,
-              style: OpenVtsTypography.meta.copyWith(
-                color: isDark
-                    ? OpenVtsColors.darkTextSecondary
-                    : OpenVtsColors.error,
-              ),
-            ),
-          ),
-          const SizedBox(width: OpenVtsSpacing.xs),
-          TextButton(
-            onPressed: onRetry,
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            ),
-            child: Text(context.mobileText('Retry')),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OptionsEmpty extends StatelessWidget {
-  const _OptionsEmpty({required this.isDark, required this.onRetry});
-  final bool isDark;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(OpenVtsSpacing.sm),
-      decoration: BoxDecoration(
-        color: isDark ? OpenVtsColors.darkSurface : OpenVtsColors.surface,
-        borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-        border: Border.all(
-          color: isDark ? OpenVtsColors.darkBorder : OpenVtsColors.border,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.directions_car_outlined, size: 16),
-              const SizedBox(width: OpenVtsSpacing.xs),
-              Expanded(
-                child: Text(
-                  context.mobileText('No vehicles assigned to your account'),
-                  style: OpenVtsTypography.body,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            context.mobileText(
-              'Contact your administrator to assign vehicles.',
-            ),
-            style: OpenVtsTypography.meta.copyWith(
-              color: isDark
-                  ? OpenVtsColors.darkTextSecondary
-                  : OpenVtsColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          GestureDetector(
-            onTap: onRetry,
-            child: Text(
-              context.mobileText('Refresh'),
-              style: OpenVtsTypography.meta.copyWith(
-                color: isDark
-                    ? OpenVtsColors.darkTextPrimary
-                    : OpenVtsColors.brandInk,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ExtraFilters extends StatelessWidget {
-  const _ExtraFilters({
-    required this.state,
-    required this.notifier,
-    required this.disabled,
-  });
-  final UserReportWorkspaceState state;
-  final UserReportWorkspaceNotifier notifier;
-  final bool disabled;
-
-  @override
-  Widget build(BuildContext context) {
-    return switch (state.reportKey) {
-      UserReportKey.overspeed => UserOverspeedReportFilter(
-          filters: state.overspeedFilters,
-          onChanged: notifier.setOverspeedFilters,
-          disabled: disabled,
-        ),
-      UserReportKey.geofence => UserGeofenceReportFilter(
-          filters: state.geofenceFilters,
-          onChanged: notifier.setGeofenceFilters,
-          geofences: state.geofences,
-          isLoading: state.isLoadingGeofences,
-          disabled: disabled,
-        ),
-      UserReportKey.sensor => UserSensorReportFilter(
-          vehicleId: state.scope.vehicleId,
-          vehicles: state.options?.vehicles ?? const [],
-          sensors: state.sensors,
-          filters: state.sensorFilters,
-          onVehicleChanged: (id) {
-            if (id != null) {
-              notifier.setScope(ReportVehicleScope.single(id));
-            }
-          },
-          onFiltersChanged: notifier.setSensorFilters,
-          isLoadingSensors: state.isLoadingSensors,
-          sensorLoadError: state.sensorLoadError,
-          onRetrySensorLoad: notifier.retrySensorLoad,
-          disabled: disabled,
-          vehicleError: state.validationErrors['sensorVehicle'],
-          sensorError: state.validationErrors['sensorSensor'],
-        ),
-      UserReportKey.alerts => UserAlertsReportFilter(
-          filters: state.alertsFilters,
-          onChanged: notifier.setAlertsFilters,
-          disabled: disabled,
-        ),
-      UserReportKey.logs => UserLogsReportFilter(
-          vehicleId: state.scope.vehicleId,
-          vehicles: state.options?.vehicles ?? const [],
-          filters: state.logsFilters,
-          onVehicleChanged: (id) {
-            if (id != null) notifier.setScope(ReportVehicleScope.single(id));
-          },
-          onFiltersChanged: notifier.setLogsFilters,
-          vehicleError: state.validationErrors['logsVehicle'],
-          disabled: disabled,
-        ),
-      UserReportKey.timeline => UserTimelineReportFilter(
-          filters: state.timelineFilters,
-          onChanged: notifier.setTimelineFilters,
-          disabled: disabled,
-          error: state.validationErrors['timelineState'],
-        ),
-      _ => const SizedBox.shrink(),
+    final l = context.widgetL10n, theme = Theme.of(context);
+    final modes = {
+      'single': l.reportsScopeSingle,
+      'multiple': l.reportsScopeMultiple,
+      'group': l.reportsScopeGroup,
+      'all': l.reportsScopeAll
     };
-  }
-}
-
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({required this.state, required this.notifier});
-  final UserReportWorkspaceState state;
-  final UserReportWorkspaceNotifier notifier;
-
-  @override
-  Widget build(BuildContext context) {
-    final isGenerating = state.genStatus == ReportGenStatus.loading;
-    final optionsReady = state.options != null && state.optionsError == null;
-    final canGenerate = !isGenerating && optionsReady;
-    final hasResult = state.genStatus == ReportGenStatus.success ||
-        state.genStatus == ReportGenStatus.empty;
-    return Row(
-      children: [
-        Expanded(
-          child: OpenVtsButton(
-            label: isGenerating
-                ? context.mobileText('Generating…')
-                : state.isLoadingOptions
-                    ? context.mobileText('Loading vehicles…')
-                    : context.mobileText('Generate Report'),
-            onPressed: canGenerate ? notifier.generate : null,
-            isLoading: isGenerating,
-          ),
-        ),
-        if (hasResult) ...[
-          const SizedBox(width: OpenVtsSpacing.sm),
-          OutlinedButton.icon(
-            onPressed: notifier.reset,
-            icon: const Icon(Icons.refresh_rounded, size: 16),
-            label: Text(context.mobileText('Reset')),
-            style: OutlinedButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-            ),
-          ),
+    final prompt = mode == 'group'
+        ? l.reportsScopeSelectGroup
+        : mode == 'multiple'
+            ? l.reportsScopeSelectVehicles
+            : l.reportsScopeSelectVehicle;
+    final more = activity
+        ? l.users
+        : places
+            ? l.jobPlaces
+            : l.jobSensor;
+    final ready = input.valid;
+    final qualityLabels = {
+      'gapMinutes': l.jobGap,
+      'delayMinutes': l.jobDelay,
+      'quietHours': l.jobQuiet,
+      'jumpKph': l.jobJump,
+      'driftMeters': l.jobDrift
+    };
+    final submit = FilledButton.icon(
+        onPressed: ready && !busy && !selecting ? generate : null,
+        icon: busy
+            ? const SizedBox.square(
+                dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.description_outlined),
+        label: Text(busy ? l.reportsGenerating : l.reportsGenerate));
+    final tight = MediaQuery.sizeOf(context).height -
+            MediaQuery.viewInsetsOf(context).bottom <
+        480;
+    return OpenVtsPageScaffold(
+        title: report.code,
+        actions: [
+          IconButton(
+              tooltip: l.jobSaved,
+              onPressed: busy ? null : () => openSavedReports(context),
+              icon: const Icon(Icons.history_rounded)),
+          IconButton(
+              tooltip: l.reportsReset,
+              onPressed: busy || selecting ? null : () => setState(defaults),
+              icon: const Icon(Icons.restart_alt_rounded))
         ],
-      ],
-    );
-  }
-}
-
-class _ResultArea extends StatelessWidget {
-  const _ResultArea({required this.state, required this.notifier});
-  final UserReportWorkspaceState state;
-  final UserReportWorkspaceNotifier notifier;
-
-  @override
-  Widget build(BuildContext context) {
-    return switch (state.genStatus) {
-      ReportGenStatus.initial => const ReportInitialView(),
-      ReportGenStatus.loading => const ReportLoadingView(),
-      ReportGenStatus.empty => const ReportEmptyView(),
-      ReportGenStatus.error => ReportErrorView(
-          message: state.genError ?? 'Unknown error',
-          onRetry: notifier.generate,
-        ),
-      ReportGenStatus.success => _ReportResult(
-          state: state,
-          notifier: notifier,
-        ),
-    };
-  }
-}
-
-class _ReportResult extends StatelessWidget {
-  const _ReportResult({required this.state, required this.notifier});
-  final UserReportWorkspaceState state;
-  final UserReportWorkspaceNotifier notifier;
-
-  void _handleExport(BuildContext context, String format) {
-    final exportService = const UserReportExportService();
-    exportService.export(
-      reportKey: state.reportKey,
-      rows: state.rows,
-      allColumns: state.reportKey.preferredColumns,
-      columnLabels: state.reportKey.columnLabels,
-      format: format,
-      generatedAt: state.generatedAt,
-      warning: state.warning,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final key = state.reportKey;
-    return switch (key) {
-      UserReportKey.distance => UserDistanceReportResult(
-          state: state,
-          onLoadMore: notifier.loadMore,
-          onExport: (f) => _handleExport(context, f),
-        ),
-      UserReportKey.driven => UserDrivenReportResult(
-          state: state,
-          onLoadMore: notifier.loadMore,
-          onExport: (f) => _handleExport(context, f),
-        ),
-      UserReportKey.details => UserDetailsReportResult(
-          state: state,
-          onLoadMore: notifier.loadMore,
-          onExport: (f) => _handleExport(context, f),
-        ),
-      UserReportKey.overspeed => UserOverspeedReportResult(
-          state: state,
-          onLoadMore: notifier.loadMore,
-          onExport: (f) => _handleExport(context, f),
-        ),
-      UserReportKey.geofence => UserGeofenceReportResult(
-          state: state,
-          onLoadMore: notifier.loadMore,
-          onExport: (f) => _handleExport(context, f),
-        ),
-      UserReportKey.alerts => UserAlertsReportResult(
-          state: state,
-          onLoadMore: notifier.loadMore,
-          onExport: (f) => _handleExport(context, f),
-        ),
-      UserReportKey.sensor => UserSensorReportResult(
-          state: state,
-          onLoadMore: notifier.loadMore,
-          onExport: (f) => _handleExport(context, f),
-        ),
-      UserReportKey.logs => UserLogsReportResult(
-          state: state,
-          onLoadMore: notifier.loadMore,
-          onExport: (f) => _handleExport(context, f),
-        ),
-      UserReportKey.timeline => UserTimelineReportResult(
-          state: state,
-          onLoadMore: notifier.loadMore,
-          onExport: (f) => _handleExport(context, f),
-        ),
-    };
+        body: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                          child: AbsorbPointer(
+                              absorbing: busy || selecting,
+                              child: ListView(
+                                  keyboardDismissBehavior:
+                                      ScrollViewKeyboardDismissBehavior.onDrag,
+                                  children: [
+                                    Text(report.title(l),
+                                        style: theme.textTheme.titleLarge),
+                                    const SizedBox(height: 14),
+                                    if (!activity) ...[
+                                      if (!logs)
+                                        Padding(
+                                            padding: const EdgeInsets.only(
+                                                bottom: 12),
+                                            child:
+                                                DropdownButtonFormField<String>(
+                                                    key: ValueKey(revision),
+                                                    initialValue: mode,
+                                                    isExpanded: true,
+                                                    decoration: InputDecoration(
+                                                        labelText: l.vehicles),
+                                                    items: [
+                                                      for (final item
+                                                          in modes.entries)
+                                                        DropdownMenuItem(
+                                                            value: item.key,
+                                                            child: Text(
+                                                                item.value,
+                                                                maxLines: 1,
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis))
+                                                    ],
+                                                    onChanged: (value) {
+                                                      if (value != null &&
+                                                          mode != value) {
+                                                        setState(() {
+                                                          mode = value;
+                                                          clearScope();
+                                                        });
+                                                      }
+                                                    })),
+                                      if (mode != 'all')
+                                        picker(
+                                            prompt,
+                                            vehicles.isEmpty
+                                                ? prompt
+                                                : vehicles.length == 1
+                                                    ? choiceName(vehicles.first)
+                                                    : l.reportsScopeNVehiclesSelected(
+                                                        vehicles.length),
+                                            mode == 'group'
+                                                ? Icons.folder_outlined
+                                                : Icons.directions_car_outlined,
+                                            chooseVehicles),
+                                      if (selecting)
+                                        const LinearProgressIndicator(),
+                                      if (optionsError)
+                                        TextButton.icon(
+                                            icon: const Icon(Icons.refresh),
+                                            label: Text(l.retry),
+                                            onPressed: chooseVehicles),
+                                    ],
+                                    if (activity || places || sensors)
+                                      picker(
+                                          more,
+                                          selection.isEmpty
+                                              ? (activity ? l.jobMine : more)
+                                              : selection.length == 1
+                                                  ? choiceName(selection.first)
+                                                  : '$more · ${selection.length}',
+                                          activity
+                                              ? Icons.person_outline
+                                              : places
+                                                  ? Icons.place_outlined
+                                                  : Icons.sensors_rounded,
+                                          sensors && scope == null
+                                              ? null
+                                              : chooseMore),
+                                    if (logs)
+                                      picker(
+                                          l.date,
+                                          const DateTimeFormatter()
+                                              .formatDate(start),
+                                          Icons.event_outlined, () async {
+                                        final result = await showDatePicker(
+                                            context: context,
+                                            initialDate: start,
+                                            firstDate: DateTime(2000),
+                                            lastDate: DateTime.now());
+                                        if (result != null && mounted) {
+                                          setState(() => start = end = result);
+                                        }
+                                      })
+                                    else ...[
+                                      OpenVtsDateTimeRangeField(
+                                          key: ValueKey((revision, timed)),
+                                          label: l.dateRangeSelect,
+                                          value: OpenVtsDateTimeRange(
+                                              start: start, end: end),
+                                          lastDate: DateTime.now(),
+                                          dateTimeEnabled: timed,
+                                          onChanged: (range) => setState(() {
+                                                if (range.isComplete) {
+                                                  start = range.start!;
+                                                  end = range.end!;
+                                                }
+                                              })),
+                                      SwitchListTile.adaptive(
+                                          contentPadding: EdgeInsets.zero,
+                                          title: Text(l.jobTimestamp),
+                                          value: timed,
+                                          onChanged: (v) => setState(() {
+                                                timed = v;
+                                                if (v) {
+                                                  daily = false;
+                                                  end = DateUtils.isSameDay(
+                                                          end, DateTime.now())
+                                                      ? DateTime.now()
+                                                      : DateTime(
+                                                          end.year,
+                                                          end.month,
+                                                          end.day,
+                                                          23,
+                                                          59,
+                                                          59);
+                                                } else {
+                                                  start =
+                                                      DateUtils.dateOnly(start);
+                                                  end = DateUtils.dateOnly(end);
+                                                }
+                                              })),
+                                    ],
+                                    if (!timed)
+                                      SwitchListTile.adaptive(
+                                          contentPadding: EdgeInsets.zero,
+                                          title: Text(l.jobDaily),
+                                          value: daily,
+                                          onChanged: (v) =>
+                                              setState(() => daily = v)),
+                                    if (daily)
+                                      Wrap(spacing: 8, children: [
+                                        OutlinedButton(
+                                            onPressed: () => changeTime(true),
+                                            child: Text(
+                                                '${l.dateRangeFrom}  ${const DateTimeFormatter().formatClock(low.hour, low.minute)}')),
+                                        OutlinedButton(
+                                            onPressed: () => changeTime(false),
+                                            child: Text(
+                                                '${l.dateRangeTo}  ${const DateTimeFormatter().formatClock(high.hour, high.minute)}'))
+                                      ]),
+                                    if (places)
+                                      numeric('poiRadius', l.jobRadius,
+                                          hint: '1 – 10,000'),
+                                    if (report == UserReportKey.r04 ||
+                                        report == UserReportKey.r10)
+                                      numeric('speedLimit', l.jobSpeed,
+                                          decimal: report == UserReportKey.r04,
+                                          hint: report == UserReportKey.r10
+                                              ? '1 – 250'
+                                              : '0.01 – 999'),
+                                    if (sensors)
+                                      for (final row in selection)
+                                        if (['INT', 'FLOAT']
+                                            .contains(row['dataType'])) ...[
+                                          Text(choiceName(row),
+                                              style:
+                                                  theme.textTheme.titleSmall),
+                                          Row(children: [
+                                            Expanded(
+                                                child: numeric(
+                                                    'low-${row['id']}',
+                                                    l.jobMin,
+                                                    decimal: true)),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                                child: numeric(
+                                                    'high-${row['id']}',
+                                                    l.jobMax,
+                                                    decimal: true))
+                                          ])
+                                        ],
+                                    if (report == UserReportKey.r09)
+                                      ExpansionTile(
+                                          maintainState: true,
+                                          tilePadding: EdgeInsets.zero,
+                                          title: Text(l.jobAdvanced),
+                                          children: [
+                                            for (final field in ReportInput
+                                                .qualityLimits.entries)
+                                              numeric(field.key,
+                                                  qualityLabels[field.key]!,
+                                                  hint:
+                                                      '${field.value.$2} – ${field.value.$3}')
+                                          ]),
+                                    if (!ready && (scope != null || activity))
+                                      Text(l.jobReview,
+                                          style: theme.textTheme.bodySmall),
+                                    if (failed) Text(l.jobCreateError),
+                                    if (failed)
+                                      TextButton.icon(
+                                          onPressed: () =>
+                                              openSavedReports(context),
+                                          label: Text(l.jobCheck),
+                                          icon: const Icon(
+                                              Icons.history_rounded)),
+                                    const SizedBox(height: 10),
+                                    if (tight) submit,
+                                  ]))),
+                      if (!tight) submit,
+                    ]))));
   }
 }

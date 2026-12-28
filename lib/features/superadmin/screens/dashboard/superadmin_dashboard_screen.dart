@@ -18,6 +18,7 @@ import '../../../../shared/widgets/open_vts_empty_state.dart';
 import '../../../../shared/widgets/open_vts_error_view.dart';
 import '../../../../shared/widgets/open_vts_loader.dart';
 import '../../../../shared/widgets/open_vts_page_scaffold.dart';
+import '../../../fleet_list/screens/fleet_list_action.dart';
 import '../../controllers/superadmin_providers.dart';
 import '../../models/superadmin_dashboard_model.dart';
 import '../../models/superadmin_dashboard_state.dart';
@@ -44,6 +45,7 @@ class _SuperadminDashboardScreenState
     return OpenVtsPageScaffold(
       title: context.mobileText('Dashboard'),
       headerMode: OpenVtsPageHeaderMode.closeable,
+      actions: const [FleetListAction()],
       padding: EdgeInsets.zero,
       body: _buildBody(context, state, controller),
     );
@@ -857,7 +859,8 @@ class _ChartSeriesPill extends StatelessWidget {
             ),
           ),
           const SizedBox(width: OpenVtsSpacing.xs),
-          Column(
+          Flexible(
+              child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -877,7 +880,7 @@ class _ChartSeriesPill extends StatelessWidget {
                 ),
               ),
             ],
-          ),
+          )),
           const SizedBox(width: OpenVtsSpacing.sm),
           Text(
             periodLabel,
@@ -949,7 +952,11 @@ class _AdoptionChart extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  Row(
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    runSpacing: 4,
                     children: [
                       Text(
                         context.mobileText('Latest period'),
@@ -958,7 +965,6 @@ class _AdoptionChart extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(width: OpenVtsSpacing.xs),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: OpenVtsSpacing.xs,
@@ -981,7 +987,6 @@ class _AdoptionChart extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const Spacer(),
                       Text(
                         context.mobileText("License peak {value1}", {
                           'value1': (_formatCompactMetric(
@@ -1549,10 +1554,11 @@ class _VehicleStatusSection extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: OpenVtsSpacing.xs),
-                Text(
+                Expanded(
+                    child: Text(
                   context.mobileText('Vehicle Status'),
                   style: OpenVtsTypography.titleSmall.copyWith(fontSize: 20),
-                ),
+                )),
                 const SizedBox(width: OpenVtsSpacing.xs),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -1571,7 +1577,6 @@ class _VehicleStatusSection extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Spacer(),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [

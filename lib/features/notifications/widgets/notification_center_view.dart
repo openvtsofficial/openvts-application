@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/router/route_paths.dart';
 import '../../../core/theme/open_vts_colors.dart';
 import '../../../core/theme/open_vts_radius.dart';
 import '../../../core/theme/open_vts_spacing.dart';
 import '../../../core/theme/open_vts_typography.dart';
 import '../../../core/utils/date_time_formatter.dart';
+import '../../../core/utils/permission_helper.dart';
+import '../../../core/utils/unit_formatter.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../../shared/helpers/mobile_text.dart';
 import '../../../shared/widgets/open_vts_empty_state.dart';
 import '../../../shared/widgets/open_vts_error_view.dart';
 import '../../../shared/widgets/open_vts_loader.dart';
+import '../../auth/controllers/auth_controller.dart';
 import '../models/app_notification.dart';
 import '../models/notification_center_state.dart';
 
@@ -130,18 +137,107 @@ class NotificationCenterView extends StatelessWidget {
               final item = state.items[itemIndex];
               return Padding(
                 padding: const EdgeInsets.only(bottom: OpenVtsSpacing.sm),
-                child: _NotificationListItem(
-                  notification: item,
-                  formatter: _formatter,
-                  onMarkAsRead:
-                      item.isRead ? null : () => onMarkAsRead(item.id),
-                ),
+                child: InkWell(
+                    key: ValueKey('notification-${item.id}'),
+                    borderRadius: BorderRadius.circular(OpenVtsRadius.lg),
+                    onTap: () {
+                      showModalBottomSheet<void>(
+                        context: context,
+                        useSafeArea: true,
+                        isScrollControlled: true,
+                        showDragHandle: true,
+                        builder: (_) => _NotificationDetail(item),
+                      );
+                      if (!item.isRead && item.id > 0) onMarkAsRead(item.id);
+                    },
+                    child: _NotificationListItem(
+                      notification: item,
+                      formatter: _formatter,
+                      onMarkAsRead:
+                          item.isRead ? null : () => onMarkAsRead(item.id),
+                    )),
               );
             },
           ),
         ),
       ),
     );
+  }
+}
+
+class _NotificationDetail extends ConsumerWidget {
+  const _NotificationDetail(this.item);
+  final AppNotification item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final dates = ref.watch(appDateFormatterProvider);
+    final units = ref.watch(unitFormatterProvider);
+    final user = ref.watch(authControllerProvider.select((s) => s.user));
+    final id = item.vehicleId;
+    final route =
+        id != null && id > 0 ? RoutePaths.userVehicleTrackingPath('$id') : null;
+    final meta = item.metadata;
+    final vehicle =
+        {item.contextLabel, item.plateNumber}.whereType<String>().join(' · ');
+    final labels = [
+      if (vehicle.isNotEmpty) vehicle,
+      if (item.vehicleImei != null) 'IMEI · ${item.vehicleImei}',
+      if (item.createdAt != null)
+        dates.formatDateTimeWithSeconds(item.createdAt),
+      {item.category, item.severity}.whereType<String>().join(' · '),
+    ];
+    final extras = <String>[
+      for (final key in ['address', 'location', 'geofenceName', 'routeName'])
+        if (meta[key] case final String value when value.trim().isNotEmpty)
+          value,
+      if (meta['latitude'] is num && meta['longitude'] is num)
+        "${meta['latitude']}, ${meta['longitude']}",
+      if (meta['speedKph'] case final num speed)
+        '${l.fleetSpeed} · ${units.speed(speed.toDouble())}',
+      if (meta['durationMinutes'] case final num minutes)
+        '$minutes ${l.routeBuilderMinutes}',
+    ];
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(
+                  child: Text(l.fleetEventDetails, style: text.labelLarge)),
+              const CloseButton(),
+            ]),
+            Text(item.title, style: text.titleLarge),
+            const SizedBox(height: 10),
+            for (final label in labels)
+              if (label.isNotEmpty)
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(label, style: text.bodyMedium)),
+            const Divider(height: 28),
+            SelectableText(item.message, style: text.bodyLarge),
+            for (final value in extras)
+              Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SelectableText(value)),
+            if (route != null &&
+                PermissionHelper.canAccessUserPath(user, route)) ...[
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                  onPressed: () {
+                    final router = GoRouter.of(context);
+                    Navigator.pop(context);
+                    router.push(route);
+                  },
+                  icon: const Icon(Icons.map_outlined),
+                  label: Text(l.map)),
+            ],
+          ]),
+        ));
   }
 }
 
@@ -441,19 +537,8 @@ class _NotificationListItem extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: OpenVtsSpacing.sm),
-              Flexible(
-                  child: onMarkAsRead != null
-                      ? _NotificationFilterPill(
-                          label: context.mobileText('Mark read'),
-                          onTap: onMarkAsRead!,
-                        )
-                      : _NotificationStatusPill(
-                          label: context.mobileText('Read'),
-                          textColor: secondaryColor,
-                          borderColor: borderColor,
-                          backgroundColor: Colors.transparent,
-                        )),
+              const SizedBox(width: OpenVtsSpacing.xs),
+              const Icon(Icons.chevron_right_rounded, size: 18),
             ],
           ),
           const SizedBox(height: OpenVtsSpacing.xs),
@@ -462,6 +547,17 @@ class _NotificationListItem extends StatelessWidget {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              onMarkAsRead != null
+                  ? _NotificationFilterPill(
+                      label: context.mobileText('Mark read'),
+                      onTap: onMarkAsRead!,
+                    )
+                  : _NotificationStatusPill(
+                      label: context.mobileText('Read'),
+                      textColor: secondaryColor,
+                      borderColor: borderColor,
+                      backgroundColor: Colors.transparent,
+                    ),
               if (notification.category != null &&
                   notification.category!.isNotEmpty)
                 _NotificationStatusPill(

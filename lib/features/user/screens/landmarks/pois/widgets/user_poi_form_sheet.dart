@@ -402,12 +402,13 @@ class _Field extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(
+            Flexible(
+                child: Text(
               label,
               style: OpenVtsTypography.label.copyWith(
                 color: Theme.of(context).colorScheme.onSurface,
               ),
-            ),
+            )),
             if (required) ...[
               const SizedBox(width: 4),
               Text(

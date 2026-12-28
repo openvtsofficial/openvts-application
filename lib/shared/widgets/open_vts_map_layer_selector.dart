@@ -298,15 +298,15 @@ class _MapLayerDrawerSheetState extends State<_MapLayerDrawerSheet> {
                       children: [
                         Row(
                           children: [
-                            Text(
+                            Expanded(
+                                child: Text(
                               context.mobileText('Map type'),
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
                                 color: cs.onSurface,
                               ),
-                            ),
-                            const Spacer(),
+                            )),
                             IconButton(
                               onPressed: () => Navigator.of(context).pop(),
                               visualDensity: VisualDensity.compact,

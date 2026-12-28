@@ -35,6 +35,9 @@ void main() {
       expect(result.vehicles.single.id, '42');
       expect(result.vehicles.single.imei, 'current-device');
       expect(result.vehicles.single.speed, 35);
+      expect(result.vehicles.single.bindingVersion, 7);
+      expect(result.vehicles.single.motionState, 'running');
+      expect(result.vehicles.single.motionStateSince, isNotNull);
       expect(result.vehicles.single.distanceKm, isNull);
       expect(result.vehicles.single.hasValidLocation, isTrue);
       expect(requests.map((r) => r.uri.path), ['/api/map/v2/vehicles/42']);
@@ -43,6 +46,8 @@ void main() {
       expect(requests.map((r) => r.uri.path),
           ['/api/map/v2/vehicles/42', '/api/map/v2/metrics']);
       expect(requests.last.queryParameters['ids'], '42');
+      expect(requests.last.queryParameters['purpose'], 'detail');
+      expect(metrics?.motionState, 'stop');
     });
   }
 
@@ -67,6 +72,36 @@ void main() {
     });
   }
 
+  test(
+      'motion detail survives missing daily metrics without importing counters',
+      () async {
+    final now = DateTime.now().toUtc();
+    final since = now.subtract(const Duration(minutes: 90));
+    final through = now.subtract(const Duration(minutes: 5));
+    final service = LiveMapVehicleService(
+        apiClient: ApiClient(_dio((request) {
+          if (!request.uri.path.endsWith('/metrics')) return {'row': _row()};
+          final metrics = _metrics(request);
+          (metrics['rows'] as List).first.addAll({
+            'metricsAvailable': false,
+            'motionStateSince': since.toIso8601String(),
+            'motionStateSinceIsMinimum': true,
+            'motionStateObservedThrough': through.toIso8601String(),
+          });
+          return metrics;
+        })),
+        config: LiveMapRoleConfig.user());
+    addTearDown(service.dispose);
+    final result = await service.getMapTelemetry(
+        target: const LiveMapVehicleTarget(vehicleId: '42'));
+    final detail = await service.getTargetMetrics(result.vehicles.single);
+    expect(detail?.motionState, 'stop');
+    expect(detail?.motionStateSince?.toUtc(), since);
+    expect(detail?.motionStateSinceIsMinimum, isTrue);
+    expect(detail?.motionStateObservedThrough?.toUtc(), through);
+    expect(detail?.distanceKm, isNull);
+  });
+
   test('metrics from a different binding are ignored', () async {
     final service = LiveMapVehicleService(
         apiClient: ApiClient(_dio((request) {
@@ -83,12 +118,14 @@ void main() {
     expect(result.vehicles.single.hasValidLocation, isTrue);
   });
 
-  test('authorized last known map position remains visible with no current satellites', () async {
+  test(
+      'authorized last known map position remains visible with no current satellites',
+      () async {
     final row = _row();
     (row['state'] as Map)['satellites'] = 0;
     final service = LiveMapVehicleService(
-      apiClient: ApiClient(_dio((_) => {'row': row})),
-      config: LiveMapRoleConfig.superadmin());
+        apiClient: ApiClient(_dio((_) => {'row': row})),
+        config: LiveMapRoleConfig.superadmin());
     addTearDown(service.dispose);
     final result = await service.getMapTelemetry(
         target: const LiveMapVehicleTarget(vehicleId: '42'));
@@ -221,6 +258,8 @@ Map<String, dynamic> _row() => {
         'longitude': 70.0,
         'speedKph': 35,
         'status': 'running',
+        'motionState': 'running',
+        'motionStateSince': '2026-02-03T04:05:06.000Z',
         'serverTime': DateTime.now().toUtc().toIso8601String(),
         'odometer': 112,
         'course': 90,
@@ -236,6 +275,8 @@ Map<String, dynamic> _metrics(RequestOptions request) => {
           'bindingVersion': 7,
           'serviceRevision': 3,
           'metricsAvailable': true,
+          'motionState': 'stop',
+          'motionStateSince': '2026-02-03T05:00:00.000Z',
           'telemetry': {
             'browserDayKey': request.queryParameters['dayKey'],
             'browserDayStart': request.queryParameters['dayStart'],

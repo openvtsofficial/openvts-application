@@ -176,6 +176,7 @@ class _Client extends ApiClient {
     dynamic data,
     Map<String, dynamic>? queryParameters,
     Options? options,
+    CancelToken? cancelToken,
     required T Function(dynamic json) parser,
   }) => _response('POST', endpoint, data, parser);
 

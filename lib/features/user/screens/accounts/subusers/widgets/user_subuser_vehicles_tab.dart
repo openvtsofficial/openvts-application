@@ -379,7 +379,11 @@ class _AssignedVehicleCard extends StatelessWidget {
               value: vehicle.isBlocked! ? 'Yes' : 'No',
             ),
           const SizedBox(height: OpenVtsSpacing.xs),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 4,
             children: [
               if (onViewVehicle != null)
                 TextButton.icon(
@@ -392,7 +396,6 @@ class _AssignedVehicleCard extends StatelessWidget {
                     ),
                   ),
                 ),
-              const Spacer(),
               OutlinedButton.icon(
                 onPressed: isUnassigning ? null : onUnassign,
                 style: OutlinedButton.styleFrom(

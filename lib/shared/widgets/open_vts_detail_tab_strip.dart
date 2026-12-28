@@ -21,12 +21,14 @@ class OpenVtsDetailTabStrip<T> extends StatelessWidget {
     required this.tabs,
     required this.selected,
     required this.onChanged,
+    this.controller,
     super.key,
   });
 
   final List<OpenVtsDetailTabOption<T>> tabs;
   final T selected;
   final ValueChanged<T> onChanged;
+  final ScrollController? controller;
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +38,7 @@ class OpenVtsDetailTabStrip<T> extends StatelessWidget {
         double.infinity,
       ),
       child: ListView.separated(
+        controller: controller,
         scrollDirection: Axis.horizontal,
         itemCount: tabs.length,
         separatorBuilder: (context, index) =>

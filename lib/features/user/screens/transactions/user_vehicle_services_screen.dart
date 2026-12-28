@@ -1,9 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/api/api_exception.dart';
+import '../../../../core/utils/date_time_formatter.dart';
 import '../../../../shared/helpers/mobile_text.dart';
 import '../../../../shared/helpers/toast_helper.dart';
 import '../../../../shared/models/user_role.dart';
@@ -246,11 +246,10 @@ class _UserVehicleServicesScreenState
             ...operationItems(meta['lines']).map(
               (line) => Text(
                 context.mobileText("{value1} • {value2} days", {
-                  'value1':
-                      (line['vehicleName'] ??
-                              line['name'] ??
-                              'Vehicle #${line['vehicleId']}')
-                          .toString(),
+                  'value1': (line['vehicleName'] ??
+                          line['name'] ??
+                          'Vehicle #${line['vehicleId']}')
+                      .toString(),
                   'value2': (line['durationDays'] ?? '—').toString(),
                 }),
               ),
@@ -348,7 +347,7 @@ String _date(dynamic value) {
   final date = DateTime.tryParse('${value ?? ''}');
   return date == null
       ? 'Not configured'
-      : '${DateFormat('d MMM y, HH:mm').format(date.toLocal())} (device time)';
+      : '${const DateTimeFormatter().formatDateTime(date)} (device time)';
 }
 
 String _reason(String code) =>

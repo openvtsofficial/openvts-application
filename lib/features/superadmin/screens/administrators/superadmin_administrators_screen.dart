@@ -68,28 +68,28 @@ class _SuperadminAdministratorsScreenState
       body: state.isInitialLoading && !state.hasItems
           ? const OpenVtsLoader()
           : state.errorMessage != null && !state.hasItems
-          ? OpenVtsErrorView(
-              message:
-                  state.errorMessage ?? 'Administrators could not be loaded.',
-              onRetry: controller.refresh,
-            )
-          : _AdministratorsBody(
-              state: state,
-              controller: controller,
-              onCreate: () => _openCreateAdmin(context),
-              onOpenFilters: () => _openFiltersSheet(context, ref),
-              onOpenSort: () => _openSortSheet(context, ref),
-              onToggleActive: (admin, value) =>
-                  _handleActiveToggle(context, ref, admin, value),
-              onDelete: (admin) => _handleDelete(context, ref, admin),
-              onLogin: (admin) => _handleLogin(context, ref, admin),
-              onOpenDetails: (admin) {
-                context.push(
-                  RoutePaths.superadminAdministratorDetailsPath(admin.id),
-                  extra: admin,
-                );
-              },
-            ),
+              ? OpenVtsErrorView(
+                  message: state.errorMessage ??
+                      'Administrators could not be loaded.',
+                  onRetry: controller.refresh,
+                )
+              : _AdministratorsBody(
+                  state: state,
+                  controller: controller,
+                  onCreate: () => _openCreateAdmin(context),
+                  onOpenFilters: () => _openFiltersSheet(context, ref),
+                  onOpenSort: () => _openSortSheet(context, ref),
+                  onToggleActive: (admin, value) =>
+                      _handleActiveToggle(context, ref, admin, value),
+                  onDelete: (admin) => _handleDelete(context, ref, admin),
+                  onLogin: (admin) => _handleLogin(context, ref, admin),
+                  onOpenDetails: (admin) {
+                    context.push(
+                      RoutePaths.superadminAdministratorDetailsPath(admin.id),
+                      extra: admin,
+                    );
+                  },
+                ),
     );
   }
 
@@ -433,8 +433,7 @@ class _AdministratorsBody extends StatelessWidget {
                       final administrator = visible[index];
                       return _AdministratorCard(
                         administrator: administrator,
-                        isBusy:
-                            state.isToggling(administrator.id) ||
+                        isBusy: state.isToggling(administrator.id) ||
                             state.isDeleting(administrator.id) ||
                             state.isLoggingIn(administrator.id),
                         isToggling: state.isToggling(administrator.id),
@@ -500,9 +499,9 @@ class _AdministratorsHeaderCard extends StatelessWidget {
                 'value1': (count).toString(),
               }),
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-              ),
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
             ),
           ),
           const SizedBox(width: OpenVtsSpacing.sm),
@@ -987,9 +986,9 @@ class _CardHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.2,
-                ),
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                    ),
               ),
               const SizedBox(height: 2),
               Text(
@@ -1338,8 +1337,8 @@ class _CardMetricsRow extends StatelessWidget {
     final lastLoginValue = lastLogin != null
         ? '${_administratorsDateFormatter.formatDate(lastLogin)} \u2022 ${_administratorsDateFormatter.formatTime(lastLogin)}'
         : (administrator.lastLoginText?.trim().isNotEmpty == true
-              ? administrator.lastLoginText!.trim()
-              : '\u2014');
+            ? administrator.lastLoginText!.trim()
+            : '\u2014');
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1528,7 +1527,8 @@ class _PaginationFooter extends StatelessWidget {
                   icon: Icons.chevron_left_rounded,
                   onPressed: canPrev ? onPrev : null,
                 ),
-                Padding(
+                Flexible(
+                    child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: OpenVtsSpacing.sm,
                   ),
@@ -1541,7 +1541,7 @@ class _PaginationFooter extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
+                )),
                 _PageButton(
                   icon: Icons.chevron_right_rounded,
                   onPressed: canNext ? onNext : null,
@@ -1586,8 +1586,8 @@ class _PageButton extends StatelessWidget {
             color: enabled
                 ? _primaryInkColor(context)
                 : (Theme.of(context).brightness == Brightness.dark
-                      ? OpenVtsColors.darkTextSecondary.withValues(alpha: 0.5)
-                      : OpenVtsColors.textTertiary),
+                    ? OpenVtsColors.darkTextSecondary.withValues(alpha: 0.5)
+                    : OpenVtsColors.textTertiary),
           ),
         ),
       ),
@@ -1647,9 +1647,9 @@ class _OptionsSheet extends StatelessWidget {
                   child: Text(
                     title,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
+                          fontWeight: FontWeight.w700,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
                   ),
                 ),
                 IconButton(
@@ -1728,13 +1728,11 @@ class _ChoiceChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final backgroundColor = selected
-        ? (isDark ? Colors.black : Colors.white)
-        : Colors.transparent;
+    final backgroundColor =
+        selected ? (isDark ? Colors.black : Colors.white) : Colors.transparent;
     final textColor = isDark ? Colors.white : Colors.black;
-    final borderColor = isDark
-        ? Colors.white
-        : Colors.black.withValues(alpha: 0.2);
+    final borderColor =
+        isDark ? Colors.white : Colors.black.withValues(alpha: 0.2);
 
     return Material(
       color: backgroundColor,

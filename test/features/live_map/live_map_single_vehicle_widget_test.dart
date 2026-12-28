@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,7 +43,7 @@ import 'package:open_vts/features/superadmin/models/superadmin_vehicle_model.dar
 import 'package:open_vts/features/superadmin/services/superadmin_vehicle_service.dart';
 import 'package:open_vts/l10n/app_localizations.dart';
 import 'package:open_vts/shared/models/user_role.dart';
-import 'package:open_vts/shared/models/vehicle_summary.dart';
+import 'package:open_vts/shared/models/vehicle_camera.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fleet_wire_fixture.dart';
@@ -142,20 +144,40 @@ void main() {
       await _drawerAnimation(tester);
       await _flush(tester);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+      final dropdown = find.byType(DropdownButtonFormField<String>).last;
+      await tester.ensureVisible(dropdown);
+      await tester.pump();
+      await tester.tap(dropdown);
       await _drawerAnimation(tester);
       await tester.tap(find.textContaining('Position Periodic Start').last);
       await _drawerAnimation(tester);
       final commandScroll = find.byType(CustomScrollView).last;
       final input = find.byType(TextField).last;
+      await tester.drag(commandScroll, const Offset(0, -250));
+      await _drawerAnimation(tester);
+      expect(find.text('Replace command placeholders before sending'),
+          findsOneWidget);
+      await tester.enterText(input, 'TIMER,30#');
+      await _drawerAnimation(tester);
+      expect(find.text('Replace command placeholders before sending'),
+          findsNothing);
       await tester.ensureVisible(input);
+      await tester.pump();
       await tester.tap(input);
+      addTearDown(tester.view.resetViewInsets);
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await _drawerAnimation(tester);
       expect(tester.takeException(), isNull);
-      await tester.drag(commandScroll, const Offset(0, -450));
+      await tester.dragUntilVisible(
+          find.descendant(of: commandScroll, matching: find.text('History')),
+          commandScroll,
+          const Offset(0, -160));
       await _drawerAnimation(tester);
-      expect(find.text('History').hitTestable(), findsOneWidget);
+      expect(
+          find
+              .descendant(of: commandScroll, matching: find.text('History'))
+              .hitTestable(),
+          findsOneWidget);
       expect(tester.takeException(), isNull);
       tester.view.resetViewInsets();
     }, config: config);
@@ -220,33 +242,27 @@ void main() {
               matching: find.byType(ColorFiltered)),
           findsNothing);
 
-      await tester.tap(find.byIcon(Icons.keyboard_arrow_up_rounded));
+      await tester.tap(find.byTooltip('Vehicle details'));
       await _drawerAnimation(tester);
+      expect(
+          find.byKey(const ValueKey('fleet-directory-search')), findsNothing);
+      expect(find.text('Details'), findsOneWidget);
       expect(_text('Vehicle 2'), findsAtLeastNWidgets(1));
       expect(_text('Vehicle 1'), findsNothing);
       expect(_text('Vehicle 3'), findsNothing);
-      final search = find.byWidgetPredicate((widget) =>
-          widget is TextField &&
-          widget.decoration?.hintText == 'Search vehicle');
-      await tester.enterText(search, 'Vehicle 1');
-      await tester.pump();
-      expect(find.text('No vehicles found'), findsOneWidget);
-      await tester.enterText(search, '');
-      await tester.pump();
-      await tester.tap(find.text('History'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Get History'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      final selector = tester.widget<DropdownButton<VehicleSummary>>(
-          find.byType(DropdownButton<VehicleSummary>));
-      expect(selector.items!.map((item) => item.value!.id), ['2']);
+      await tester.binding.handlePopRoute();
+      await _drawerAnimation(tester);
+      await tester.tap(find.byIcon(Icons.settings_rounded));
+      await _drawerAnimation(tester);
+      expect(find.text('Vehicle Label'), findsOneWidget);
+      expect(find.text('History'), findsNothing);
+      expect(find.text('Get History'), findsNothing);
+      expect(find.text('Alerts'), findsNothing);
       expect(tester.takeException(), isNull);
     }, config: config);
 
     _testMap(
-        '${config.role.name}: user camera survives refresh, reconnect and selected vehicle reappearance',
+        '${config.role.name}: duplicate fixes preserve a pan and a fresh reconnect fix resumes tracking',
         (tester, harness) async {
       await tester.pumpWidget(harness.app(LiveMapScreen(
         config: config,
@@ -271,24 +287,28 @@ void main() {
       socket.drop();
       socket.connect();
       await _flush(tester);
-      _expectCamera(tester, camera);
+      expect(controller.state.telemetry.vehicles.single.latitude, 28.6142);
+      _expectCameraOnMarker(tester, _markers(tester).single);
+      expect(_camera(tester).zoom, camera.zoom);
       expect(_controller(tester), same(controller));
 
       // A transient empty authorized response must not turn reappearance
       // into a new initial camera fit after the user has explored the map.
+      await _manuallyPositionMap(tester);
+      final explored = _camera(tester);
       harness.service.rows = [];
       await controller.refreshTelemetry();
       await _flush(tester);
       expect(controller.state.telemetry.vehicles, isEmpty);
-      _expectCamera(tester, camera);
+      _expectCamera(tester, explored);
       harness.service.rows = [
-        _row('2', harness.clock.add(const Duration(seconds: 3)),
-            latitude: 28.6143)
+        _row('2', harness.clock.add(const Duration(seconds: 2)),
+            latitude: 28.6142)
       ];
       await controller.refreshTelemetry();
       await _flush(tester);
       expect(controller.state.telemetry.vehicles.single.id, '2');
-      _expectCamera(tester, camera);
+      _expectCamera(tester, explored);
       expect(tester.takeException(), isNull);
     }, config: config);
 
@@ -340,7 +360,7 @@ void main() {
   });
 
   _testMap(
-      'selected camera follows at the chosen zoom, pauses on pan and resumes explicitly',
+      'full-screen tracking resumes at the chosen zoom only on a fresh fix',
       (tester, harness) async {
     await tester.pumpWidget(harness.app(LiveMapScreen(
       config: harness.config,
@@ -352,22 +372,37 @@ void main() {
     final socket = harness.socket.telemetry.single..connect();
     map.move(_camera(tester).center, 16.2);
     await tester.pump();
-    socket.event('telemetry:update', {
+    final packet = {
       ...harness.packet('2', latitude: 28.6151),
       'serverTime':
           harness.clock.add(const Duration(seconds: 10)).toIso8601String(),
       'deviceTime':
           harness.clock.add(const Duration(seconds: 10)).toIso8601String(),
-    });
+    };
+    socket.event('telemetry:update', packet);
     await _flush(tester);
     expect(_camera(tester).zoom, closeTo(16.2, 0.000001));
     expect(_camera(tester).center.latitude,
         closeTo(_markers(tester).single.point.latitude, 0.00001));
     expect(_camera(tester).center.latitude, greaterThan(28.6141));
 
+    final centered = _camera(tester);
     await tester.drag(find.byType(FlutterMap), const Offset(90, 60));
     await tester.pump(const Duration(milliseconds: 300));
     final pausedCamera = _camera(tester);
+    expect(pausedCamera.center, isNot(centered.center));
+    _expectTrackingControls(single: true);
+    socket.event('telemetry:update', packet);
+    await _flush(tester);
+    _expectCamera(tester, pausedCamera);
+    socket.event('telemetry:update', {
+      'imei': 'imei-2',
+      'serverTime':
+          harness.clock.add(const Duration(seconds: 15)).toIso8601String(),
+      'ignition': false,
+    });
+    await _flush(tester);
+    _expectCamera(tester, pausedCamera);
     socket.event('telemetry:update', {
       ...harness.packet('2', latitude: 28.6161),
       'serverTime':
@@ -376,14 +411,196 @@ void main() {
           harness.clock.add(const Duration(seconds: 20)).toIso8601String(),
     });
     await _flush(tester);
-    _expectCamera(tester, pausedCamera);
-    await tester
-        .tap(find.byKey(const ValueKey('single-vehicle-follow-control')));
-    await _drawerAnimation(tester);
-    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+        _controller(tester).state.telemetry.vehicles.single.latitude, 28.6161);
     expect(_camera(tester).zoom, closeTo(pausedCamera.zoom, 0.000001));
+    _expectCameraOnMarker(tester, _markers(tester).single);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'vehicle selection splits the real map 75/25 and tracks each drag without reloading',
+      (tester, harness) async {
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+      config: harness.config,
+      vehicleTarget: const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'),
+    )));
+    await _flush(tester);
+    final map = find.byType(FlutterMap);
+    final element = tester.element(map);
+    final controller = tester.widget<FlutterMap>(map).mapController!;
+    final loads = harness.service.telemetryLoads;
+    final full = tester.getRect(map);
+    expect(full, Offset.zero & tester.view.physicalSize);
+    final drawer = find.byKey(const ValueKey('vehicle-split-drawer'));
+    expect(drawer, findsNothing);
+    controller.move(controller.camera.center, 16.35);
+    await tester.pump();
+    final initial = full.height / 4;
+    void expectSplit(double height) {
+      _expectVehicleSplit(tester, full, height);
+      expect(tester.element(map), same(element));
+      expect(tester.widget<FlutterMap>(map).mapController, same(controller));
+      expect(controller.camera.zoom, closeTo(16.35, .000001));
+      _expectCameraOnMarker(tester, _markers(tester).single);
+      expect(harness.service.telemetryLoads, loads);
+      expect(harness.socket.telemetry, hasLength(1));
+    }
+
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+    expectSplit(initial);
+    final grip = find.byKey(const ValueKey('vehicle-split-handle'));
+    final drag = await tester.startGesture(tester.getCenter(grip));
+    var height = initial;
+    for (final dy in [-67.0, -92.0, 31.0]) {
+      await drag.moveBy(Offset(0, dy));
+      await tester.pump(const Duration(milliseconds: 16));
+      height -= dy;
+      expectSplit(height);
+    }
+    await drag.up();
+    await tester.pump(const Duration(seconds: 1));
+    expectSplit(height);
+    await tester.tap(find.text('Replay'));
+    await _flush(tester);
+    expectSplit(height);
+    await tester.tapAt(full.topLeft + const Offset(95, 190));
+    // flutter_map waits out the double-tap interval before reporting a tap.
+    await tester.pump(const Duration(milliseconds: 350));
+    await _flush(tester);
+    expect(drawer, findsNothing);
+    expect(tester.getRect(map), full);
+    expect(tester.element(map), same(element));
+    expect(controller.camera.zoom, closeTo(16.35, .000001));
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (mode, single, size) in const [
+    ('single vehicle', true, Size(390, 844)),
+    ('fleet', false, Size(390, 844)),
+    ('landscape single vehicle', true, Size(720, 300)),
+  ]) {
+    _testMap(
+        '$mode map controls hide when the drawer crowds them and return on the right',
+        (tester, harness) async {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(harness.app(LiveMapScreen(
+        config: harness.config,
+        vehicleTarget: single
+            ? const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2')
+            : null,
+      )));
+      await _flush(tester);
+      if (!single) {
+        final socket = harness.socket.maps.single..connect();
+        socket.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+        _sendFleetScene(socket, harness.clock, count: 1);
+        await _flush(tester);
+      }
+      final map = find.byType(FlutterMap);
+      final full = tester.getRect(map);
+      final controls = [
+        if (single) find.byKey(const ValueKey('vehicle-recenter')),
+        for (final label in ['Zoom in', 'Zoom out', 'Map type', 'Map details'])
+          find.byTooltip(label),
+      ];
+      void expectRightSide() {
+        for (final control in controls) {
+          expect(control.hitTestable(), findsOneWidget);
+          expect(tester.getCenter(control).dx, greaterThan(full.width * .75));
+        }
+      }
+
+      expectRightSide();
+      await tester.tap(find.byKey(_markers(tester).single.key!));
+      await _flush(tester);
+      _expectVehicleSplit(tester, full, full.height / 4);
+      expectRightSide();
+
+      final grip = find.byKey(const ValueKey('vehicle-split-handle'));
+      Future<void> resizeMap(double height) async {
+        await tester.drag(grip, Offset(0, height - tester.getSize(map).height));
+        await _flush(tester);
+        _expectVehicleSplit(tester, full, full.height - height);
+      }
+
+      await resizeMap(180);
+      for (final control in controls) {
+        expect(control, findsNothing);
+      }
+      if (size.height > 300) _expectLocationActions(tester);
+      await resizeMap(math.min(320.0, full.height * .75));
+      expectRightSide();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  _testMap(
+      'panning the split map waits for a new fix or the single recenter button',
+      (tester, harness) async {
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+      config: harness.config,
+      vehicleTarget: const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'),
+    )));
+    await _flush(tester);
+    final socket = harness.socket.telemetry.single..connect();
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+    final recenter = find.byKey(const ValueKey('vehicle-recenter'));
+    _expectTrackingControls(single: true);
+    final original = _camera(tester);
+    await tester.dragFrom(const Offset(100, 280), const Offset(90, 60));
+    await _flush(tester);
+    final paused = _camera(tester);
+    expect(paused.center, isNot(original.center));
+    expect(find.text('Details'), findsOneWidget);
+    await tester.drag(find.byKey(const ValueKey('vehicle-split-handle')),
+        const Offset(0, -83));
+    await _flush(tester);
+    _expectCamera(tester, paused);
+
+    Future<void> update(int seconds, double latitude) async {
+      final stamp =
+          harness.clock.add(Duration(seconds: seconds)).toIso8601String();
+      socket.event('telemetry:update', {
+        ...harness.packet('2', latitude: latitude),
+        'serverTime': stamp,
+        'deviceTime': stamp,
+      });
+      await _flush(tester);
+      expect(_controller(tester).state.telemetry.vehicles.single.latitude,
+          latitude);
+    }
+
+    // Recenter immediately on a fresh fix, ignoring the drawer's height.
+    await update(10, 28.6151);
+    _expectCameraOnMarker(tester, _markers(tester).single);
+    await tester.dragFrom(const Offset(100, 280), const Offset(90, 60));
+    await _flush(tester);
+    final secondPan = _camera(tester);
+    await update(10, 28.6151);
+    _expectCamera(tester, secondPan);
+    _expectTrackingControls(single: true);
+    // The button can restore tracking before another GPS packet arrives.
+    final atTap = _markers(tester).single.point;
+    await tester.tap(recenter);
+    await _flush(tester);
+    final recentered = _camera(tester);
+    final afterTap = _markers(tester).single.point;
+    expect(
+        recentered.center.latitude,
+        inInclusiveRange(
+            atTap.latitude - .000001, afterTap.latitude + .000001));
+    expect(recentered.center.longitude, closeTo(atTap.longitude, .000001));
+    await update(20, 28.6161);
+    _expectCameraOnMarker(tester, _markers(tester).single);
+    await update(30, 28.6171);
+    _expectCameraOnMarker(tester, _markers(tester).single);
     expect(_camera(tester).center.latitude,
-        closeTo(_markers(tester).single.point.latitude, 0.00001));
+        greaterThan(recentered.center.latitude));
+    expect(_camera(tester).zoom, closeTo(original.zoom, .000001));
+    expect(find.text('Details'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -407,9 +624,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final modal in ['vehicle', 'settings', 'history']) {
+  for (final panel in ['vehicle', 'settings']) {
     _testMap(
-        '$modal modal reuses the map controller and its fresh selected telemetry',
+        '$panel panel reuses the map controller and its fresh selected telemetry',
         (tester, harness) async {
       await tester.pumpWidget(harness.app(LiveMapScreen(
         config: harness.config,
@@ -424,33 +641,27 @@ void main() {
       await _flush(tester);
       expect(controller.state.telemetry.vehicles.single.speed, 55);
       final loads = harness.service.telemetryLoads;
-      late Finder modalContent;
-      if (modal == 'vehicle') {
+      late Finder panelContent;
+      if (panel == 'vehicle') {
         await tester.tap(find.byKey(_markers(tester).single.key!));
         await _drawerAnimation(tester);
-        modalContent = find.text('Details');
-      } else if (modal == 'settings') {
+        panelContent = find.text('Details');
+      } else {
         await tester.tap(find.byIcon(Icons.settings_rounded));
         await _drawerAnimation(tester);
-        modalContent = find.text('Vehicle Label');
-      } else {
-        await tester.tap(find.byIcon(Icons.keyboard_arrow_up_rounded));
-        await _drawerAnimation(tester);
-        await tester.tap(find.text('History'));
-        await _drawerAnimation(tester);
-        await tester.tap(find.text('Get History'));
-        await _drawerAnimation(tester);
-        modalContent = find.byType(DropdownButton<VehicleSummary>);
+        panelContent = find.text('Vehicle Label');
+        expect(find.text('History'), findsNothing);
+        expect(find.text('Alerts'), findsNothing);
       }
-      final modalContainer =
-          ProviderScope.containerOf(tester.element(modalContent));
-      expect(modalContainer.read(liveMapControllerProvider.notifier),
+      final panelContainer =
+          ProviderScope.containerOf(tester.element(panelContent));
+      expect(panelContainer.read(liveMapControllerProvider.notifier),
           same(controller));
       await _flush(tester);
       expect(harness.service.telemetryLoads, loads);
       expect(harness.socket.telemetry, hasLength(1));
       expect(
-          modalContainer
+          panelContainer
               .read(liveMapControllerProvider)
               .telemetry
               .vehicles
@@ -464,7 +675,7 @@ void main() {
       });
       await _flush(tester);
       expect(
-          modalContainer
+          panelContainer
               .read(liveMapControllerProvider)
               .telemetry
               .vehicles
@@ -476,6 +687,99 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  _testMap(
+      'single vehicle speed and local-day distance follow accepted packets',
+      (tester, harness) async {
+    final stamp = harness.clock;
+    final since = stamp.subtract(const Duration(minutes: 20));
+    harness.service.rows = [
+      {
+        'vehicleId': '2',
+        'vehicleName': 'Vehicle 2',
+        'imei': 'imei-2',
+        'telemetry': {
+          ...harness.packet('2'),
+          'serverTime': stamp.toIso8601String(),
+          'browserDayKey': stamp.toLocal().toIso8601String().split('T').first,
+          'odometer': 102,
+          'browserDayBaseOdometer': 100,
+          'distanceToday': 2,
+          'motionState': 'running',
+          'motionStateSince': since.toIso8601String(),
+        },
+      },
+    ];
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+      config: harness.config,
+      vehicleTarget: const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'),
+    )));
+    await _flush(tester);
+    final hud = find.byKey(const ValueKey('single-vehicle-tracking-status'));
+    final socket = harness.socket.telemetry.single..connect();
+    for (final index in [1, 2]) {
+      socket.event('telemetry:update', {
+        ...harness.packet('2', speed: 40.0 + index),
+        'odometer': 102 + index,
+        'serverTime': stamp.add(Duration(seconds: index)).toIso8601String(),
+      });
+      await _flush(tester);
+      expect(
+          find.descendant(of: hud, matching: find.text('${40 + index} km/h')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: hud, matching: find.textContaining('${2 + index}.00 km')),
+          findsOneWidget);
+    }
+    await tester.tap(find.byTooltip('Vehicle details'));
+    await _drawerAnimation(tester);
+    expect(find.text('Running for'), findsNothing);
+    expect(find.text('Stopped for'), findsNothing);
+    expect(find.text('Running (20 min)'), findsOneWidget);
+    final panel = find.byKey(const ValueKey('vehicle-split-drawer'));
+    for (final value in ['42 km/h', '4.00 km']) {
+      expect(
+          find.descendant(of: panel, matching: find.text(value)).hitTestable(),
+          findsOneWidget);
+    }
+  });
+
+  _testMap('stopped time appears in the status badge above the fixed footer',
+      (tester, harness) async {
+    final stamp = harness.clock;
+    harness.service.rows = [
+      {
+        ..._row('2', stamp),
+        'status': 'stop',
+        'telemetry': {
+          ...harness.packet('2', speed: 0),
+          'serverTime': stamp.toIso8601String(),
+          'motionState': 'stop',
+          'motionStateSince':
+              stamp.subtract(const Duration(minutes: 30)).toIso8601String(),
+        },
+      },
+    ];
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+      config: harness.config,
+      vehicleTarget: const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'),
+    )));
+    await _flush(tester);
+    await tester.tap(find.byTooltip('Vehicle details'));
+    await _flush(tester);
+    final status = find.byKey(const ValueKey('map-motion-status'));
+    expect(tester.widget<Text>(status).data, 'Stopped (30 min)');
+    expect(tester.getBottomLeft(status).dy,
+        lessThan(tester.getTopLeft(find.byType(TabBar)).dy));
+    expect(find.text('Stopped for'), findsNothing);
+    _expectLocationActions(tester);
+    await tester.tapAt(const Offset(78, 220));
+    await tester.pump(const Duration(milliseconds: 350));
+    await _flush(tester);
+    expect(find.byKey(const ValueKey('vehicle-split-drawer')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   _testMap('metadata heartbeats do not make the Last GPS HUD appear fresh',
       (tester, harness) async {
@@ -516,7 +820,193 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  _testMap('clearing history restores the manually chosen live camera',
+  _testMap(
+      'History loads one day, links pins and runs, and clears back to live',
+      (tester, harness) async {
+    tester.view.physicalSize = const Size(360, 800);
+    final points = _pathPoints(harness.clock);
+    Map<String, dynamic> segment(
+            String id, String type, int a, int b, int seconds) =>
+        {
+          'id': id,
+          'type': type,
+          'startIndex': a,
+          'endIndex': b,
+          'startTime': points[a]['serverTime'],
+          // A stationary segment may reuse one location for its full span.
+          'endTime': a == b
+              ? DateTime.parse(points[a]['serverTime'] as String)
+                  .add(Duration(seconds: seconds))
+                  .toIso8601String()
+              : points[b]['serverTime'],
+          'durationSec': seconds,
+          'distanceKm': 1.2,
+          'avgSpeedKph': 25.0,
+          'maxSpeedKph': 36.0,
+        };
+    harness.service.historyPayload = {
+      'points': points,
+      'segments': [
+        segment('a', 'drive', 0, 1, 200),
+        segment('short', 'stop', 1, 1, 179),
+        segment('b', 'drive', 1, 2, 100),
+        segment('s', 'idle', 2, 2, 180)
+      ],
+      'stopMarkers': [
+        {
+          'segmentId': 's',
+          'type': 'idle',
+          'durationSec': 180,
+          'latitude': 37.774,
+          'longitude': -122.396,
+          'address': 'Depot'
+        }
+      ],
+      'analytics': {
+        'totalDistanceKm': 2.4,
+        'movingTimeSec': 300,
+        'idleTimeSec': 180
+      }
+    };
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+        config: harness.config,
+        vehicleTarget:
+            const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'))));
+    await _flush(tester);
+    final live = _camera(tester);
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+    await tester.tap(find.text('History'));
+    await _flush(tester);
+    expect(harness.service.historyRequests, isEmpty);
+    await tester.tap(find.text('Yesterday'));
+    await _flush(tester);
+    await _flush(tester);
+    final req = harness.service.historyRequests.single;
+    final now = DateTime.now();
+    expect(req.from, DateTime(now.year, now.month, now.day - 1));
+    expect(
+        req.to,
+        DateTime(now.year, now.month, now.day)
+            .subtract(const Duration(milliseconds: 1)));
+    expect(req.stopMinutes, 3);
+    expect(req.imei, 'imei-2');
+    expect(_markers(tester), isEmpty);
+    final pin = find.byKey(const ValueKey('history-stop-1'));
+    expect(pin.hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('history-stop-2')), findsNothing);
+    await tester.tap(pin);
+    await _flush(tester);
+    await _flush(tester);
+    expect(find.text('Depot').hitTestable(), findsOneWidget);
+    expect(_camera(tester).zoom, closeTo(17, .01));
+    final run = find.byKey(const ValueKey('history-row-running-0-2'));
+    await tester.tap(run);
+    await _flush(tester);
+    expect(_camera(tester).zoom, lessThan(17));
+    expect(find.byType(PolylineLayer), findsNWidgets(2));
+    await tester.tap(find.byTooltip('History options'));
+    await _flush(tester);
+    expect(find.text('Export CSV'), findsOneWidget);
+    await tester.tap(find.text('Stops and overspeed'));
+    await _flush(tester);
+    await _flush(tester);
+    await tester.tap(find.byType(SwitchListTile));
+    await _flush(tester);
+    await tester.tap(find.text('Apply'));
+    await _flush(tester);
+    await _flush(tester);
+    expect(harness.service.historyRequests.last.overspeedKph, 60);
+    await tester.tap(find.text('Clear'));
+    await _flush(tester);
+    expect(pin, findsNothing);
+    expect(_markers(tester), hasLength(1));
+    _expectCamera(tester, live);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'History Custom loads on a single calendar tap and a late day cannot replace Today',
+      (tester, harness) async {
+    tester.view.physicalSize = const Size(360, 800);
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+        config: harness.config,
+        vehicleTarget:
+            const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'))));
+    await _flush(tester);
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+    await tester.tap(find.text('History'));
+    await _flush(tester);
+    await tester.ensureVisible(find.text('Custom'));
+    await _flush(tester);
+    await tester.tap(find.text('Custom'));
+    await _flush(tester);
+    expect(find.byType(CalendarDatePicker), findsOneWidget);
+    expect(harness.service.historyRequests, isEmpty);
+    final pending = Completer<LiveMapVehicleHistory>();
+    harness.service.pendingHistory = pending;
+    await tester.tap(find
+        .descendant(
+            of: find.byType(CalendarDatePicker), matching: find.text('1'))
+        .first);
+    await _flush(tester);
+    await _flush(tester);
+    expect(find.byType(CalendarDatePicker), findsNothing);
+    expect(harness.service.historyRequests.single.from.day, 1);
+    harness.service.pendingHistory = null;
+    harness.service.historyPayload = {'points': []};
+    await tester.ensureVisible(find.text('Today'));
+    await _flush(tester);
+    await tester.tap(find.text('Today'));
+    await _flush(tester);
+    pending.completeError(Exception('Stale response'));
+    await _flush(tester);
+    expect(harness.service.historyRequests, hasLength(2));
+    expect(harness.service.historyRequests.last.from,
+        DateUtils.dateOnly(DateTime.now()));
+    expect(find.text('No history for this day.'), findsOneWidget);
+    expect(find.text('Stale response'), findsNothing);
+    await tester.tap(find.text('Clear'));
+    await _flush(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final size in [
+    const Size(320, 568),
+    const Size(720, 360),
+    const Size(768, 1024)
+  ]) {
+    _testMap('History stays usable at $size with large text',
+        (tester, harness) async {
+      tester.view.physicalSize = size;
+      harness.textScale = 2;
+      await tester.pumpWidget(harness.app(LiveMapScreen(
+          config: harness.config,
+          vehicleTarget:
+              const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'))));
+      await _flush(tester);
+      await tester.tap(find.byKey(_markers(tester).single.key!));
+      await _flush(tester);
+      // Expand the quarter-height panel to browse dates at 200% text size.
+      await tester.tap(find.byKey(const ValueKey('map-drag-handle')));
+      await _flush(tester);
+      await tester.ensureVisible(find.text('History'));
+      await tester.pump();
+      await tester.tap(find.text('History'));
+      await _flush(tester);
+      await tester.tap(find.text('Today'));
+      await _flush(tester);
+      await _flush(tester);
+      expect(find.text('Clear').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Clear'));
+      await _flush(tester);
+      expect(_markers(tester), hasLength(1));
+    });
+  }
+
+  _testMap('clearing history restores the live camera until a new fix arrives',
       (tester, harness) async {
     await tester.pumpWidget(harness.app(LiveMapScreen(
       config: harness.config,
@@ -541,11 +1031,7 @@ void main() {
     expect(_camera(tester).center.latitude, greaterThan(37));
     history.clearHistory();
     await _flush(tester);
-    _expectCamera(tester, liveCamera);
-    final socket = harness.socket.telemetry.single..connect();
-    socket.event('telemetry:update', harness.packet('2', latitude: 28.7));
-    await _flush(tester);
-    _expectCamera(tester, liveCamera);
+    await _expectTrackingAfterNextFix(tester, harness, liveCamera);
     expect(tester.takeException(), isNull);
   });
 
@@ -572,11 +1058,7 @@ void main() {
     await load;
     await _flush(tester);
     expect(history.state.errorMessage, 'History unavailable');
-    _expectCamera(tester, userCamera);
-    final socket = harness.socket.telemetry.single..connect();
-    socket.event('telemetry:update', harness.packet('2', latitude: 28.7));
-    await _flush(tester);
-    _expectCamera(tester, userCamera);
+    await _expectTrackingAfterNextFix(tester, harness, userCamera);
     expect(tester.takeException(), isNull);
   });
 
@@ -610,7 +1092,410 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  _testMap('clearing replay restores live zoom, rotation and paused follow',
+  _testMap(
+      'Log popup copies the full packet or formatted attributes and stays open',
+      (tester, harness) async {
+    tester.view.physicalSize = const Size(360, 800);
+    final writes = <String>[];
+    var failNext = false;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        if (failNext) {
+          failNext = false;
+          throw PlatformException(code: 'unavailable');
+        }
+        writes.add(call.arguments['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final raw = List.filled(120, '0100aaBB').join('\n');
+    final attributes = {
+      'gps': {'ok': true, 'distance': 0},
+      'values': [null, 1, 'हिन्दी']
+    };
+    final json = const JsonEncoder.withIndent('  ').convert(attributes);
+    harness.service.logRows = [
+      for (var i = 0; i < 3; i++)
+        {
+          'id': '${i + 1}',
+          'imei': 'imei-2',
+          'packetType': 'test-log-$i',
+          'serverTime':
+              harness.clock.subtract(Duration(seconds: i)).toIso8601String(),
+          if (i == 0) 'rawPacket': raw,
+          if (i == 0) 'attributes': attributes,
+          if (i == 1) 'attributes': '{"battery":90}',
+        }
+    ];
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+      config: harness.config,
+      vehicleTarget: const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'),
+    )));
+    await _flush(tester);
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+    await tester.tap(find.byKey(const ValueKey('map-drag-handle')));
+    await _flush(tester);
+    await tester.tap(find.text('Logs'));
+    await _flush(tester);
+    await _flush(tester);
+    await tester.tap(find.text('test-log-0'));
+    await _flush(tester);
+    final menu = find.byKey(const ValueKey('log-copy-menu'));
+    final direct = find.byKey(const ValueKey('log-copy-single'));
+    final close = find.descendant(
+        of: find.byType(Dialog), matching: find.byIcon(Icons.close_rounded));
+    expect(writes, isEmpty);
+    await tester.tap(menu);
+    await _flush(tester);
+    await tester.tap(find.text('Raw packet').hitTestable().last);
+    await _flush(tester);
+    expect(writes, [raw]);
+    expect(find.textContaining('Copied'), findsOneWidget);
+    final contents = find.descendant(
+        of: find.byType(Dialog), matching: find.byType(ListView));
+    final copyJson = find.byKey(const ValueKey('log-copy-attributes'));
+    await tester.dragUntilVisible(copyJson, contents, const Offset(0, -210));
+    await _flush(tester);
+    await tester.ensureVisible(copyJson);
+    await _flush(tester);
+    await tester.tap(copyJson);
+    await _flush(tester);
+    expect(writes, [raw, json]);
+    final copyPacket = find.byKey(const ValueKey('log-copy-packet'));
+    await tester.ensureVisible(copyPacket);
+    await _flush(tester);
+    await tester.tap(copyPacket);
+    await _flush(tester);
+    expect(writes, [raw, json, raw]);
+    await tester.tap(close);
+    await _flush(tester);
+
+    await tester.tap(find.text('test-log-1'));
+    await _flush(tester);
+    expect(menu, findsNothing);
+    failNext = true;
+    await tester.tap(direct);
+    await _flush(tester);
+    expect(find.textContaining('Failed'), findsOneWidget);
+    expect(writes, hasLength(3));
+    await tester.tap(direct);
+    await _flush(tester);
+    expect(writes.last, '{"battery":90}');
+    await tester.tap(close);
+    await _flush(tester);
+    await tester.tap(find.text('test-log-2'));
+    await _flush(tester);
+    expect(menu, findsNothing);
+    expect(direct, findsNothing);
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  Future<void> openReplayTab(WidgetTester tester, _Harness harness) async {
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+      config: harness.config,
+      vehicleTarget: const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'),
+    )));
+    await _flush(tester);
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+    await tester.tap(find.text('Replay'));
+    await _flush(tester);
+    expect(find.byKey(const ValueKey('replay-days')).hitTestable(),
+        findsOneWidget);
+    expect(find.text('Get Replay'), findsNothing);
+    expect(find.text('Date Time Range'), findsNothing);
+    expect(harness.service.replayRequests, isEmpty);
+  }
+
+  _testMap('Map controls are independent circles with full 48dp touch targets',
+      (tester, harness) async {
+    tester.view.physicalSize = const Size(360, 800);
+    await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
+    await _flush(tester);
+    final opener = _expectDrawerOpener(tester, single: false);
+    final circles = find.byWidgetPredicate((widget) =>
+        widget is Material &&
+        widget.shape is CircleBorder &&
+        widget.elevation == 1.5);
+    expect(circles, findsNWidgets(6));
+    for (final circle in circles.evaluate()) {
+      if (identical(circle.widget, opener)) continue;
+      expect(
+          tester.getSize(find.byWidget(circle.widget)), const Size.square(36));
+    }
+    final bounds = <Rect>[];
+    for (final label in [
+      'Zoom in',
+      'Zoom out',
+      'Map type',
+      'Map details',
+      'Vehicles',
+      'Close map'
+    ]) {
+      final box = tester.getRect(find.byTooltip(label));
+      expect(box.size, const Size.square(48), reason: label);
+      expect(bounds.any(box.overlaps), isFalse);
+      bounds.add(box);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Replay date pills load one local day, ignore duplicate taps and cancel stale results',
+      (tester, harness) async {
+    tester.view.physicalSize = const Size(360, 800);
+    await openReplayTab(tester, harness);
+    final service = harness.service;
+    final pending = Completer<SuperadminVehicleReplay>();
+    service.pendingReplay = pending;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final before = DateTime.now();
+    await tester.tap(find.text('Today').hitTestable());
+    await _flush(tester);
+    final request = service.replayRequests.single;
+    expect(request.imei, 'imei-2');
+    expect(request.limit, 5000);
+    expect(request.from, today);
+    expect(request.to.isBefore(before), isFalse);
+    expect(request.to.isAfter(DateTime.now()), isFalse);
+    await tester.tap(find.text('Today').hitTestable());
+    await _flush(tester);
+    expect(service.replayRequests, hasLength(1));
+    service.pendingReplay = null;
+    service.replayRows = [];
+    await tester.tap(find.text('Yesterday').hitTestable());
+    await _flush(tester);
+    expect(request.token.isCancelled, isTrue);
+    expect(service.replayRequests, hasLength(2));
+    final previous = service.replayRequests.last;
+    expect(previous.from, DateTime(today.year, today.month, today.day - 1));
+    expect(previous.to, today.subtract(const Duration(milliseconds: 1)));
+    expect(find.textContaining('No data available'), findsOneWidget);
+    pending.complete(SuperadminVehicleReplay.fromJson(
+        {'points': _pathPoints(harness.clock)}));
+    await _flush(tester);
+    expect(find.byTooltip('Clear replay'), findsNothing);
+    expect(find.textContaining('No data available'), findsOneWidget);
+    service.replayRows = null;
+    await tester.tap(find.text('Yesterday').hitTestable());
+    await _flush(tester);
+    await _flush(tester);
+    expect(find.byTooltip('Clear replay'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Replay Custom waits for OK, Cancel leaves the date and requests untouched',
+      (tester, harness) async {
+    tester.view.physicalSize = const Size(320, 680);
+    await openReplayTab(tester, harness);
+    await tester.ensureVisible(find.text('Custom'));
+    await _flush(tester);
+    await tester.tap(find.text('Custom').hitTestable());
+    await _flush(tester);
+    expect(find.byType(CalendarDatePicker), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await _flush(tester);
+    expect(harness.service.replayRequests, isEmpty);
+    await tester.tap(find.text('Custom').hitTestable());
+    await _flush(tester);
+    final now = DateTime.now();
+    await tester.tap(find
+        .descendant(
+            of: find.byType(CalendarDatePicker), matching: find.text('1'))
+        .first);
+    await _flush(tester);
+    expect(harness.service.replayRequests, isEmpty);
+    expect(find.byType(CalendarDatePicker), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await _flush(tester);
+    await _flush(tester);
+    final req = harness.service.replayRequests.single;
+    expect(req.from, DateTime(now.year, now.month, 1));
+    expect(req.to.isAfter(DateTime.now()), isFalse);
+    expect(DateUtils.isSameDay(req.to, req.from), isTrue);
+    expect(find.byTooltip('Clear replay'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final leave in ['switch tab', 'dismiss drawer']) {
+    _testMap('Replay cancels loading on $leave', (tester, harness) async {
+      await openReplayTab(tester, harness);
+      final wait = Completer<SuperadminVehicleReplay>();
+      harness.service.pendingReplay = wait;
+      await tester.tap(find.text('Yesterday').hitTestable());
+      await _flush(tester);
+      if (leave == 'switch tab') {
+        await tester.tap(find.text('History'));
+      } else {
+        await tester.tap(find.byTooltip('Close drawer'));
+      }
+      await _flush(tester);
+      expect(harness.service.replayRequests.single.token.isCancelled, isTrue);
+      wait.complete(SuperadminVehicleReplay.fromJson(
+          {'points': _pathPoints(harness.clock)}));
+      await _flush(tester);
+      expect(find.byTooltip('Clear replay'), findsNothing);
+      if (leave == 'switch tab') {
+        expect(find.byKey(const ValueKey('history-days')), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  _testMap('Replay separates twelve nearby stop buttons at fleet zoom',
+      (tester, harness) async {
+    tester.view.physicalSize = const Size(360, 800);
+    Map<String, dynamic> point(int stop, int offset, double speed) => {
+          'eventTime': harness.clock
+              .add(Duration(seconds: stop * 300 + offset))
+              .toIso8601String(),
+          'latitude': 28.61 + stop * .0001,
+          'longitude': 77.21,
+          'speedKph': speed,
+          'ignition': false,
+        };
+    harness.service.replayRows = [
+      for (var stop = 0; stop < 12; stop++) ...[
+        point(stop, 0, 0),
+        point(stop, 180, 0),
+        point(stop, 225, 23),
+      ],
+    ];
+    await openReplayTab(tester, harness);
+    await tester.tap(find.text('Today').hitTestable());
+    await _flush(tester);
+    await _flush(tester);
+    final map =
+        tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController!;
+    map.move(const LatLng(28.61, 77.21), 10);
+    await _flush(tester);
+    final buttons = <Rect>[];
+    for (var i = 1; i <= 12; i++) {
+      final pin = find.byKey(ValueKey('replay-stop-$i'));
+      expect(pin.hitTestable(), findsOneWidget);
+      final box = tester.getRect(pin);
+      expect(buttons.any(box.overlaps), isFalse, reason: 'Stop $i');
+      buttons.add(box);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Replay numbers pins above endpoints, shows visits and closes only the stop sheet',
+      (tester, harness) async {
+    tester.view.physicalSize = const Size(360, 800);
+    Map<String, dynamic> point(int seconds, double lat, double speed) => {
+          'eventTime':
+              harness.clock.add(Duration(seconds: seconds)).toIso8601String(),
+          'latitude': lat,
+          'longitude': 77.21,
+          'speedKph': speed,
+          'ignition': false,
+        };
+    harness.service.replayRows = [
+      point(0, 28.61, 0),
+      point(180, 28.61, 0),
+      point(200, 28.62, 23),
+      point(260, 28.63, 0),
+      point(500, 28.63, 0),
+      point(550, 28.62, 18),
+      point(580, 28.61, 0),
+      point(880, 28.61, 0),
+      point(920, 28.62, 25),
+      point(960, 28.61015, 0),
+      point(1140, 28.61015, 0),
+    ];
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+      config: harness.config,
+      vehicleTarget: const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'),
+    )));
+    await _flush(tester);
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+    await tester.tap(find.text('Replay'));
+    await _drawerAnimation(tester);
+    await _flush(tester);
+    expect(find.text('Get Replay'), findsNothing);
+    await tester.tap(find.text('Today').hitTestable());
+    await _flush(tester);
+    await _flush(tester);
+    final first = find.byKey(const ValueKey('replay-stop-1'));
+    final second = find.byKey(const ValueKey('replay-stop-2'));
+    expect(first.hitTestable(), findsOneWidget);
+    expect(second.hitTestable(), findsOneWidget);
+    final nearby = find.byKey(const ValueKey('replay-stop-4'));
+    expect(nearby.hitTestable(), findsOneWidget);
+    expect(tester.getRect(first).overlaps(tester.getRect(nearby)), isFalse);
+    expect(find.text('1 +1'), findsOneWidget);
+    final close = find.byKey(const ValueKey('replay-stop-close'));
+    expect(close, findsNothing);
+    await tester.tap(first);
+    await _flush(tester);
+    expect(close.hitTestable(), findsOneWidget);
+    expect(find.textContaining('#1'), findsOneWidget);
+    expect(find.textContaining('#3'), findsOneWidget);
+    expect(find.text('3m'), findsOneWidget);
+    expect(find.text('5m'), findsOneWidget);
+    expect(find.text('28.61000, 77.21000'), findsOneWidget);
+    await tester.tap(close);
+    await _flush(tester);
+    expect(close, findsNothing);
+    expect(first.hitTestable(), findsOneWidget);
+    await tester.tap(second);
+    await _flush(tester);
+    expect(find.textContaining('#2'), findsOneWidget);
+    expect(find.text('4m'), findsOneWidget);
+    await tester.tap(close);
+    await _flush(tester);
+    await tester.tap(nearby);
+    await _flush(tester);
+    expect(find.textContaining('#4'), findsOneWidget);
+    expect(find.text('28.61015, 77.21000'), findsOneWidget);
+    await tester.tap(close);
+    await _flush(tester);
+    // Pan a crowded stop directly under the toolbar. Keep its location,
+    // but leave both the numbered head and the controls tappable.
+    final map =
+        tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController!;
+    final camera = map.camera;
+    final zoomButton = tester.getCenter(find.byTooltip('Zoom out'));
+    final anchor = zoomButton + const Offset(0, 32);
+    final delta = tester.getCenter(find.byType(FlutterMap)) - anchor;
+    const gps = LatLng(28.61, 77.21);
+    final centre = camera.project(gps) + math.Point<double>(delta.dx, delta.dy);
+    map.move(camera.unproject(centre), camera.zoom);
+    await _flush(tester);
+    final projected = map.camera.project(gps) - map.camera.pixelOrigin;
+    expect(projected.x, closeTo(anchor.dx, 2));
+    expect(projected.y, closeTo(anchor.dy, 2));
+    for (final control in ['Zoom in', 'Zoom out', 'Map type', 'Map details']) {
+      expect(
+          tester
+              .getRect(first)
+              .overlaps(tester.getRect(find.byTooltip(control))),
+          isFalse);
+    }
+    expect(first.hitTestable(), findsOneWidget);
+    await tester.tap(first);
+    await _flush(tester);
+    expect(find.text('28.61000, 77.21000'), findsOneWidget);
+    await tester.tap(close);
+    await _flush(tester);
+    await tester.tap(find.byTooltip('Clear replay'));
+    await _flush(tester);
+    expect(first, findsNothing);
+    expect(second, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap('clearing replay restores the live camera until the next fix',
       (tester, harness) async {
     await tester.pumpWidget(harness.app(LiveMapScreen(
       config: harness.config,
@@ -632,23 +1517,23 @@ void main() {
     await tester.tap(find.byKey(_markers(tester).single.key!));
     await _flush(tester);
     await tester.pump(const Duration(milliseconds: 400));
-    final liveCamera = _camera(tester);
-    await tester.tap(find.text('replay'));
-    await _drawerAnimation(tester);
-    await tester.ensureVisible(find.text('Get Replay'));
+    final centered = _camera(tester);
+    await tester.dragFrom(const Offset(100, 250), const Offset(55, 35));
     await _flush(tester);
-    await tester.tap(find.text('Get Replay'));
+    final liveCamera = _camera(tester);
+    expect(liveCamera.center, isNot(centered.center));
+    await tester.tap(find.text('Replay'));
+    await _drawerAnimation(tester);
+    await _flush(tester);
+    expect(find.text('Get Replay'), findsNothing);
+    await tester.tap(find.text('Today').hitTestable());
     await _flush(tester);
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byTooltip('Clear replay'), findsOneWidget);
     expect(_camera(tester).center.latitude, greaterThan(37));
     await tester.tap(find.byTooltip('Clear replay'));
     await _flush(tester);
-    _expectCamera(tester, liveCamera);
-    final socket = harness.socket.telemetry.single..connect();
-    socket.event('telemetry:update', harness.packet('2', latitude: 28.7));
-    await _flush(tester);
-    _expectCamera(tester, liveCamera);
+    await _expectTrackingAfterNextFix(tester, harness, liveCamera);
     expect(tester.takeException(), isNull);
   });
 
@@ -690,8 +1575,7 @@ void main() {
     await tester.tap(find.byKey(_markers(tester).single.key!));
     await _drawerAnimation(tester);
     expect(find.text('Details'), findsOneWidget);
-    // Queue a Consumer rebuild in the borrowed modal container at the same
-    // time the selected-map ProviderScope is replaced.
+    // Queue a details rebuild as the selected-map ProviderScope is replaced.
     previousSocket.event(
         'telemetry:update', harness.packet('2', speed: 67, latitude: 28.6142));
     target.value = const LiveMapVehicleTarget(vehicleId: '3', imei: 'imei-3');
@@ -812,21 +1696,21 @@ void main() {
             .last
             .queryParameters['search'],
         'vehicle-19999');
-    expect(_controller(tester).state.fleet!.directory.single.id, '19999');
+    final row = _controller(tester).state.fleet!.directory.single;
+    expect(row.id, '19999');
+    expect(row.hasValidLocation, isTrue);
     await tester.tap(find.byKey(const ValueKey('19999')));
     await _flush(tester);
     await _drawerAnimation(tester);
-    expect(find.text('Details'), findsOneWidget);
-    expect(
-        _controller(tester)
-            .state
-            .telemetry
-            .vehicles
-            .any((v) => v.id == '19999'),
-        isTrue);
+    expect(find.text('Details'), findsNothing);
+    final field = find.byKey(const ValueKey('fleet-directory-search'));
+    expect(field, findsOneWidget);
+    expect(tester.widget<TextField>(field).controller!.text, 'vehicle-19999');
+    _expectListFocus(tester, LatLng(row.latitude, row.longitude));
+    expect(_camera(tester).zoom, greaterThanOrEqualTo(18));
     expect(
         harness.requests.where((r) => r.uri.path.endsWith('/vehicles/19999')),
-        hasLength(1));
+        isEmpty);
     expect(harness.socket.maps, hasLength(1));
     expect(tester.takeException(), isNull);
   });
@@ -898,6 +1782,859 @@ void main() {
         hasLength(2));
     expect(tester.takeException(), isNull);
   });
+
+  _testMap(
+      'map zoom buttons retain follow and clear the controls on short screens',
+      (tester, harness) async {
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+      config: harness.config,
+      vehicleTarget: const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'),
+    )));
+    await _flush(tester);
+    final before = _camera(tester);
+    final plus = find.byTooltip('Zoom in');
+    final minus = find.byTooltip('Zoom out');
+    await tester.tap(plus);
+    await tester.pump();
+    expect(_camera(tester).zoom, before.zoom + 1);
+    expect(_camera(tester).center, before.center);
+    await tester.tap(minus);
+    await tester.pump();
+    _expectCamera(tester, before);
+    _expectTrackingControls(single: true);
+    for (final size in [const Size(320, 568), const Size(720, 300)]) {
+      tester.view.physicalSize = size;
+      await _flush(tester);
+      final controls = [
+        plus,
+        minus,
+        find.byTooltip('Map type'),
+        find.byTooltip('Map details'),
+        find.byTooltip('Close map'),
+        find.byKey(const ValueKey('vehicle-recenter')),
+      ];
+      final targets = <Rect>[];
+      for (final control in controls) {
+        expect(control.hitTestable(), findsOneWidget);
+        final rect = tester.getRect(control);
+        expect(rect.width, greaterThanOrEqualTo(48));
+        expect(rect.height, greaterThanOrEqualTo(48));
+        expect(targets.any((other) => rect.overlaps(other)), isFalse);
+        targets.add(rect);
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  _testMap('map zoom works with a two-finger twist without rotating the map',
+      (tester, harness) async {
+    tester.view.physicalSize = const Size(320, 568);
+    harness.textScale = 2;
+    await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
+    await _flush(tester);
+    final map = find.byType(FlutterMap);
+    final interactions =
+        tester.widget<FlutterMap>(map).options.interactionOptions;
+    expect(InteractiveFlag.hasRotate(interactions.flags), isFalse);
+    expect(InteractiveFlag.hasDrag(interactions.flags), isTrue);
+    expect(InteractiveFlag.hasPinchZoom(interactions.flags), isTrue);
+    final before = _camera(tester);
+    final center = tester.getCenter(map) + const Offset(0, 90);
+    final a =
+        await tester.startGesture(center - const Offset(40, 0), pointer: 1);
+    final b =
+        await tester.startGesture(center + const Offset(40, 0), pointer: 2);
+    for (var i = 1; i <= 5; i++) {
+      final delta = Offset(40 + 5.0 * i, 14.0 * i);
+      await a.moveTo(center - delta);
+      await b.moveTo(center + delta);
+      await tester.pump(const Duration(milliseconds: 32));
+    }
+    await a.up();
+    await b.up();
+    await _flush(tester);
+    expect(_camera(tester).rotation, 0);
+    expect(_camera(tester).zoom, greaterThan(before.zoom));
+    expect(find.byTooltip('Reset north'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+  _testMap(
+      'All fits the fleet between controls and ignores stale bounds after a filter change',
+      (tester, harness) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.padding = const FakeViewPadding(top: 35, bottom: 44);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
+    await _flush(tester);
+    final socket = harness.socket.maps.single..connect();
+    socket.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+    const bounds = [77.20, 27.18, 77.96, 28.62];
+    _sendFleetScene(socket, harness.clock,
+        count: 50, clusterOnly: true, bounds: bounds);
+    await _flush(tester);
+
+    void expectOverview() {
+      final camera = _camera(tester);
+      double y(LatLng point) =>
+          camera.nonRotatedSize.y / 2 +
+          (camera.project(point) - camera.project(camera.center)).y;
+      expect(y(const LatLng(28.62, 77.20)),
+          greaterThan(tester.getBottomLeft(find.text('All')).dy + 20));
+      expect(
+          y(const LatLng(27.18, 77.96)),
+          lessThan(tester
+                  .getTopLeft(find.byIcon(Icons.keyboard_arrow_up_rounded))
+                  .dy -
+              20));
+    }
+
+    expectOverview();
+    final initial = _camera(tester);
+    await tester.tap(find.text('Stop'));
+    await _flush(tester);
+    _sendFleetScene(socket, harness.clock,
+        count: 1, revision: 2, bounds: const [77.96, 27.18, 77.96, 27.18]);
+    await _flush(tester);
+    expect(_camera(tester).zoom, greaterThan(initial.zoom));
+    await tester.tap(find.text('All'));
+    await _flush(tester);
+    _sendFleetScene(socket, harness.clock,
+        count: 50, revision: 3, clusterOnly: true, bounds: bounds);
+    await _flush(tester);
+    expectOverview();
+    _expectCamera(tester, initial);
+
+    final open = find.byIcon(Icons.keyboard_arrow_up_rounded);
+    final closePoint = tester.getCenter(find.byTooltip('Close map'));
+    await tester.tap(open);
+    await _drawerAnimation(tester);
+    await tester.tapAt(closePoint);
+    await _drawerAnimation(tester);
+    expect(open, findsOneWidget);
+    expect(find.byKey(const ValueKey('fleet-directory-search')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Map drawers share a six-dot grip and tab scrolling never resizes or closes Details',
+      (tester, harness) async {
+    tester.view.physicalSize = const Size(360, 720);
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+        config: harness.config,
+        vehicleTarget:
+            const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'))));
+    await _flush(tester);
+    harness.socket.telemetry.single.connect();
+    await _flush(tester);
+
+    final grip = find.byKey(const ValueKey('map-drag-handle'));
+    void expectGrip() {
+      expect(grip.hitTestable(), findsOneWidget);
+      final dots =
+          find.descendant(of: grip, matching: find.byType(DecoratedBox));
+      expect(dots, findsNWidgets(6));
+      final centers = [
+        for (var i = 0; i < 6; i++) tester.getCenter(dots.at(i))
+      ];
+      expect(centers.map((p) => p.dx).toSet(), hasLength(3));
+      expect(centers.map((p) => p.dy).toSet(), hasLength(2));
+      expect(tester.getSize(grip), const Size.square(48));
+      expect((centers.first.dx + centers.last.dx) / 2,
+          closeTo(tester.getCenter(grip).dx, .5));
+      expect(tester.getCenter(grip).dx, lessThan(40));
+    }
+
+    await tester.tap(find.byTooltip('Vehicle details'));
+    await _drawerAnimation(tester);
+    expectGrip();
+    expect(find.byKey(const ValueKey('fleet-directory-search')), findsNothing);
+    final initialTop = tester.getTopLeft(grip);
+    await tester.tap(find.text('Replay'));
+    await _flush(tester);
+    expect(tester.getTopLeft(grip), initialTop);
+    await tester.tap(find.text('Details'));
+    await _flush(tester);
+    expect(tester.getTopLeft(grip), initialTop);
+
+    Future<void> expectFreeResize() async {
+      final start = tester.getCenter(grip).dy;
+      await tester.drag(grip, const Offset(0, -83));
+      await _flush(tester);
+      expect(tester.getCenter(grip).dy, closeTo(start - 83, 1));
+      await tester.fling(grip, const Offset(0, 39), 880);
+      await _flush(tester);
+      expect(tester.getCenter(grip).dy, closeTo(start - 44, 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getCenter(grip).dy, closeTo(start - 44, 1));
+    }
+
+    await expectFreeResize();
+    final listTop = tester.getTopLeft(grip);
+    await tester.tap(grip);
+    await _flush(tester);
+    expect(tester.getTopLeft(grip).dy, lessThan(listTop.dy - 100));
+    await tester.tap(grip);
+    await _flush(tester);
+    expect(tester.getTopLeft(grip).dy, closeTo(listTop.dy, 1));
+    await tester.binding.handlePopRoute();
+    await _drawerAnimation(tester);
+
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _drawerAnimation(tester);
+    await _flush(tester);
+    expectGrip();
+    expect(tester.getBottomLeft(grip).dy,
+        closeTo(tester.getTopLeft(find.byType(TabBar)).dy, 10));
+    await expectFreeResize();
+    final detailsTop = tester.getTopLeft(grip);
+    final tabsTop = tester.getTopLeft(find.byType(TabBar));
+    final overview = find.byKey(const ValueKey('map-vehicle-overview'));
+    final scroll = tester.widget<ListView>(overview).controller!;
+    await tester.drag(overview, const Offset(0, -110));
+    await _flush(tester);
+    expect(scroll.offset, greaterThan(10));
+    expect(tester.getTopLeft(grip), detailsTop);
+    expect(tester.getTopLeft(find.byType(TabBar)), tabsTop);
+
+    await tester.fling(overview, const Offset(0, 200), 1400);
+    await _flush(tester);
+    expect(scroll.offset, closeTo(0, 1));
+    expect(tester.getTopLeft(grip), detailsTop);
+
+    await tester.drag(grip, const Offset(0, -139));
+    await _flush(tester);
+    expect(tester.getTopLeft(grip).dy, closeTo(detailsTop.dy - 139, 1));
+    await tester.drag(grip, const Offset(0, 183));
+    await _flush(tester);
+    final low = tester.getTopLeft(grip);
+    expect(low.dy, closeTo(initialTop.dy, 1));
+    await tester.tap(find.text('Replay'));
+    await _drawerAnimation(tester);
+    await _flush(tester);
+    final replay = find.byKey(const ValueKey('replay-days'));
+    final dateScroll =
+        find.descendant(of: replay, matching: find.byType(Scrollable)).first;
+    final datePosition = tester.state<ScrollableState>(dateScroll).position;
+    expect(datePosition.axis, Axis.horizontal);
+    expect(datePosition.pixels, 0);
+    await tester.drag(replay, const Offset(-800, 0));
+    expect(datePosition.pixels, greaterThan(10));
+    await _flush(tester);
+    expect(find.text('Custom').hitTestable(), findsOneWidget);
+    await tester.drag(replay, const Offset(0, -95));
+    await _flush(tester);
+    expect(find.text('Custom').hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('replay-days')).hitTestable(),
+        findsOneWidget);
+    expect(tester.getTopLeft(grip), low);
+    await tester.drag(grip, const Offset(0, -328));
+    await _flush(tester);
+    expect(tester.getTopLeft(grip).dy, closeTo(low.dy - 328, 1));
+    await tester.tap(grip);
+    await _flush(tester);
+    expect(tester.getTopLeft(grip).dy, lessThan(low.dy - 328));
+    await tester.tap(grip);
+    await _flush(tester);
+    expect(tester.getTopLeft(grip).dy, closeTo(low.dy - 328, 1));
+    await tester.tap(find.byTooltip('Close drawer'));
+    await _drawerAnimation(tester);
+    expect(grip, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Vehicle rows scroll independently and only the header resizes the list',
+      (tester, harness) async {
+    await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
+    await _flush(tester);
+    final socket = harness.socket.maps.single..connect();
+    socket.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+    _sendFleetScene(socket, harness.clock, count: 100, clusterOnly: true);
+    await _flush(tester);
+    await tester.tap(find.byIcon(Icons.keyboard_arrow_up_rounded));
+    await _drawerAnimation(tester);
+    await _flush(tester);
+
+    final search = find.byKey(const ValueKey('fleet-directory-search'));
+    final firstRow = find.byKey(const ValueKey('1'));
+    final list = find.ancestor(of: firstRow, matching: find.byType(ListView));
+    final rows = tester.widget<ListView>(list).controller!;
+    final top = tester.getTopLeft(search);
+    final start = tester.getCenter(list);
+    final camera = _camera(tester);
+    await tester.dragFrom(start, const Offset(0, -140));
+    await _flush(tester);
+    expect(tester.getTopLeft(search), top);
+    expect(rows.offset, greaterThan(70));
+    expect(firstRow.hitTestable(), findsNothing);
+    final position = rows.offset;
+
+    // The handle works in both directions even with the list scrolled.
+    final grip = find.byKey(const ValueKey('map-drag-handle'));
+    await tester.drag(grip, const Offset(0, -230));
+    await _flush(tester);
+    final raised = tester.getTopLeft(search);
+    expect(raised.dy, lessThan(top.dy - 100));
+    expect(rows.offset, closeTo(position, 1));
+    await tester.drag(grip, const Offset(0, 220));
+    await _flush(tester);
+    expect(tester.getTopLeft(search).dy, greaterThan(raised.dy + 100));
+    expect(rows.offset, closeTo(position, 1));
+
+    // Reaching the first or last row must never transfer a drag to the sheet.
+    final resized = tester.getTopLeft(search);
+    final rowPoint = resized + const Offset(90, 93);
+    rows.jumpTo(0);
+    await tester.pump();
+    await tester.flingFrom(rowPoint, const Offset(0, 110), 1200);
+    await _flush(tester);
+    expect(tester.getTopLeft(search), resized);
+    expect(rows.offset, closeTo(0, 1));
+    rows.jumpTo(rows.position.maxScrollExtent);
+    await _flush(tester);
+    await tester.flingFrom(rowPoint, const Offset(0, -130), 1200);
+    await _flush(tester);
+    expect(tester.getTopLeft(search), resized);
+    expect(find.text('Details'), findsNothing);
+    _expectCamera(tester, camera);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Fleet choices keep the list open until an outside tap, and only the marker opens details',
+      (tester, harness) async {
+    await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
+    await _flush(tester);
+    final socket = harness.socket.maps.single..connect();
+    socket.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+    _sendFleetScene(socket, harness.clock, count: 3);
+    await _flush(tester);
+    final field = find.byKey(const ValueKey('fleet-directory-search'));
+    expect(_controller(tester).state.telemetry.allCount, 3);
+    expect(field, findsNothing);
+    await tester.tap(find.byIcon(Icons.keyboard_arrow_up_rounded));
+    await _drawerAnimation(tester);
+    await _flush(tester);
+    final rows = _controller(tester).state.fleet!.directory;
+    for (final index in [0, 2]) {
+      final row = rows[index];
+      await tester.tap(find.byKey(ValueKey(row.id)));
+      await _flush(tester);
+      expect(field, findsOneWidget);
+      expect(find.text('Details'), findsNothing);
+      _expectListFocus(tester, LatLng(row.latitude, row.longitude));
+      expect(
+          harness.requests
+              .any((r) => r.uri.path.endsWith('/vehicles/${row.id}')),
+          isFalse);
+    }
+    final top = tester.getTopLeft(field);
+    await tester.drag(
+        find.byKey(const ValueKey('map-drag-handle')), const Offset(0, -230));
+    // Allow the resize debounce and camera movement to finish.
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tester.getTopLeft(field).dy, lessThan(top.dy));
+    _expectListFocus(tester, LatLng(rows[2].latitude, rows[2].longitude));
+    await tester.tapAt(const Offset(25, 118));
+    await _drawerAnimation(tester);
+    expect(field, findsNothing);
+    expect(find.text('Details'), findsNothing);
+    final marker = _markers(tester)
+        .firstWhere((m) => m.key == const ValueKey('imei:imei-3'));
+    final full = tester.getRect(find.byType(FlutterMap));
+    final beforeSelection = _camera(tester).zoom;
+    await tester.tap(find.byKey(marker.key!));
+    await _flush(tester);
+    expect(find.text('Details'), findsOneWidget);
+    expect(find.text('Logs'), findsOneWidget);
+    expect(find.text('Replay'), findsOneWidget);
+    _expectVehicleSplit(tester, full, full.height / 4);
+    _expectCameraOnMarker(tester, marker);
+    final zoom = _camera(tester).zoom;
+    expect(zoom, closeTo(math.max(beforeSelection, 17.0), .000001));
+    await tester.drag(find.byKey(const ValueKey('vehicle-split-handle')),
+        const Offset(0, -137));
+    await _flush(tester);
+    _expectVehicleSplit(tester, full, full.height / 4 + 137);
+    _expectCameraOnMarker(tester, marker);
+    expect(_camera(tester).zoom, closeTo(zoom, .000001));
+    _expectTrackingControls(single: false);
+    await tester.binding.handlePopRoute();
+    await _flush(tester);
+    expect(find.text('Details'), findsNothing);
+    expect(tester.getRect(find.byType(FlutterMap)), full);
+    expect(harness.socket.maps, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap('switching fleet markers keeps the chosen split and zoom',
+      (tester, harness) async {
+    await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
+    await _flush(tester);
+    final socket = harness.socket.maps.single..connect();
+    socket.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+    _sendFleetScene(socket, harness.clock, count: 2);
+    await _flush(tester);
+    final map = find.byType(FlutterMap);
+    final full = tester.getRect(map);
+    final controller = tester.widget<FlutterMap>(map).mapController!;
+    Marker marker(int n) =>
+        _markers(tester).firstWhere((m) => m.key == ValueKey('imei:imei-$n'));
+    // The wire fixture positions these two cars about one metre apart.
+    controller.move(marker(1).point, 24);
+    await _flush(tester);
+    await tester.tap(find.byKey(marker(1).key!));
+    await _flush(tester);
+    await tester.drag(find.byKey(const ValueKey('vehicle-split-handle')),
+        const Offset(0, -75));
+    await _flush(tester);
+    final height = full.height / 4 + 75;
+    _expectVehicleSplit(tester, full, height);
+    await tester.tap(find.text('Replay'));
+    await _flush(tester);
+    await tester.tap(find.byKey(marker(2).key!));
+    await _flush(tester);
+    _expectVehicleSplit(tester, full, height);
+    expect(_camera(tester).zoom, 24);
+    _expectCameraOnMarker(tester, marker(2));
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('vehicle-split-drawer')),
+            matching: find.text('Vehicle 2')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('map-vehicle-overview')), findsOneWidget);
+    expect(harness.socket.maps, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'a panned fleet split waits for its own next fix and keeps the user zoom',
+      (tester, harness) async {
+    await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
+    await _flush(tester);
+    final socket = harness.socket.maps.single..connect();
+    socket.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+    _sendFleetScene(socket, harness.clock, count: 1);
+    await _flush(tester);
+    final full = tester.getRect(find.byType(FlutterMap));
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+    expect(_camera(tester).zoom, closeTo(17, .000001));
+    await tester.tap(find.byTooltip('Zoom out'));
+    await _flush(tester);
+    final chosen = _camera(tester);
+    expect(chosen.zoom, closeTo(16, .000001));
+    await tester.dragFrom(const Offset(100, 280), const Offset(70, 45));
+    await _flush(tester);
+    final paused = _camera(tester);
+    expect(paused.center, isNot(chosen.center));
+    _expectTrackingControls(single: false);
+    _expectVehicleSplit(tester, full, full.height / 4);
+
+    // A new scene can repeat the same position and add other vehicles.
+    _sendFleetScene(socket, harness.clock, count: 2, revision: 2);
+    await _flush(tester);
+    _expectCamera(tester, paused);
+    final nextTime = harness.clock.add(const Duration(seconds: 10));
+    Future<void> move(int sequence, int id, double latitude) async {
+      final interest = socket.emits
+          .lastWhere((e) => e.$1 == 'map:set-interest')
+          .$2['interestRevision'] as int;
+      socket.event('map:state', {
+        ...fleetEnvelope(interest: interest, scene: 2),
+        'sequence': sequence,
+        'states': [
+          fleetWireVehicle(id, revision: 2, now: nextTime)
+            ..['latitude'] = latitude
+        ],
+        'removeIds': [],
+      });
+      await _flush(tester);
+      final vehicles = _controller(tester).state.telemetry.vehicles;
+      expect(vehicles.singleWhere((v) => v.id == '$id').latitude, latitude);
+    }
+
+    await move(1, 2, 28.61502);
+    _expectCamera(tester, paused);
+    await move(2, 1, 28.61501);
+    final selected = _markers(tester)
+        .firstWhere((m) => m.key == const ValueKey('imei:imei-1'));
+    _expectCameraOnMarker(tester, selected);
+    expect(_camera(tester).zoom, closeTo(chosen.zoom, .000001));
+    _expectTrackingControls(single: false);
+    expect(find.text('Details'), findsOneWidget);
+    await tester.tapAt(const Offset(95, 190));
+    await tester.pump(const Duration(milliseconds: 350));
+    await _flush(tester);
+    expect(find.text('Details'), findsNothing);
+    expect(tester.getRect(find.byType(FlutterMap)), full);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'delayed fleet details respect a manual pan and cannot reopen a closed drawer',
+      (tester, harness) async {
+    final pending = <(RequestOptions, RequestInterceptorHandler)>[];
+    harness.dio.interceptors.insert(0,
+        InterceptorsWrapper(onRequest: (request, handler) {
+      if (request.uri.path.endsWith('/map/v2/vehicles/1')) {
+        pending.add((request, handler));
+      } else {
+        handler.next(request);
+      }
+    }));
+    void respond(String name) {
+      final (request, handler) = pending.removeAt(0);
+      handler.resolve(Response(requestOptions: request, statusCode: 200, data: {
+        'action': true,
+        'data': {
+          'row': {
+            ...fleetDirectoryRow(1, now: harness.clock),
+            'name': name,
+            'vehicleNumber': name,
+          }
+        }
+      }));
+    }
+
+    await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
+    await _flush(tester);
+    final socket = harness.socket.maps.single..connect();
+    socket.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+    _sendFleetScene(socket, harness.clock, count: 1);
+    await _flush(tester);
+    final marker = find.byKey(_markers(tester).single.key!);
+    final drawer = find.byKey(const ValueKey('vehicle-split-drawer'));
+    Finder title(String name) =>
+        find.descendant(of: drawer, matching: find.text(name));
+    final full = tester.getRect(find.byType(FlutterMap));
+    expect(_camera(tester).zoom, lessThan(17));
+    await tester.tap(marker);
+    await _flush(tester);
+    expect(pending, hasLength(1));
+    expect(pending.single.$1.cancelToken!.isCancelled, isFalse);
+    expect(title('TEST 1'), findsOneWidget);
+    expect(find.text('Details').hitTestable(), findsOneWidget);
+    _expectLocationActions(tester);
+    _expectVehicleSplit(tester, full, full.height / 4);
+    final focused = _camera(tester);
+    expect(focused.zoom, closeTo(17, .000001));
+    _expectTrackingControls(single: false);
+    await tester.dragFrom(const Offset(100, 280), const Offset(70, 45));
+    await _flush(tester);
+    final paused = _camera(tester);
+    expect(paused.center, isNot(focused.center));
+    _expectTrackingControls(single: false);
+    respond('Enriched vehicle');
+    await _flush(tester);
+    expect(title('Enriched vehicle'), findsOneWidget);
+    _expectTrackingControls(single: false);
+    _expectCamera(tester, paused);
+
+    await tester.tap(find.byTooltip('Close drawer'));
+    await _flush(tester);
+    await tester.tap(marker);
+    await _flush(tester);
+    expect(title('TEST 1'), findsOneWidget);
+    final token = pending.single.$1.cancelToken!;
+    expect(token.isCancelled, isFalse);
+    await tester.tap(find.byTooltip('Close drawer'));
+    await _flush(tester);
+    expect(token.isCancelled, isTrue);
+    expect(drawer, findsNothing);
+    final closed = _camera(tester);
+    respond('Stale vehicle');
+    await _flush(tester);
+    expect(drawer, findsNothing);
+    expect(tester.getRect(find.byType(FlutterMap)), full);
+    expect(_controller(tester).state.telemetry.vehicles.single.name, 'TEST 1');
+    _expectCamera(tester, closed);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'fleet list closes on outside tap without opening the marker underneath',
+      (tester, harness) async {
+    await tester.pumpWidget(harness.app(LiveMapScreen(config: harness.config)));
+    await _flush(tester);
+    final socket = harness.socket.maps.single..connect();
+    socket.event('map:open', fleetEnvelope(scene: 0, interest: 0));
+    _sendFleetScene(socket, harness.clock, count: 3, clusterOnly: true);
+    await _flush(tester);
+    const markerPosition = Offset(190, 160);
+    final camera = _camera(tester);
+    await tester.tap(find.byIcon(Icons.keyboard_arrow_up_rounded));
+    await _drawerAnimation(tester);
+    final field = find.byKey(const ValueKey('fleet-directory-search'));
+    expect(field, findsOneWidget);
+    await tester.tapAt(markerPosition);
+    await _drawerAnimation(tester);
+    await _flush(tester);
+    expect(field, findsNothing);
+    expect(find.text('Details'), findsNothing);
+    expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsOneWidget);
+    _expectCamera(tester, camera);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Single map opens current vehicle details directly and updates coordinates',
+      (tester, harness) async {
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+        config: harness.config,
+        vehicleTarget:
+            const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'))));
+    await _flush(tester);
+    harness.socket.telemetry.single.connect();
+    await _flush(tester);
+    _expectDrawerOpener(tester, single: true);
+    await tester.tap(find.byTooltip('Vehicle details'));
+    await _drawerAnimation(tester);
+    await _flush(tester);
+    expect(find.byKey(const ValueKey('fleet-directory-search')), findsNothing);
+    expect(find.text('Details'), findsOneWidget);
+    final speed = find.text('Speed');
+    final distance = find.text('Today’s distance');
+    final location = find.byKey(const ValueKey('map-google-location'));
+    final share = find.byKey(const ValueKey('map-share-location'));
+    final overview = find.byKey(const ValueKey('map-vehicle-overview'));
+    _expectLocationActions(tester);
+    expect(
+        find.descendant(
+            of: find.byTooltip('Close drawer'),
+            matching: find.byIcon(Icons.close_rounded)),
+        findsOneWidget);
+    final footer = {
+      for (final item in [speed, distance, location, share])
+        item: tester.getRect(item),
+    };
+    for (final item in footer.keys) {
+      expect(item.hitTestable(), findsOneWidget);
+      expect(find.descendant(of: overview, matching: item), findsNothing);
+    }
+    final actions = footer[share]!;
+    expect(actions.bottom, closeTo(tester.view.physicalSize.height, 5));
+    for (final label in [speed, distance]) {
+      expect(footer[label]!.center.dy,
+          inInclusiveRange(actions.top, actions.bottom));
+    }
+    await tester.dragUntilVisible(find.text('Last known vehicle position'),
+        overview, const Offset(0, -36));
+    await tester.pump();
+    expect(
+        find.text('Last known vehicle position').hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('map-dashcam')), findsNothing);
+    await tester.drag(overview, const Offset(0, -100));
+    await _flush(tester);
+    expect(
+        tester.widget<ListView>(overview).controller!.offset, greaterThan(10));
+    for (final item in footer.entries) {
+      expect(tester.getRect(item.key), item.value);
+      expect(item.key.hitTestable(), findsOneWidget);
+    }
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Uri? target;
+    const sharing = MethodChannel('dev.fluttercommunity.plus/share');
+    String? shared;
+    messenger.setMockMethodCallHandler(sharing, (call) async {
+      if (call.method == 'share') {
+        shared = (call.arguments as Map)['text'] as String;
+      }
+      return 'test';
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(sharing, null));
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'launch') {
+        target = Uri.parse((call.arguments as Map)['url'] as String);
+      }
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final socket = harness.socket.telemetry.single;
+    socket.event(
+        'telemetry:update', harness.packet('2', speed: 62, latitude: 28.6205));
+    await _flush(tester);
+    expect(find.text('62 km/h').hitTestable(), findsOneWidget);
+    await tester.tap(location);
+    await tester.pump();
+    expect(target?.scheme, 'https');
+    expect(target?.host, 'www.google.com');
+    expect(target?.path, '/maps/search/');
+    expect(
+        target?.queryParameters, {'api': '1', 'query': '28.620500,77.209000'});
+    await tester.tap(share);
+    await tester.pump();
+    expect(shared, target.toString());
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Map shows a single Dashcam icon for a matching camera and opens the channel picker on demand',
+      (tester, harness) async {
+    harness.service.cameras = true;
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+        config: harness.config,
+        vehicleTarget:
+            const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'))));
+    await _flush(tester);
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _drawerAnimation(tester);
+    await _flush(tester);
+    final camera = find.byKey(const ValueKey('map-dashcam'));
+    await tester.dragUntilVisible(
+        camera,
+        find.byKey(const ValueKey('map-vehicle-overview')),
+        const Offset(0, -64));
+    await tester.pump();
+    expect(camera.hitTestable(), findsOneWidget);
+    await tester.tap(camera);
+    await _drawerAnimation(tester);
+    expect(find.text('Front camera'), findsOneWidget);
+    expect(find.text('Rear camera'), findsOneWidget);
+    expect(harness.requests.any((r) => r.uri.path.contains('/video/live')),
+        isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final size in [
+    const Size(320, 568),
+    const Size(720, 360),
+    const Size(768, 1024)
+  ]) {
+    _testMap('vehicle sheet and open keyboard on $size',
+        (tester, harness) async {
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetViewInsets);
+      harness.textScale = size.height > 400 ? 2 : 1;
+      await tester.pumpWidget(harness.app(LiveMapScreen(
+          config: harness.config,
+          vehicleTarget:
+              const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'))));
+      await _flush(tester);
+      harness.socket.telemetry.single.connect();
+      await _flush(tester);
+      await tester.tap(find.byTooltip('Vehicle details'));
+      await _drawerAnimation(tester);
+      tester.view.viewInsets = FakeViewPadding(bottom: size.height * .55);
+      await _flush(tester);
+      expect(tester.takeException(), isNull);
+      expect(
+          find.byKey(const ValueKey('fleet-directory-search')), findsNothing);
+      tester.view.resetViewInsets();
+      await _drawerAnimation(tester);
+      await _flush(tester);
+      expect(find.text('Details'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
+
+Material _expectDrawerOpener(WidgetTester tester, {required bool single}) {
+  final opener = find.byWidgetPredicate(
+      (widget) => widget.runtimeType.toString() == '_BottomDrawerButton');
+  final circle = find.descendant(
+      of: opener,
+      matching: find.byWidgetPredicate(
+          (widget) => widget is Material && widget.shape is CircleBorder));
+  final background = tester.widget<Material>(circle);
+  expect(background.color, Colors.black);
+  expect(background.elevation, 1.5);
+  expect(tester.getSize(circle), const Size.square(44));
+  final icon = find.descendant(
+      of: opener,
+      matching: find.byIcon(single
+          ? Icons.directions_car_outlined
+          : Icons.keyboard_arrow_up_rounded));
+  expect(
+      tester.widget<Icon>(icon).color ??
+          IconTheme.of(tester.element(icon)).color,
+      Colors.white);
+  final target = find.byTooltip(single ? 'Vehicle details' : 'Vehicles');
+  expect(target.hitTestable(), findsOneWidget);
+  expect(tester.getSize(target), const Size.square(48));
+  expect(tester.getCenter(icon), tester.getCenter(circle));
+  return background;
+}
+
+void _expectLocationActions(WidgetTester tester) {
+  for (final (key, label) in const [
+    ('map-google-location', 'Navigate'),
+    ('map-share-location', 'Share'),
+  ]) {
+    final button = find.byKey(ValueKey(key));
+    expect(button.hitTestable(), findsOneWidget);
+    expect(tester.getSize(button), const Size.square(48));
+    expect(tester.widget<IconButton>(button).tooltip, label);
+    expect(find.descendant(of: button, matching: find.byType(Icon)),
+        findsOneWidget);
+    expect(find.text(label), findsNothing);
+  }
+}
+
+void _expectVehicleSplit(WidgetTester tester, Rect full, double drawerHeight) {
+  final map = tester.getRect(find.byType(FlutterMap));
+  final viewport =
+      tester.getRect(find.byKey(const ValueKey('vehicle-split-map')));
+  final drawer =
+      tester.getRect(find.byKey(const ValueKey('vehicle-split-drawer')));
+  expect(map, viewport);
+  expect(map.topLeft, full.topLeft);
+  expect(map.bottomRight.dx, full.right);
+  expect(drawer.bottomRight, full.bottomRight);
+  expect(drawer.left, full.left);
+  expect(drawer.height, closeTo(drawerHeight, .5));
+  expect(map.bottom, closeTo(drawer.top, .01));
+  expect(map.overlaps(drawer), isFalse);
+  expect(_camera(tester).nonRotatedSize.y, closeTo(map.height, .5));
+}
+
+void _expectTrackingControls({required bool single}) {
+  final recenter = find.byKey(const ValueKey('vehicle-recenter'));
+  expect(recenter, single ? findsOneWidget : findsNothing);
+  if (single) expect(recenter.hitTestable(), findsOneWidget);
+  expect(find.byKey(const ValueKey('vehicle-follow')), findsNothing);
+  expect(find.byKey(const ValueKey('single-vehicle-follow-control')),
+      findsNothing);
+  expect(find.byTooltip('Pause following vehicle'), findsNothing);
+  expect(find.byTooltip('Follow vehicle'), findsNothing);
+}
+
+Future<void> _expectTrackingAfterNextFix(
+    WidgetTester tester, _Harness harness, MapCamera restored) async {
+  _expectCamera(tester, restored);
+  final socket = harness.socket.telemetry.single..connect();
+  socket.event('telemetry:update', harness.packet('2', latitude: 28.6143));
+  await _flush(tester);
+  expect(_controller(tester).state.telemetry.vehicles.single.latitude, 28.6143);
+  _expectCameraOnMarker(tester, _markers(tester).single);
+  expect(_camera(tester).zoom, closeTo(restored.zoom, .000001));
+  expect(_camera(tester).rotation, closeTo(restored.rotation, .000001));
+}
+
+void _expectCameraOnMarker(WidgetTester tester, Marker marker) {
+  final camera = _camera(tester);
+  final delta = camera.project(marker.point) - camera.project(camera.center);
+  expect(delta.x, closeTo(0, 1));
+  expect(delta.y, closeTo(0, 1));
+}
+
+void _expectListFocus(WidgetTester tester, LatLng point) {
+  final field = find.byKey(const ValueKey('fleet-directory-search'));
+  final surface = find
+      .ancestor(of: field, matching: find.byType(SizeChangedLayoutNotifier))
+      .first;
+  final top = tester.getTopLeft(surface).dy;
+  final camera = _camera(tester);
+  final delta = camera.project(point) - camera.project(camera.center);
+  final y = camera.nonRotatedSize.y / 2 + delta.y;
+  expect(delta.x, closeTo(0, 1));
+  expect(y, greaterThan(48));
+  expect(y, lessThan(top - 18));
+  expect(y, closeTo((top + 65) / 2, 35));
 }
 
 void _testMap(
@@ -1172,7 +2909,24 @@ class _Vehicles extends LiveMapVehicleService {
   final DateTime clock;
   final eventImeis = <String>[];
   List<dynamic>? rows;
+  List<Map<String, dynamic>>? replayRows;
+  Completer<SuperadminVehicleReplay>? pendingReplay;
+  final replayRequests = <({
+    String imei,
+    DateTime from,
+    DateTime to,
+    int limit,
+    CancelToken token
+  })>[];
+  List<Map<String, dynamic>> logRows = const [];
+
+  @override
+  Future<LiveMapVehicleLogPage> getVehicleLogsByImei(String imei,
+          {int limit = 100, String? beforeId}) async =>
+      SuperadminVehicleLogPage.fromJson({'items': logRows});
   int telemetryLoads = 0;
+  Map<String, dynamic>? historyPayload;
+  final historyRequests = <SuperadminVehicleHistoryRequest>[];
   Completer<LiveMapVehicleHistory>? pendingHistory;
 
   @override
@@ -1181,6 +2935,8 @@ class _Vehicles extends LiveMapVehicleService {
       const [
         SuperadminCustomCommand(
             id: '1',
+            deviceTypeId: 1,
+            commandTypeId: 18,
             command: 'TIMER,{Timer}#',
             isActive: true,
             commandTypeName:
@@ -1207,9 +2963,11 @@ class _Vehicles extends LiveMapVehicleService {
       {int maxPoints = 5000,
       CancelToken? cancelToken,
       LiveMapVehicleTarget? target}) async {
+    historyRequests.add(request);
     if (pendingHistory != null) return pendingHistory!.future;
     return SuperadminVehicleService(ApiClient(Dio()))
-        .parseVehicleHistoryPayload({'points': _pathPoints(clock)}, request);
+        .parseVehicleHistoryPayload(
+            historyPayload ?? {'points': _pathPoints(clock)}, request);
   }
 
   @override
@@ -1219,13 +2977,23 @@ class _Vehicles extends LiveMapVehicleService {
     required DateTime to,
     int maxPoints = 5000,
     CancelToken? cancelToken,
-  }) async =>
-      SuperadminVehicleReplay.fromJson({
-        'imei': imei,
-        'from': from.toIso8601String(),
-        'to': to.toIso8601String(),
-        'points': _pathPoints(clock),
-      });
+  }) async {
+    replayRequests.add((
+      imei: imei,
+      from: from,
+      to: to,
+      limit: maxPoints,
+      token: cancelToken!
+    ));
+    if (pendingReplay != null) return pendingReplay!.future;
+    return SuperadminVehicleReplay.fromJson({
+      'imei': imei,
+      'from': from.toIso8601String(),
+      'to': to.toIso8601String(),
+      'points': replayRows ?? _pathPoints(clock),
+    });
+  }
+
   @override
   Future<LiveMapTelemetry> getMapTelemetry(
       {String? refreshKey,
@@ -1238,6 +3006,7 @@ class _Vehicles extends LiveMapVehicleService {
           return {
             'vehicleId': id,
             'vehicleName': 'Vehicle $id',
+            'deviceTypeId': 1,
             'imei': 'imei-$id',
             'status': 'running',
             'telemetry': {
@@ -1253,9 +3022,26 @@ class _Vehicles extends LiveMapVehicleService {
         }));
   }
 
+  bool cameras = false;
   @override
   Future<LiveMapVehicleDetails> getVehicleDetailsByImei(String imei) async =>
-      const SuperadminVehicleDetails.empty();
+      cameras
+          ? SuperadminVehicleDetails(
+              imei: imei,
+              name: 'Vehicle 2',
+              plateNumber: '',
+              status: '',
+              speed: null,
+              distanceKm: null,
+              updatedAt: null,
+              latitude: null,
+              longitude: null,
+              sections: const [],
+              cameras: const [
+                  VehicleCamera(1, 'Front camera'),
+                  VehicleCamera(2, 'Rear camera')
+                ])
+          : const SuperadminVehicleDetails.empty();
 
   @override
   Future<LiveMapVehicleEventPage> getVehicleEventsByImei(String imei,
@@ -1300,13 +3086,18 @@ class _AdminVehicleService extends AdminVehicleService {
 }
 
 void _sendFleetScene(_Connection connection, DateTime clock,
-    {required int count, bool clusterOnly = false, int revision = 1}) {
+    {required int count,
+    bool clusterOnly = false,
+    int revision = 1,
+    List<double>? bounds}) {
   final interest = connection.emits
       .lastWhere((e) => e.$1 == 'map:set-interest')
       .$2['interestRevision'] as int;
   final envelope = fleetEnvelope(interest: interest, scene: revision);
-  connection.event('map:summary',
-      fleetSummary(total: count, interest: interest, scene: revision));
+  connection.event('map:summary', {
+    ...fleetSummary(total: count, interest: interest, scene: revision),
+    if (bounds != null) 'bounds': bounds,
+  });
   final items = clusterOnly
       ? <Map<String, dynamic>>[
           {

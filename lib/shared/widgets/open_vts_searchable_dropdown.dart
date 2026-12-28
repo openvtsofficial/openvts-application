@@ -54,6 +54,8 @@ class OpenVtsSearchableDropdown<T> extends StatefulWidget {
     this.emptyMessage,
     this.sheetTitle,
     this.leadingIcon,
+    this.trigger,
+    this.allowClear = true,
     this.isLoading = false,
     this.enabled = true,
     this.required = false,
@@ -90,6 +92,12 @@ class OpenVtsSearchableDropdown<T> extends StatefulWidget {
 
   /// Optional icon shown on the left of the trigger.
   final IconData? leadingIcon;
+
+  /// Optional compact content. Picking and stale-selection checks stay shared.
+  final Widget? trigger;
+
+  /// Hide Clear for pickers that require a selection or supply an All option.
+  final bool allowClear;
 
   /// Show a loading indicator instead of the chevron when true.
   final bool isLoading;
@@ -144,6 +152,19 @@ class _OpenVtsSearchableDropdownState<T>
   }
 
   Widget _buildField(BuildContext context, FormFieldState<T> field) {
+    if (widget.trigger != null) {
+      final enabled = widget.enabled && !widget.isLoading;
+      return Semantics(
+        label: widget.label,
+        button: true,
+        enabled: enabled,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(OpenVtsRadius.md),
+          onTap: enabled ? () => _openPicker(context, field) : null,
+          child: widget.trigger,
+        ),
+      );
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasError = field.hasError;
     // Display the externally-controlled `widget.value` rather than the
@@ -284,6 +305,7 @@ class _OpenVtsSearchableDropdownState<T>
       title: widget.sheetTitle ?? widget.label,
       options: widget.options,
       selectedValue: widget.value,
+      allowClear: widget.allowClear,
       searchHintText:
           widget.searchHintText ?? context.widgetL10n.searchField(widget.label),
       emptyMessage:
@@ -437,6 +459,7 @@ Future<OpenVtsDropdownSelection<T>?> showOpenVtsDropdownPicker<T>({
   required String title,
   required List<OpenVtsDropdownOption<T>> options,
   T? selectedValue,
+  bool allowClear = true,
   String? searchHintText,
   String? emptyMessage,
 }) => showModalBottomSheet<OpenVtsDropdownSelection<T>>(
@@ -453,6 +476,7 @@ Future<OpenVtsDropdownSelection<T>?> showOpenVtsDropdownPicker<T>({
     title: title,
     options: options,
     selectedValue: selectedValue,
+    allowClear: allowClear,
     searchHintText: searchHintText ?? context.widgetL10n.searchField(title),
     emptyMessage: emptyMessage ?? context.widgetL10n.noResults,
   ),
@@ -471,6 +495,7 @@ class _SearchableDropdownSheet<T> extends StatefulWidget {
     required this.title,
     required this.options,
     required this.selectedValue,
+    required this.allowClear,
     required this.searchHintText,
     required this.emptyMessage,
   });
@@ -478,6 +503,7 @@ class _SearchableDropdownSheet<T> extends StatefulWidget {
   final String title;
   final List<OpenVtsDropdownOption<T>> options;
   final T? selectedValue;
+  final bool allowClear;
   final String searchHintText;
   final String emptyMessage;
 
@@ -563,7 +589,7 @@ class _SearchableDropdownSheetState<T>
                         ],
                       ),
                     ),
-                    if (widget.selectedValue != null)
+                    if (widget.allowClear && widget.selectedValue != null)
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
                         child: Padding(

@@ -20,6 +20,10 @@ class OpenVtsErrorView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Icon(Icons.cloud_off_outlined,
+                  size: 36,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+              const SizedBox(height: OpenVtsSpacing.sm),
               Text(
                 context.widgetL10n.unableToLoad,
                 style: OpenVtsTypography.titleSmall,

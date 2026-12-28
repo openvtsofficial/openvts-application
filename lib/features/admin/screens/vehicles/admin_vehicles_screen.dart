@@ -13,6 +13,7 @@ import '../../../../shared/widgets/open_vts_empty_state.dart';
 import '../../../../shared/widgets/open_vts_error_view.dart';
 import '../../../../shared/widgets/open_vts_loader.dart';
 import '../../../../shared/widgets/open_vts_page_scaffold.dart';
+import '../../../fleet_list/screens/fleet_list_action.dart';
 import '../../controllers/admin_providers.dart';
 import '../../models/admin_vehicle_state.dart';
 import '../../widgets/admin_action_gate.dart';
@@ -41,6 +42,7 @@ class AdminVehiclesScreen extends ConsumerWidget {
       title: context.mobileText('Vehicles'),
       headerMode: OpenVtsPageHeaderMode.closeable,
       actions: [
+        const FleetListAction(),
         IconButton(
           tooltip: context.mobileText('Refresh vehicles'),
           onPressed: controller.refresh,
@@ -763,7 +765,8 @@ class _PaginationFooter extends StatelessWidget {
                   icon: Icons.chevron_left_rounded,
                   onPressed: canPrev ? onPrev : null,
                 ),
-                Padding(
+                Flexible(
+                    child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: OpenVtsSpacing.sm,
                   ),
@@ -776,7 +779,7 @@ class _PaginationFooter extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
+                )),
                 _PageButton(
                   icon: Icons.chevron_right_rounded,
                   onPressed: canNext ? onNext : null,

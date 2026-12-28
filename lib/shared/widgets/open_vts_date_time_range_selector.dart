@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/open_vts_radius.dart';
 import '../../core/theme/open_vts_spacing.dart';
 import '../../core/theme/open_vts_typography.dart';
+import '../../core/utils/date_time_formatter.dart';
 import '../helpers/widget_localizations.dart';
 import 'open_vts_button.dart';
 
@@ -13,21 +14,20 @@ String _formatRangeDate(
   DateTime value, {
   bool includeTime = false,
 }) {
-  final local = value.toLocal();
-  final locale = Localizations.localeOf(context).toLanguageTag();
-  final date = DateFormat.yMMMd(locale).format(local);
-  if (!includeTime) return date;
-  final time = MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay.fromDateTime(local),
-    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+  final formatter = const DateTimeFormatter().forLocale(
+    Localizations.localeOf(context).toLanguageTag(),
   );
-  return '$date, $time';
+  return includeTime
+      ? formatter.formatDateTime(value)
+      : formatter.formatDate(value);
 }
 
 class OpenVtsDateTimeRange {
   const OpenVtsDateTimeRange({this.start, this.end});
 
-  const OpenVtsDateTimeRange.empty() : start = null, end = null;
+  const OpenVtsDateTimeRange.empty()
+      : start = null,
+        end = null;
 
   final DateTime? start;
   final DateTime? end;
@@ -225,12 +225,10 @@ class OpenVtsDateTimeRangeSelector extends StatefulWidget {
           0.94,
         );
         final initialChildSize = useMobileSheet ? mobileInitial : 0.88;
-        final minChildSize = useMobileSheet
-            ? (initialChildSize - 0.1).clamp(0.6, 0.9)
-            : 0.58;
-        final maxChildSize = useMobileSheet
-            ? (initialChildSize + 0.12).clamp(0.82, 0.98)
-            : 0.96;
+        final minChildSize =
+            useMobileSheet ? (initialChildSize - 0.1).clamp(0.6, 0.9) : 0.58;
+        final maxChildSize =
+            useMobileSheet ? (initialChildSize + 0.12).clamp(0.82, 0.98) : 0.96;
         final snapSizes = <double>[minChildSize, initialChildSize, maxChildSize]
           ..sort();
 
@@ -349,8 +347,7 @@ class _OpenVtsDateTimeRangeSelectorState
 
   @override
   Widget build(BuildContext context) {
-    final title =
-        widget.title ??
+    final title = widget.title ??
         (widget.dateTimeEnabled
             ? context.widgetL10n.dateTimeRangeChoose
             : context.widgetL10n.dateRangeChoose);
@@ -411,9 +408,8 @@ class _OpenVtsDateTimeRangeSelectorState
                       onPreviousMonth: _canMoveMonth(-1)
                           ? () => _moveFocusedMonth(-1)
                           : null,
-                      onNextMonth: _canMoveMonth(1)
-                          ? () => _moveFocusedMonth(1)
-                          : null,
+                      onNextMonth:
+                          _canMoveMonth(1) ? () => _moveFocusedMonth(1) : null,
                       onDateSelected: _selectDate,
                       onChooseDate: _pickCalendarDate,
                       compact: isCompact,
@@ -837,16 +833,15 @@ class _PresetGrid extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (layoutContext, constraints) {
-        final effectiveWidth =
-            constraints.maxWidth /
+        final effectiveWidth = constraints.maxWidth /
             (MediaQuery.textScalerOf(context).scale(14) / 14);
         final columns = effectiveWidth >= 520
             ? 6
             : effectiveWidth >= 420
-            ? 4
-            : effectiveWidth >= 300
-            ? 3
-            : 2;
+                ? 4
+                : effectiveWidth >= 300
+                    ? 3
+                    : 2;
         final tileWidth =
             (constraints.maxWidth - (spacing * (columns - 1))) / columns;
 
@@ -1099,8 +1094,8 @@ class _MonthCalendar extends StatelessWidget {
               itemCount: days.length,
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 7,
-                mainAxisExtent: (textScaler.scale(compact ? 12 : 14) + 20)
-                    .clamp(48, 100),
+                mainAxisExtent:
+                    (textScaler.scale(compact ? 12 : 14) + 20).clamp(48, 100),
               ),
               itemBuilder: (context, index) {
                 final day = days[index];
@@ -1142,8 +1137,7 @@ class _MonthCalendar extends StatelessWidget {
       children: List.generate(count, (index) {
         final day = DateTime(focusedMonth.year, focusedMonth.month, index + 1);
         final enabled = !day.isBefore(firstDate) && !day.isAfter(lastDate);
-        final selected =
-            DateUtils.isSameDay(day, startDate) ||
+        final selected = DateUtils.isSameDay(day, startDate) ||
             DateUtils.isSameDay(day, endDate);
         final inRange = !day.isBefore(startDate) && !day.isAfter(endDate);
         return Material(
@@ -1241,8 +1235,8 @@ class _CalendarDayCell extends StatelessWidget {
     final dayColor = isSelected
         ? scheme.onPrimary
         : isDisabled || isOutsideMonth
-        ? scheme.onSurfaceVariant
-        : scheme.onSurface;
+            ? scheme.onSurfaceVariant
+            : scheme.onSurface;
 
     return Semantics(
       label: MaterialLocalizations.of(context).formatFullDate(day),
@@ -1305,13 +1299,13 @@ class _SelectedRangeSummary extends StatelessWidget {
     final startLabel = start == null
         ? '--'
         : dateTimeEnabled
-        ? _formatRangeDate(context, start, includeTime: true)
-        : _formatRangeDate(context, start);
+            ? _formatRangeDate(context, start, includeTime: true)
+            : _formatRangeDate(context, start);
     final endLabel = end == null
         ? '--'
         : dateTimeEnabled
-        ? _formatRangeDate(context, end, includeTime: true)
-        : _formatRangeDate(context, end);
+            ? _formatRangeDate(context, end, includeTime: true)
+            : _formatRangeDate(context, end);
 
     return Container(
       padding: EdgeInsets.all(compact ? OpenVtsSpacing.xs : OpenVtsSpacing.md),
@@ -1351,8 +1345,7 @@ class _SelectedRangeSummary extends StatelessWidget {
                   compact: compact,
                 ),
               ];
-              final useColumn =
-                  constraints.maxWidth < 350 ||
+              final useColumn = constraints.maxWidth < 350 ||
                   MediaQuery.textScalerOf(context).scale(14) > 20;
               return useColumn
                   ? Column(
@@ -1448,8 +1441,7 @@ class _TimeRangeFields extends StatelessWidget {
   Widget build(BuildContext context) {
     final fields = LayoutBuilder(
       builder: (context, constraints) {
-        final useColumn =
-            constraints.maxWidth < 350 ||
+        final useColumn = constraints.maxWidth < 350 ||
             MediaQuery.textScalerOf(context).scale(14) > 20;
 
         if (useColumn) {
@@ -1514,12 +1506,11 @@ class _TimeRangeFields extends StatelessWidget {
   }
 
   String _formatTime(BuildContext context, TimeOfDay time) {
-    final localizations = MaterialLocalizations.of(context);
-    final use24HourFormat = MediaQuery.of(context).alwaysUse24HourFormat;
-    return localizations.formatTimeOfDay(
-      time,
-      alwaysUse24HourFormat: use24HourFormat,
-    );
+    return const DateTimeFormatter()
+        .forLocale(
+          Localizations.localeOf(context).toLanguageTag(),
+        )
+        .formatTime(DateTime(2000, 1, 1, time.hour, time.minute));
   }
 }
 
@@ -1643,8 +1634,7 @@ class _SelectorActions extends StatelessWidget {
                 onPressed: canApply ? onApply : null,
               ),
             ];
-            final stack =
-                constraints.maxWidth < 300 ||
+            final stack = constraints.maxWidth < 300 ||
                 MediaQuery.textScalerOf(context).scale(14) > 20;
             return stack
                 ? Column(
@@ -1741,19 +1731,19 @@ class _RangePreset {
   ];
 
   String label(BuildContext context) => switch (type) {
-    _RangePresetType.custom => context.widgetL10n.dateRangeCustom,
-    _RangePresetType.lastHour => context.widgetL10n.dateRangeLastHour,
-    _RangePresetType.last3Hours => context.widgetL10n.dateRangeLast3Hours,
-    _RangePresetType.last6Hours => context.widgetL10n.dateRangeLast6Hours,
-    _RangePresetType.last12Hours => context.widgetL10n.dateRangeLast12Hours,
-    _RangePresetType.last24Hours => context.widgetL10n.dateRangeLast24Hours,
-    _RangePresetType.today => context.widgetL10n.dateRangeToday,
-    _RangePresetType.yesterday => context.widgetL10n.dateRangeYesterday,
-    _RangePresetType.thisWeek => context.widgetL10n.dateRangeThisWeek,
-    _RangePresetType.lastWeek => context.widgetL10n.dateRangeLastWeek,
-    _RangePresetType.last7Days => context.widgetL10n.dateRangeLast7Days,
-    _RangePresetType.last30Days => context.widgetL10n.dateRangeLast30Days,
-  };
+        _RangePresetType.custom => context.widgetL10n.dateRangeCustom,
+        _RangePresetType.lastHour => context.widgetL10n.dateRangeLastHour,
+        _RangePresetType.last3Hours => context.widgetL10n.dateRangeLast3Hours,
+        _RangePresetType.last6Hours => context.widgetL10n.dateRangeLast6Hours,
+        _RangePresetType.last12Hours => context.widgetL10n.dateRangeLast12Hours,
+        _RangePresetType.last24Hours => context.widgetL10n.dateRangeLast24Hours,
+        _RangePresetType.today => context.widgetL10n.dateRangeToday,
+        _RangePresetType.yesterday => context.widgetL10n.dateRangeYesterday,
+        _RangePresetType.thisWeek => context.widgetL10n.dateRangeThisWeek,
+        _RangePresetType.lastWeek => context.widgetL10n.dateRangeLastWeek,
+        _RangePresetType.last7Days => context.widgetL10n.dateRangeLast7Days,
+        _RangePresetType.last30Days => context.widgetL10n.dateRangeLast30Days,
+      };
 
   OpenVtsDateTimeRange resolve(
     DateTime now,

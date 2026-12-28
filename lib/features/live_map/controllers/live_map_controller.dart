@@ -54,9 +54,7 @@ class LiveMapController extends StateNotifier<LiveMapState>
   static const Duration _liveUpdateBatchWindow = Duration(milliseconds: 120);
   static const Duration _mediumFleetBatchWindow = Duration(milliseconds: 250);
   static const Duration _largeFleetBatchWindow = Duration(milliseconds: 500);
-  static const double _minCoordinateMoveMeters = 2;
-  static const double _stationaryDriftSpeedKph = 5;
-  static const double _stationaryDriftDistanceMeters = 25;
+  static const double _minCoordinateMoveMeters = 1;
   static const double _maxPlausibleImpliedSpeedKph = 320;
 
   final LiveMapVehicleService _vehicleService;
@@ -70,6 +68,7 @@ class LiveMapController extends StateNotifier<LiveMapState>
   CancelToken? _baselineToken;
   CancelToken? _alertsToken;
   CancelToken? _targetMetricsToken;
+  DateTime? _lastTargetMetricsAttempt;
   DateTime? _lastBaselineAttempt;
   String? _lastBaselineAttemptDay;
   DateTime? _lastTelemetryPacket;
@@ -223,6 +222,16 @@ class LiveMapController extends StateNotifier<LiveMapState>
         _lastBaselineAttemptDay != _localDayKey(now) ||
         now.difference(_lastBaselineAttempt!) >= interval) {
       unawaited(refreshTelemetry());
+    } else if (_vehicleTarget != null &&
+        _vehiclesByKey.length == 1 &&
+        _baselineToken == null &&
+        _targetMetricsToken == null &&
+        _lastTargetMetricsAttempt != null &&
+        now.difference(_lastTargetMetricsAttempt!) >=
+            const Duration(seconds: 30)) {
+      // Active trackers reconcile their GPS baseline every minute. Like the
+      // web tooltip, refresh the selected vehicle's evidence every 30s.
+      unawaited(_refreshTargetMetrics(_vehiclesByKey.values.single));
     }
     if (_notificationsConnection == null) {
       unawaited(_connectNotificationsSocket());
@@ -287,6 +296,7 @@ class LiveMapController extends StateNotifier<LiveMapState>
         if (fresh != null &&
             fresh.id == live.id &&
             fresh.imei.trim() == live.imei.trim() &&
+            fresh.bindingVersion == live.bindingVersion &&
             !fresh.licenseBlocked &&
             !fresh.serviceBlocked &&
             liveTime != null &&
@@ -303,6 +313,7 @@ class LiveMapController extends StateNotifier<LiveMapState>
         } else if (fresh != null &&
             fresh.id == live.id &&
             fresh.imei.trim() == live.imei.trim() &&
+            fresh.bindingVersion == live.bindingVersion &&
             !fresh.licenseBlocked &&
             !fresh.serviceBlocked &&
             freshTime != null &&
@@ -316,6 +327,8 @@ class LiveMapController extends StateNotifier<LiveMapState>
             longitude: live.longitude,
             hasValidLocation: true,
             locationServerTime: live.locationServerTime ?? liveTime,
+            positionDeviceTime: live.positionDeviceTime,
+            positionBreakBefore: live.positionBreakBefore,
           );
         }
       }
@@ -371,6 +384,7 @@ class LiveMapController extends StateNotifier<LiveMapState>
   }
 
   Future<void> _refreshTargetMetrics(VehicleSummary requested) async {
+    _lastTargetMetricsAttempt = _now();
     _targetMetricsToken?.cancel('New target baseline');
     final token = _targetMetricsToken = CancelToken();
     try {
@@ -383,12 +397,48 @@ class LiveMapController extends StateNotifier<LiveMapState>
         final current = entry.value;
         if (current.id != requested.id ||
             current.imei != requested.imei ||
+            current.bindingVersion != requested.bindingVersion ||
             current.serviceBlocked ||
             current.licenseBlocked) {
           continue;
         }
-        _vehiclesByKey[entry.key] = current.withTodayDistanceFrom(metrics,
-            now: _now(), authoritativeBaseline: true);
+        final now = _now();
+        var updated = metrics.browserDayKey == null
+            ? current
+            : current.withTodayDistanceFrom(metrics,
+                now: now, authoritativeBaseline: true);
+        final since = metrics.motionStateSince;
+        final recovered = metrics.motionStateSinceIsMinimum &&
+            metrics.motionState == classifyLiveVehicle(current, now: now).name;
+        final changedWhileLoading =
+            current.motionState != requested.motionState ||
+                current.motionStateSince != requested.motionStateSince ||
+                current.pendingMotionState != requested.pendingMotionState ||
+                current.pendingMotionStateSince !=
+                    requested.pendingMotionStateSince;
+        if (!changedWhileLoading &&
+            since != null &&
+            (!metrics.motionStateSinceIsMinimum || recovered) &&
+            (recovered ||
+                current.motionStateSince == null ||
+                !since.isBefore(current.motionStateSince!))) {
+          updated = updated.copyWith(
+            motionState: metrics.motionState,
+            motionStateSince: since,
+            motionStateSinceIsMinimum: metrics.motionStateSinceIsMinimum,
+            motionStateObservedThrough: metrics.motionStateObservedThrough,
+            pendingMotionState: metrics.pendingMotionState,
+            pendingMotionStateSince: metrics.pendingMotionStateSince,
+          );
+        } else if (!changedWhileLoading &&
+            since == null &&
+            metrics.pendingMotionStateSince != null) {
+          updated = updated.copyWith(
+            pendingMotionState: metrics.pendingMotionState,
+            pendingMotionStateSince: metrics.pendingMotionStateSince,
+          );
+        }
+        _vehiclesByKey[entry.key] = updated;
         _publishMergedTelemetry(onlyIfChanged: true);
       }
     } catch (_) {
@@ -900,6 +950,23 @@ class LiveMapController extends StateNotifier<LiveMapState>
     bool hasField(List<String> keys) => keys.any(
           (key) => source.containsKey(key) || telemetrySource.containsKey(key),
         );
+    final motionSource =
+        _asMap(source['_deviceStatus'] ?? source['deviceStatus']);
+    bool hasMotion(List<String> keys) =>
+        hasField(keys) || keys.any(motionSource.containsKey);
+    final motionChanged = hasMotion(const ['motionState', 'motion_state']) &&
+        vehicle.motionState != current.motionState;
+    final newSince = motionChanged ||
+        hasMotion(const ['motionStateSince', 'motion_state_since']);
+    final pendingChanged = motionChanged ||
+        hasMotion(const [
+          'pendingMotionState',
+          'pending_motion_state',
+          'pendingMotionStateSince',
+          'pending_motion_state_since',
+          'pendingStopSince',
+          'pending_stop_since',
+        ]);
     // Socket payloads are telemetry patches, not vehicle records. Missing
     // values must not erase names, permissions, speed, or state. Explicit
     // zero/false/null remains an update where the field is present.
@@ -916,25 +983,21 @@ class LiveMapController extends StateNotifier<LiveMapState>
           : current.speed,
       deviceTime: vehicle.deviceTime ?? current.deviceTime,
       updatedAt: vehicle.updatedAt ?? current.updatedAt,
-      motionState: hasField(const ['motionState', 'motion_state'])
-          ? vehicle.motionState
-          : current.motionState,
+      motionState: motionChanged ? vehicle.motionState : current.motionState,
       motionStateSince:
-          hasField(const ['motionStateSince', 'motion_state_since'])
-              ? vehicle.motionStateSince
-              : current.motionStateSince,
-      pendingMotionState: hasField(const [
-        'pendingMotionState',
-        'pendingMotionStateSince',
-        'pendingStopSince',
-      ])
+          newSince ? vehicle.motionStateSince : current.motionStateSince,
+      motionStateSinceIsMinimum:
+          newSince || hasMotion(const ['motionStateSinceIsMinimum'])
+              ? vehicle.motionStateSinceIsMinimum
+              : current.motionStateSinceIsMinimum,
+      motionStateObservedThrough:
+          newSince || hasMotion(const ['motionStateObservedThrough'])
+              ? vehicle.motionStateObservedThrough
+              : current.motionStateObservedThrough,
+      pendingMotionState: pendingChanged
           ? vehicle.pendingMotionState
           : current.pendingMotionState,
-      pendingMotionStateSince: hasField(const [
-        'pendingMotionState',
-        'pendingMotionStateSince',
-        'pendingStopSince',
-      ])
+      pendingMotionStateSince: pendingChanged
           ? vehicle.pendingMotionStateSince
           : current.pendingMotionStateSince,
     );
@@ -1011,22 +1074,34 @@ class LiveMapController extends StateNotifier<LiveMapState>
         source.containsKey(key) ? source[key]?.toString() : previous;
     Object? motionDate(String key, DateTime? previous) =>
         source.containsKey(key) ? _asDateTime(source[key]) : previous;
+    final motionState = motionValue('motionState', current.motionState);
+    final motionChanged = motionState != current.motionState;
+    final newSince = motionChanged || source.containsKey('motionStateSince');
+    final pending = motionValue('pendingMotionState',
+        motionChanged ? null : current.pendingMotionState);
     final updatedVehicle = current.copyWith(
       deviceConnectionStatus:
           connectionStatus ?? current.deviceConnectionStatus,
       lastSeenAt: resolvedLastSeenAt,
-      motionState: motionValue('motionState', current.motionState),
+      motionState: motionState,
       motionStateSince: motionDate(
         'motionStateSince',
-        current.motionStateSince,
+        motionChanged ? null : current.motionStateSince,
       ),
-      pendingMotionState: motionValue(
-        'pendingMotionState',
-        current.pendingMotionState,
+      motionStateSinceIsMinimum:
+          newSince || source.containsKey('motionStateSinceIsMinimum')
+              ? source['motionStateSinceIsMinimum'] == true
+              : current.motionStateSinceIsMinimum,
+      motionStateObservedThrough: motionDate(
+        'motionStateObservedThrough',
+        newSince ? null : current.motionStateObservedThrough,
       ),
+      pendingMotionState: pending,
       pendingMotionStateSince: motionDate(
         'pendingMotionStateSince',
-        current.pendingMotionStateSince,
+        motionChanged || pending != current.pendingMotionState
+            ? null
+            : current.pendingMotionStateSince,
       ),
     );
     if (_isSameVehicleSnapshot(current, updatedVehicle)) return false;
@@ -1442,6 +1517,11 @@ class LiveMapController extends StateNotifier<LiveMapState>
     VehicleSummary incoming,
   ) {
     if (current.licenseBlocked || current.serviceBlocked) return current;
+    if (incoming.bindingVersion != null &&
+        current.bindingVersion != null &&
+        incoming.bindingVersion != current.bindingVersion) {
+      return current;
+    }
     final currentTime = liveVehicleReceiveTime(current);
     final incomingTime = liveVehicleReceiveTime(incoming);
     if (currentTime != null &&
@@ -1473,6 +1553,8 @@ class LiveMapController extends StateNotifier<LiveMapState>
           longitude: useLocation ? incoming.longitude : current.longitude,
           hasValidLocation: true,
           locationServerTime: incomingFixTime,
+          positionDeviceTime: incoming.positionDeviceTime,
+          positionBreakBefore: incoming.positionBreakBefore,
         );
       }
       return current;
@@ -1506,6 +1588,10 @@ class LiveMapController extends StateNotifier<LiveMapState>
       hasValidLocation: useIncomingLocation
           ? incoming.hasValidLocation
           : current.hasValidLocation,
+      positionDeviceTime: useIncomingLocation || sameFix
+          ? incoming.positionDeviceTime
+          : current.positionDeviceTime,
+      positionBreakBefore: useIncomingLocation && incoming.positionBreakBefore,
       locationServerTime: useIncomingLocation
           ? incoming.locationServerTime ?? incomingTime
           : sameFix && incoming.locationServerTime != null
@@ -1537,6 +1623,8 @@ class LiveMapController extends StateNotifier<LiveMapState>
           : incoming.lastSeenAt ?? current.lastSeenAt,
       motionState: incoming.motionState,
       motionStateSince: incoming.motionStateSince,
+      motionStateSinceIsMinimum: incoming.motionStateSinceIsMinimum,
+      motionStateObservedThrough: incoming.motionStateObservedThrough,
       pendingMotionState: incoming.pendingMotionState,
       pendingMotionStateSince: incoming.pendingMotionStateSince,
     );
@@ -1566,11 +1654,6 @@ class LiveMapController extends StateNotifier<LiveMapState>
     );
 
     if (distanceMeters < _minCoordinateMoveMeters) {
-      return false;
-    }
-
-    if (incoming.speed < _stationaryDriftSpeedKph &&
-        distanceMeters < _stationaryDriftDistanceMeters) {
       return false;
     }
 
@@ -1622,8 +1705,13 @@ class LiveMapController extends StateNotifier<LiveMapState>
         left.serverTime == right.serverTime &&
         left.deviceTime == right.deviceTime &&
         left.locationServerTime == right.locationServerTime &&
+        left.bindingVersion == right.bindingVersion &&
+        left.positionDeviceTime == right.positionDeviceTime &&
+        left.positionBreakBefore == right.positionBreakBefore &&
         left.motionState == right.motionState &&
         left.motionStateSince == right.motionStateSince &&
+        left.motionStateSinceIsMinimum == right.motionStateSinceIsMinimum &&
+        left.motionStateObservedThrough == right.motionStateObservedThrough &&
         left.pendingMotionState == right.pendingMotionState &&
         left.pendingMotionStateSince == right.pendingMotionStateSince &&
         left.licenseBlocked == right.licenseBlocked &&

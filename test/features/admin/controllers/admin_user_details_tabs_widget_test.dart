@@ -26,17 +26,17 @@ import 'package:open_vts/shared/widgets/open_vts_searchable_dropdown.dart';
 
 class _Auth extends StateNotifier<AuthState> implements AuthController {
   _Auth(UserRole role)
-    : super(
-        AuthState.authenticated(
-          CurrentUser(
-            id: '11',
-            name: 'Operator',
-            email: '',
-            role: role,
-            access: const MobileAccess.account(),
+      : super(
+          AuthState.authenticated(
+            CurrentUser(
+              id: '11',
+              name: 'Operator',
+              email: '',
+              role: role,
+              access: const MobileAccess.account(),
+            ),
           ),
-        ),
-      );
+        );
   void switchAccount(String id) =>
       state = AuthState.authenticated(state.user!.copyWith(id: id));
   @override
@@ -168,7 +168,7 @@ void main() {
               }
               if (options.path.endsWith('/permissions')) {
                 data = {
-                  'catalogVersion': 1,
+                  'catalogVersion': 2,
                   'features': {
                     for (final key in AdminUserPermissions.featureKeys)
                       key: true,

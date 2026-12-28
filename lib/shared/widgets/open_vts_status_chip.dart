@@ -21,14 +21,15 @@ class OpenVtsStatusChip extends StatelessWidget {
         : scheme.onSurfaceVariant;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(OpenVtsRadius.sm),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        color: color.withValues(alpha: .09),
       ),
       child: Text(
         label,
-        style: OpenVtsTypography.meta.copyWith(color: color),
+        style: OpenVtsTypography.meta
+            .copyWith(color: color, fontWeight: FontWeight.w600),
       ),
     );
   }

@@ -1,22 +1,23 @@
 import '../../shared/models/user_role.dart';
+import 'report_catalog.dart';
 
 /// A fresh server permission snapshot. Missing/malformed values never grant
 /// access. Cached profile JSON deliberately omits this authorization snapshot.
 class MobileAccess {
   const MobileAccess.unavailable()
-    : loaded = false,
-      features = const {},
-      reports = const {},
-      grants = const {},
-      navigation = const {},
-      version = 0;
+      : loaded = false,
+        features = const {},
+        reports = const {},
+        grants = const {},
+        navigation = const {},
+        version = 0;
   const MobileAccess.account()
-    : loaded = true,
-      features = const {},
-      reports = const {},
-      grants = const {},
-      navigation = const {},
-      version = 0;
+      : loaded = true,
+        features = const {},
+        reports = const {},
+        grants = const {},
+        navigation = const {},
+        version = 0;
   const MobileAccess({
     required this.loaded,
     this.features = const {},
@@ -46,17 +47,7 @@ class MobileAccess {
     'accounts',
     'reports',
   };
-  static const userReports = {
-    'distance',
-    'driven',
-    'overspeed',
-    'geofence',
-    'sensor',
-    'alerts',
-    'logs',
-    'timeline',
-    'details',
-  };
+  static const userReports = reportKeys;
   static const teamNavigationCapabilities = {
     'dashboard': 'dashboard.view',
     'users': 'users.view',
@@ -73,7 +64,9 @@ class MobileAccess {
   factory MobileAccess.user(Map<String, dynamic> json) {
     final rawFeatures = json['features'];
     final rawReports = json['reports'];
-    if (rawFeatures is! Map ||
+    if ((json.containsKey('catalogVersion') &&
+            json['catalogVersion'] != reportCatalogVersion) ||
+        rawFeatures is! Map ||
         rawReports is! Map ||
         !userFeatures.every((key) => rawFeatures[key] is bool) ||
         !userReports.every((key) => rawReports[key] is bool)) {
@@ -87,7 +80,7 @@ class MobileAccess {
       reports: Map.unmodifiable({
         for (final key in userReports) key: rawReports[key] == true,
       }),
-      version: json['version'] is num ? (json['version'] as num).toInt() : 0,
+      version: json['revision'] is int ? json['revision'] as int : 0,
     );
   }
   factory MobileAccess.team(Map<String, dynamic> json) {
@@ -138,43 +131,43 @@ class MobileAccess {
     }
     return switch (role) {
       UserRole.admin => const {
-        'dashboard',
-        'users',
-        'vehicles',
-        'drivers',
-        'team',
-        'inventory',
-        'maps',
-        'payments',
-        'transactions',
-        'support',
-        'calendar',
-        'logs',
-        'plans',
-        'notifications',
-        'settings',
-      }.contains(key),
+          'dashboard',
+          'users',
+          'vehicles',
+          'drivers',
+          'team',
+          'inventory',
+          'maps',
+          'payments',
+          'transactions',
+          'support',
+          'calendar',
+          'logs',
+          'plans',
+          'notifications',
+          'settings',
+        }.contains(key),
       UserRole.superadmin => const {
-        'dashboard',
-        'administrators',
-        'vehicles',
-        'maps',
-        'calendar',
-        'server',
-        'support',
-        'payments',
-        'notifications',
-        'settings',
-      }.contains(key),
+          'dashboard',
+          'administrators',
+          'vehicles',
+          'maps',
+          'calendar',
+          'server',
+          'support',
+          'payments',
+          'notifications',
+          'settings',
+        }.contains(key),
       UserRole.driver => const {
-        'dashboard',
-        'trips',
-        'calendar',
-        'documents',
-        'messages',
-        'notifications',
-        'settings',
-      }.contains(key),
+          'dashboard',
+          'trips',
+          'calendar',
+          'documents',
+          'messages',
+          'notifications',
+          'settings',
+        }.contains(key),
       _ => false,
     };
   }
@@ -182,6 +175,9 @@ class MobileAccess {
   bool canReport(UserRole role, String key) =>
       role.isUserWorkspace &&
       canFeature(role, 'reports') &&
+      userReports.contains(key) &&
+      (key != 'r12' ||
+          role == UserRole.user && canFeature(role, 'routeOptimization')) &&
       reports[key] == true;
 
   bool canAccessPath(UserRole role, String rawPath) {
@@ -200,6 +196,9 @@ class MobileAccess {
       return true;
     }
     if (!loaded) return false;
+    if (relative == 'list') {
+      return canFeature(role, 'vehicles') && canFeature(role, 'maps');
+    }
     if (RegExp(r'^map/vehicle/[^/]+$').hasMatch(relative)) {
       return canAccessPath(role, '$prefix/map');
     }

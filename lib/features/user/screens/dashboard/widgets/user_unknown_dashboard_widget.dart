@@ -15,7 +15,6 @@ class UserUnknownDashboardWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return UserDashboardWidgetCard(
       title: context.mobileText('Unsupported widget'),
-      icon: Icons.extension_off_outlined,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

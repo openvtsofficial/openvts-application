@@ -15,6 +15,7 @@ import '../../../../shared/widgets/open_vts_empty_state.dart';
 import '../../../../shared/widgets/open_vts_error_view.dart';
 import '../../../../shared/widgets/open_vts_loader.dart';
 import '../../../../shared/widgets/open_vts_page_scaffold.dart';
+import '../../../../shared/widgets/open_vts_search_field.dart';
 import '../../controllers/admin_providers.dart';
 import '../../controllers/admin_users_controller.dart';
 import '../../models/admin_users_model.dart';
@@ -83,20 +84,20 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
       body: state.isLoading && !state.hasUsers
           ? const OpenVtsLoader()
           : state.errorMessage != null && !state.hasUsers
-          ? OpenVtsErrorView(
-              message: state.errorMessage ?? 'Users could not be loaded.',
-              onRetry: controller.refresh,
-            )
-          : _UsersBody(
-              state: state,
-              controller: controller,
-              onCreate: _openCreateUser,
-              onOpenFilters: () => _openFiltersSheet(context, ref),
-              onOpenSort: () => _openSortSheet(context, ref),
-              onOpenDetails: _openUserDetails,
-              onStatusChanged: _updateUserStatus,
-              onActionSelected: _handleUserAction,
-            ),
+              ? OpenVtsErrorView(
+                  message: state.errorMessage ?? 'Users could not be loaded.',
+                  onRetry: controller.refresh,
+                )
+              : _UsersBody(
+                  state: state,
+                  controller: controller,
+                  onCreate: _openCreateUser,
+                  onOpenFilters: () => _openFiltersSheet(context, ref),
+                  onOpenSort: () => _openSortSheet(context, ref),
+                  onOpenDetails: _openUserDetails,
+                  onStatusChanged: _updateUserStatus,
+                  onActionSelected: _handleUserAction,
+                ),
     );
   }
 
@@ -575,9 +576,9 @@ class _UsersHeaderCard extends StatelessWidget {
                 'value2': (count == 1 ? '' : 's').toString(),
               }),
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-              ),
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
             ),
           ),
           const SizedBox(width: OpenVtsSpacing.sm),
@@ -680,159 +681,43 @@ class _UsersToolbarState extends State<_UsersToolbar> {
 
   @override
   Widget build(BuildContext context) {
-    return _RoundedSurface(
-      padding: const EdgeInsets.all(OpenVtsSpacing.sm),
-      child: Row(
+    final search = OpenVtsSearchField(
+        controller: _searchController,
+        hintText: context.mobileText('Search by name, email\u2026'),
+        onChanged: widget.onSearchChanged);
+    final controls = Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Expanded(
-            child: _SearchInput(
-              controller: _searchController,
-              onChanged: widget.onSearchChanged,
-            ),
-          ),
-          const SizedBox(width: OpenVtsSpacing.xs),
           _SquareIconButton(
-            icon: Icons.filter_alt_outlined,
-            tooltip: context.mobileText('Filter users'),
-            onPressed: widget.onOpenFilters,
-            showDot: widget.hasActiveFilters,
-          ),
-          const SizedBox(width: OpenVtsSpacing.xs),
+              icon: Icons.filter_alt_outlined,
+              tooltip: context.mobileText('Filter users'),
+              onPressed: widget.onOpenFilters,
+              showDot: widget.hasActiveFilters),
           _SquareIconButton(
-            icon: Icons.swap_vert_rounded,
-            tooltip: context.mobileText('Sort users'),
-            onPressed: widget.onOpenSort,
-          ),
-          const SizedBox(width: OpenVtsSpacing.xs),
+              icon: Icons.swap_vert_rounded,
+              tooltip: context.mobileText('Sort users'),
+              onPressed: widget.onOpenSort),
           _RecordsPerPageDropdown(
-            value: widget.recordsPerPage,
-            onChanged: widget.onRecordsChanged,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SearchInput extends StatelessWidget {
-  const _SearchInput({required this.controller, required this.onChanged});
-
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-
-  static const double _height = 40;
-
-  static const TextStyle _baseStyle = TextStyle(
-    fontFamily: OpenVtsTypography.primaryFontFamily,
-    fontFamilyFallback: OpenVtsTypography.fontFallback,
-    fontSize: 14,
-    fontWeight: FontWeight.w500,
-    height: 1.2,
-    leadingDistribution: TextLeadingDistribution.even,
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final fillColor = _softSurfaceColor(context);
-    final borderColor = _softBorderColor(context);
-
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-      borderSide: BorderSide(color: borderColor),
-    );
-    final focusedBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-      borderSide: BorderSide(color: _primaryInkColor(context), width: 1.2),
-    );
-
-    return SizedBox(
-      height: _height,
-      child: ValueListenableBuilder<TextEditingValue>(
-        valueListenable: controller,
-        builder: (context, value, _) {
-          final hasText = value.text.isNotEmpty;
-          return TextField(
-            controller: controller,
-            onChanged: onChanged,
-            textAlignVertical: TextAlignVertical.center,
-            cursorColor: _primaryInkColor(context),
-            cursorWidth: 1.4,
-            style: _baseStyle.copyWith(
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-            strutStyle: const StrutStyle(
-              fontFamily: OpenVtsTypography.primaryFontFamily,
-              fontFamilyFallback: OpenVtsTypography.fontFallback,
-              fontSize: 14,
-              height: 1.2,
-              leading: 0,
-              forceStrutHeight: true,
-            ),
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: fillColor,
-              isDense: true,
-              isCollapsed: false,
-              hintText: context.mobileText('Search by name, email\u2026'),
-              hintStyle: _baseStyle.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w400,
-              ),
-              prefixIcon: Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: OpenVtsSpacing.sm,
-                  end: OpenVtsSpacing.xs,
-                ),
-                child: Icon(
-                  Icons.search_rounded,
-                  size: 18,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              prefixIconConstraints: const BoxConstraints(
-                minWidth: 0,
-                minHeight: _height,
-              ),
-              suffixIcon: !hasText
-                  ? null
-                  : Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        end: OpenVtsSpacing.xxs,
-                      ),
-                      child: IconButton(
-                        tooltip: context.mobileText('Clear search'),
-                        onPressed: () {
-                          controller.clear();
-                          onChanged('');
-                        },
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                          minWidth: 28,
-                          minHeight: 28,
-                        ),
-                        splashRadius: 16,
-                        icon: Icon(
-                          Icons.close_rounded,
-                          size: 16,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 0,
-                minHeight: _height,
-              ),
-              contentPadding: const EdgeInsetsDirectional.only(
-                end: OpenVtsSpacing.sm,
-              ),
-              border: border,
-              enabledBorder: border,
-              focusedBorder: focusedBorder,
-            ),
-          );
-        },
-      ),
-    );
+              value: widget.recordsPerPage, onChanged: widget.onRecordsChanged),
+        ]);
+    return LayoutBuilder(builder: (ctx, box) {
+      if (box.maxWidth < 480 || MediaQuery.textScalerOf(ctx).scale(14) > 20) {
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              search,
+              const SizedBox(height: 8),
+              Align(alignment: AlignmentDirectional.centerEnd, child: controls),
+            ]);
+      }
+      return Row(children: [
+        Expanded(child: search),
+        const SizedBox(width: 12),
+        controls
+      ]);
+    });
   }
 }
 
@@ -863,8 +748,8 @@ class _SquareIconButton extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(OpenVtsRadius.md),
                   border: Border.all(color: _softBorderColor(context)),
@@ -911,7 +796,7 @@ class _RecordsPerPageDropdown extends StatelessWidget {
     ]..sort();
 
     return Container(
-      height: 40,
+      constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsetsDirectional.symmetric(
         horizontal: OpenVtsSpacing.xs,
       ),
@@ -1005,7 +890,8 @@ class _PaginationFooter extends StatelessWidget {
                   icon: Icons.chevron_left_rounded,
                   onPressed: canPrev ? onPrev : null,
                 ),
-                Padding(
+                Flexible(
+                    child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: OpenVtsSpacing.sm,
                   ),
@@ -1018,7 +904,7 @@ class _PaginationFooter extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
+                )),
                 _PageButton(
                   icon: Icons.chevron_right_rounded,
                   onPressed: canNext ? onNext : null,
@@ -1126,8 +1012,8 @@ class _OptionsSheet extends StatelessWidget {
                   child: Text(
                     title,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                          fontWeight: FontWeight.w700,
+                        ),
                   ),
                 ),
                 IconButton(
@@ -1201,9 +1087,8 @@ class _ChoiceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = selected
-        ? _primaryInkColor(context)
-        : _softSurfaceColor(context);
+    final background =
+        selected ? _primaryInkColor(context) : _softSurfaceColor(context);
     final foreground = selected
         ? Theme.of(context).colorScheme.surface
         : _primaryInkColor(context);

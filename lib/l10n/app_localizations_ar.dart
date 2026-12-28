@@ -9,6 +9,311 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
+  String get networkOffline => 'لا يوجد اتصال بالإنترنت';
+
+  @override
+  String get shareTrackAction => 'مشاركة';
+
+  @override
+  String get shareTrackFailure => 'تعذرت مشاركة الرابط.';
+
+  @override
+  String get fleetRunningFor => 'مدة السير';
+
+  @override
+  String get fleetStoppedFor => 'مدة التوقف';
+
+  @override
+  String get fleetHistoryChooseDay =>
+      'اختر يومًا لعرض المسار والتوقفات والتسلسل الزمني.';
+
+  @override
+  String get fleetHistorySelectDate => 'تحديد التاريخ';
+
+  @override
+  String get fleetHistoryEmptyDay => 'لا يوجد سجل لهذا اليوم.';
+
+  @override
+  String get fleetHistoryRouteSaved => 'تم حفظ المسار';
+
+  @override
+  String get fleetHistoryOptions => 'خيارات السجل';
+
+  @override
+  String get fleetHistoryFilters => 'التوقفات وتجاوز السرعة';
+
+  @override
+  String get fleetHistorySaveRoute => 'حفظ كمسار';
+
+  @override
+  String get fleetHistoryExports => 'تصدير السجل الكامل';
+
+  @override
+  String get fleetHistoryExportRequestFailed =>
+      'تعذر إكمال طلب التصدير. حاول مرة أخرى.';
+
+  @override
+  String get fleetHistoryCancelExport => 'إلغاء التصدير';
+
+  @override
+  String get fleetHistoryDownload => 'تنزيل';
+
+  @override
+  String get fleetHistoryRows => 'صفوف';
+
+  @override
+  String get fleetHistorySaveFailed => 'تعذر حفظ المسار.';
+
+  @override
+  String get fleetHistoryExportFailed => 'تعذر تصدير السجل.';
+
+  @override
+  String get fleetHistoryStartPoint => 'نقطة البداية';
+
+  @override
+  String get fleetHistoryEndPoint => 'نقطة النهاية';
+
+  @override
+  String get fleetHistoryMinimum => 'الحد الأدنى للتوقف (دقيقة)';
+
+  @override
+  String get fleetHistoryData => 'البيانات';
+
+  @override
+  String get fleetHistoryProvisional => 'أولية';
+
+  @override
+  String get fleetHistoryEstimated => 'تقديرية';
+
+  @override
+  String get fleetHistoryAverage => 'متوسط السرعة';
+
+  @override
+  String get fleetHistoryMaximum => 'السرعة القصوى';
+
+  @override
+  String get fleetHistoryDurations => 'المدد';
+
+  @override
+  String get fleetHistoryMinStop => 'أقل توقف';
+
+  @override
+  String get fleetVehicleDetails => 'تفاصيل المركبة';
+
+  @override
+  String get fleetSpeed => 'السرعة';
+
+  @override
+  String get fleetFrom => 'من';
+
+  @override
+  String get fleetTo => 'إلى';
+
+  @override
+  String get fleetEventDetails => 'تفاصيل الحدث';
+
+  @override
+  String get jobR01 => 'نشاط المركبات واستخدامها';
+
+  @override
+  String get jobR02 => 'الرحلات';
+
+  @override
+  String get jobR03 => 'المعالم';
+
+  @override
+  String get jobR04 => 'تجاوز السرعة';
+
+  @override
+  String get jobR05 => 'الخط الزمني';
+
+  @override
+  String get jobR06 => 'المستشعرات';
+
+  @override
+  String get jobR07 => 'التنبيهات';
+
+  @override
+  String get jobR08 => 'السجلات';
+
+  @override
+  String get jobR09 => 'التتبع وجودة GPS';
+
+  @override
+  String get jobR10 => 'سلوك السائق وسلامته';
+
+  @override
+  String get jobR11 => 'نشاط المستخدمين';
+
+  @override
+  String get jobR12 => 'المخطط والفعلي';
+
+  @override
+  String get jobR13 => 'ملخص الأسطول';
+
+  @override
+  String get jobSaved => 'التقارير المحفوظة';
+
+  @override
+  String get jobAvailable => 'التقارير المتاحة';
+
+  @override
+  String get jobNoSaved => 'لا توجد تقارير محفوظة';
+
+  @override
+  String get jobQueued => 'في الانتظار';
+
+  @override
+  String get jobRunning => 'قيد الإنشاء';
+
+  @override
+  String get jobCancelling => 'جارٍ الإلغاء';
+
+  @override
+  String get jobCancelled => 'ملغى';
+
+  @override
+  String get jobFailed => 'فشل';
+
+  @override
+  String get jobComplete => 'مكتمل';
+
+  @override
+  String get jobDaily => 'الفترة اليومية';
+
+  @override
+  String get jobAdvanced => 'إعدادات التقرير';
+
+  @override
+  String get jobMine => 'نشاطي';
+
+  @override
+  String get jobEveryone => 'كل المستخدمين المصرح لهم';
+
+  @override
+  String get jobPlaces => 'المناطق والأماكن';
+
+  @override
+  String get jobRadius => 'نصف القطر (م)';
+
+  @override
+  String get jobSensor => 'المستشعرات';
+
+  @override
+  String get jobMin => 'الأدنى';
+
+  @override
+  String get jobMax => 'الأقصى';
+
+  @override
+  String get jobGap => 'فجوة الإرسال (د)';
+
+  @override
+  String get jobDelay => 'التأخير (د)';
+
+  @override
+  String get jobQuiet => 'غياب البيانات (س)';
+
+  @override
+  String get jobJump => 'قفزة الموقع (كم/س)';
+
+  @override
+  String get jobDrift => 'انحراف GPS (م)';
+
+  @override
+  String get jobReview => 'تحقق من الاختيار والتواريخ والحدود.';
+
+  @override
+  String get jobNarrow => 'حدد البحث لنتائج أخرى.';
+
+  @override
+  String get jobJourney => 'عرض الرحلة';
+
+  @override
+  String get jobRoute => 'الرحلة';
+
+  @override
+  String get jobDelete => 'حذف هذا التقرير؟';
+
+  @override
+  String get jobCancel => 'إلغاء إنشاء التقرير؟';
+
+  @override
+  String get jobCheck => 'راجع التقارير المحفوظة قبل المحاولة مجدداً.';
+
+  @override
+  String get jobFull => 'تصدير التقرير الكامل';
+
+  @override
+  String get jobResults => 'النتائج';
+
+  @override
+  String get jobRecords => 'السجلات';
+
+  @override
+  String get jobSpeed => 'حد السرعة (كم/س)';
+
+  @override
+  String get jobDeviceTime => 'منطقة الجهاز الزمنية';
+
+  @override
+  String get jobPrevious => 'الصفحة السابقة';
+
+  @override
+  String get jobNext => 'الصفحة التالية';
+
+  @override
+  String get jobActive => 'يمكنك العودة من التقارير المحفوظة.';
+
+  @override
+  String get fleetHourUnit => 'س';
+
+  @override
+  String get fleetSecondUnit => 'ث';
+
+  @override
+  String get fleetList => 'القائمة';
+
+  @override
+  String get fleetIdle => 'خمول';
+
+  @override
+  String get fleetNoData => 'بلا بيانات';
+
+  @override
+  String get fleetSearch => 'ابحث بالاسم أو رقم اللوحة';
+
+  @override
+  String get fleetRestricted => 'مقيّد';
+
+  @override
+  String get fleetNotReported => 'لا تحديثات بعد';
+
+  @override
+  String get fleetSpeedUnit => 'كم/س';
+
+  @override
+  String get fleetDistanceToday => 'مسافة اليوم';
+
+  @override
+  String get fleetEngineOn => 'الإشعال يعمل';
+
+  @override
+  String get fleetEngineOff => 'الإشعال متوقف';
+
+  @override
+  String get fleetUpdated => 'آخر تحديث';
+
+  @override
+  String get fleetAllApps => 'كل التطبيقات';
+
+  @override
+  String get fleetOpenMap => 'فتح الخريطة';
+
+  @override
+  String get fleetResetFilters => 'مسح عوامل التصفية';
+
+  @override
   String get date => 'التاريخ';
 
   @override
@@ -230,47 +535,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get reportsReset => 'إعادة تعيين';
 
   @override
-  String get reportsConfigureHint => 'قم بضبط التقرير أعلاه ثم اضغط إنشاء.';
-
-  @override
   String get reportsNoResults => 'لا توجد نتائج للمرشحات المحددة.';
-
-  @override
-  String get reportsErrorRetry => 'إعادة المحاولة';
-
-  @override
-  String reportsRowCount(Object count) {
-    return 'تم تحميل $count صف';
-  }
-
-  @override
-  String get reportsLoadMore => 'تحميل المزيد';
-
-  @override
-  String get reportsLoadingMore => 'جارٍ تحميل المزيد…';
-
-  @override
-  String reportsGeneratedAt(Object time) {
-    return 'تم الإنشاء $time';
-  }
-
-  @override
-  String get reportsExportTitle => 'تصدير التقرير';
-
-  @override
-  String get reportsExportCsv => 'CSV';
-
-  @override
-  String get reportsExportXlsx => 'Excel (XLSX)';
-
-  @override
-  String get reportsExportJson => 'JSON';
-
-  @override
-  String get reportsExportPdf => 'PDF';
-
-  @override
-  String get reportsExportHtml => 'HTML';
 
   @override
   String get reportsScopeAll => 'جميع المركبات';
@@ -297,9 +562,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get reportsScopeSearchHint => 'ابحث بالاسم أو اللوحة أو IMEI…';
 
   @override
-  String get reportsScopeSelectAll => 'اختر كل العناصر الظاهرة';
-
-  @override
   String get reportsScopeDone => 'تم';
 
   @override
@@ -308,275 +570,10 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get reportsDateStart => 'تاريخ البدء';
-
-  @override
-  String get reportsDateEnd => 'تاريخ الانتهاء';
-
-  @override
   String get reportsDateFrom => 'البداية';
 
   @override
   String get reportsDateTo => 'النهاية';
-
-  @override
-  String reportsDateMaxDays(Object days) {
-    return 'الحد الأقصى لهذا التقرير $days يومًا';
-  }
-
-  @override
-  String get reportsValidationScopeRequired =>
-      'يرجى اختيار مركبة واحدة على الأقل.';
-
-  @override
-  String get reportsValidationStartRequired => 'تاريخ البدء مطلوب.';
-
-  @override
-  String get reportsValidationEndRequired => 'تاريخ الانتهاء مطلوب.';
-
-  @override
-  String get reportsValidationStartBeforeEnd => 'يجب أن تسبق البداية النهاية.';
-
-  @override
-  String reportsValidationMaxDays(Object days) {
-    return 'الفترة تتجاوز حد هذا التقرير البالغ $days يومًا.';
-  }
-
-  @override
-  String get reportsValidationSensorVehicleRequired =>
-      'اختر مركبة لتقرير المستشعر.';
-
-  @override
-  String get reportsValidationSensorRequired => 'اختر مستشعرًا.';
-
-  @override
-  String get reportsValidationTimelineStateRequired =>
-      'اختر حالة واحدة على الأقل (متحرك أو متوقف).';
-
-  @override
-  String get reportsFilterSpeedLimit => 'حد السرعة (كم/ساعة)';
-
-  @override
-  String get reportsFilterSpeedCustom => 'حد مخصص…';
-
-  @override
-  String get reportsFilterGeofenceHint => 'ابحث عن السياجات الجغرافية…';
-
-  @override
-  String get reportsFilterGeofenceAllNote =>
-      'عدم الاختيار يشمل جميع السياجات الجغرافية.';
-
-  @override
-  String get reportsFilterAlertType => 'نوع التنبيه';
-
-  @override
-  String get reportsFilterAlertSeverity => 'الخطورة';
-
-  @override
-  String get reportsFilterAlertAck => 'الإقرار';
-
-  @override
-  String get reportsFilterAlertAckAll => 'الكل';
-
-  @override
-  String get reportsFilterAlertAckAcknowledged => 'تم الإقرار';
-
-  @override
-  String get reportsFilterAlertAckUnacknowledged => 'لم يتم الإقرار';
-
-  @override
-  String get reportsFilterLogsVehicle => 'المركبة';
-
-  @override
-  String get reportsFilterLogsCategory => 'الفئة';
-
-  @override
-  String get reportsFilterLogsLevel => 'المستوى';
-
-  @override
-  String get reportsFilterTimelineRunning => 'متحرك';
-
-  @override
-  String get reportsFilterTimelineStopped => 'متوقف';
-
-  @override
-  String get reportsFilterSensorVehicle => 'المركبة';
-
-  @override
-  String get reportsFilterSensorSensor => 'المستشعر';
-
-  @override
-  String get reportsCatalogDistanceTitle => 'المسافة';
-
-  @override
-  String get reportsCatalogDistanceDesc =>
-      'إجمالي المسافة اليومية لكل مركبة مع ساعات المحرك وقراءات عداد المسافة.';
-
-  @override
-  String get reportsCatalogDrivenTitle => 'أيام القيادة';
-
-  @override
-  String get reportsCatalogDrivenDesc =>
-      'جدول المسافات اليومية: المركبات التي تحركت والأيام والمسافات.';
-
-  @override
-  String get reportsCatalogDetailsTitle => 'تفاصيل المركبة';
-
-  @override
-  String get reportsCatalogDetailsDesc =>
-      'ملخص الأسطول: المسافة وساعات المحرك وأيام النشاط وآخر موقع لكل مركبة.';
-
-  @override
-  String get reportsCatalogOverspeedTitle => 'تجاوز السرعة';
-
-  @override
-  String get reportsCatalogOverspeedDesc =>
-      'تجاوزات السرعة مع السرعة المرصودة والحد والتجاوز والمدة والموقع.';
-
-  @override
-  String get reportsCatalogGeofenceTitle => 'السياج الجغرافي';
-
-  @override
-  String get reportsCatalogGeofenceDesc =>
-      'دخول السياجات المختارة والخروج منها مع الوقت ومدة البقاء.';
-
-  @override
-  String get reportsCatalogAlertsTitle => 'التنبيهات';
-
-  @override
-  String get reportsCatalogAlertsDesc =>
-      'التنبيهات حسب النوع والخطورة وحالة الإقرار.';
-
-  @override
-  String get reportsCatalogSensorTitle => 'المستشعر';
-
-  @override
-  String get reportsCatalogSensorDesc =>
-      'قراءات زمنية لمستشعر محدد على مركبة واحدة مع رسم بياني.';
-
-  @override
-  String get reportsCatalogLogsTitle => 'سجلات الجهاز';
-
-  @override
-  String get reportsCatalogLogsDesc =>
-      'سجلات الاتصال الخام لأجهزة المركبات حسب الفئة والمستوى.';
-
-  @override
-  String get reportsCatalogTimelineTitle => 'الجدول الزمني';
-
-  @override
-  String get reportsCatalogTimelineDesc =>
-      'مقاطع الحركة والتوقف مع المدة والمسافة ومسار GPS لكل مقطع.';
-
-  @override
-  String get reportsKpiTotalDistance => 'إجمالي المسافة';
-
-  @override
-  String get reportsKpiEngineHours => 'ساعات المحرك';
-
-  @override
-  String get reportsKpiActiveVehicles => 'المركبات النشطة';
-
-  @override
-  String get reportsKpiAvgDistance => 'متوسط المسافة';
-
-  @override
-  String get reportsKpiVehiclesDriven => 'المركبات المتحركة';
-
-  @override
-  String get reportsKpiAvgDaily => 'المتوسط اليومي';
-
-  @override
-  String get reportsKpiPeakDay => 'يوم الذروة';
-
-  @override
-  String get reportsKpiViolations => 'المخالفات';
-
-  @override
-  String get reportsKpiAffectedVehicles => 'المركبات المتأثرة';
-
-  @override
-  String get reportsKpiHighestSpeed => 'أعلى سرعة';
-
-  @override
-  String get reportsKpiTotalDuration => 'إجمالي المدة';
-
-  @override
-  String get reportsKpiTotalEvents => 'إجمالي الأحداث';
-
-  @override
-  String get reportsKpiEntries => 'الدخول';
-
-  @override
-  String get reportsKpiExits => 'الخروج';
-
-  @override
-  String get reportsKpiTotalAlerts => 'إجمالي التنبيهات';
-
-  @override
-  String get reportsKpiCritical => 'حرج';
-
-  @override
-  String get reportsKpiAcknowledged => 'تم الإقرار';
-
-  @override
-  String get reportsKpiReadings => 'القراءات';
-
-  @override
-  String get reportsKpiOnEvents => 'أحداث التشغيل';
-
-  @override
-  String get reportsKpiOffEvents => 'أحداث الإيقاف';
-
-  @override
-  String get reportsKpiTotalLogs => 'إجمالي السجلات';
-
-  @override
-  String get reportsKpiRunningDuration => 'مدة الحركة';
-
-  @override
-  String get reportsKpiStoppedDuration => 'مدة التوقف';
-
-  @override
-  String get reportsKpiMovementDistance => 'مسافة الحركة';
-
-  @override
-  String get reportsKpiStopCount => 'عدد التوقفات';
-
-  @override
-  String get reportsDetailTitle => 'تفاصيل الصف';
-
-  @override
-  String get reportsDetailRawPayload => 'البيانات الخام';
-
-  @override
-  String get reportsDetailCopied => 'تم النسخ';
-
-  @override
-  String get reportsDetailCopy => 'نسخ';
-
-  @override
-  String get reportsDetailTruncated =>
-      'اختُصرت البيانات للعرض. صدّر للاطلاع على البيانات كاملة.';
-
-  @override
-  String get reportsRowDetailsViewMap => 'عرض الخريطة';
-
-  @override
-  String get reportsRowDetailsHideMap => 'إخفاء الخريطة';
-
-  @override
-  String get reportsRowDetailsNoGps => 'لا توجد بيانات GPS لهذا المقطع.';
-
-  @override
-  String reportsWarningBanner(Object message) {
-    return 'تحذير: $message';
-  }
-
-  @override
-  String reportsSourceLabel(Object source) {
-    return 'المصدر: $source';
-  }
 
   @override
   String get adminRole => 'المشرف';
@@ -9262,4 +9259,221 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get mobileCreateSubuserError => 'تعذر إنشاء المستخدم الفرعي.';
+
+  @override
+  String get mobileLabelErrorRetry => 'إعادة المحاولة';
+
+  @override
+  String get mobileLabelLoadMore => 'تحميل المزيد';
+
+  @override
+  String get mobileLabelDateEnd => 'تاريخ الانتهاء';
+
+  @override
+  String get mobileLabelValidationScopeRequired =>
+      'يرجى اختيار مركبة واحدة على الأقل.';
+
+  @override
+  String get mobileLabelFilterAlertSeverity => 'الخطورة';
+
+  @override
+  String get mobileLabelFilterAlertAckAcknowledged => 'تم الإقرار';
+
+  @override
+  String get mobileLabelFilterLogsCategory => 'الفئة';
+
+  @override
+  String get mobileLabelFilterSensorSensor => 'المستشعر';
+
+  @override
+  String get mobileLabelCatalogDetailsTitle => 'تفاصيل المركبة';
+
+  @override
+  String get mobileLabelCatalogOverspeedTitle => 'تجاوز السرعة';
+
+  @override
+  String get mobileLabelCatalogGeofenceTitle => 'السياج الجغرافي';
+
+  @override
+  String get mobileLabelCatalogSensorTitle => 'المستشعر';
+
+  @override
+  String get mobileLabelKpiEngineHours => 'ساعات المحرك';
+
+  @override
+  String get mobileLabelKpiCritical => 'حرج';
+
+  @override
+  String get mobileLabelKpiAcknowledged => 'تم الإقرار';
+
+  @override
+  String get mobileLabelDetailCopied => 'تم النسخ';
+
+  @override
+  String get mobileLabelDetailCopy => 'نسخ';
+
+  @override
+  String get mobileConfigureSensor => 'إعداد المستشعر';
+
+  @override
+  String get mobileCommandType => 'نوع الأمر';
+
+  @override
+  String get mobileCommandFields =>
+      'استبدل العناصر النائبة في الأمر قبل الإرسال';
+
+  @override
+  String get backendDiskPool => 'مساحة قرص الخادم';
+
+  @override
+  String get listenerDiskPool => 'مساحة قرص المستمع';
+
+  @override
+  String get diskPoolData => 'بيانات مساحة القرص';
+
+  @override
+  String get poolUnavailable => 'العداد غير متاح';
+
+  @override
+  String get poolPending => 'عدد السجلات المقدّر بانتظار المعالجة';
+
+  @override
+  String get jobVehicleId => 'معرّف المركبة';
+
+  @override
+  String get jobDistance => 'المسافة';
+
+  @override
+  String get jobMoving => 'وقت الحركة';
+
+  @override
+  String get jobTrips => 'الرحلات';
+
+  @override
+  String get jobStatus => 'الحالة';
+
+  @override
+  String get jobVehicle => 'المركبة';
+
+  @override
+  String get jobVelocity => 'السرعة';
+
+  @override
+  String get jobEngine => 'المحرك';
+
+  @override
+  String get jobIdle => 'الخمول';
+
+  @override
+  String get jobStopped => 'متوقف';
+
+  @override
+  String get jobAlerts => 'التنبيهات';
+
+  @override
+  String get jobType => 'النوع';
+
+  @override
+  String get jobTop => 'أقصى سرعة';
+
+  @override
+  String get jobAverage => 'متوسط السرعة';
+
+  @override
+  String get jobStart => 'البداية';
+
+  @override
+  String get jobEnd => 'النهاية';
+
+  @override
+  String get jobLocation => 'الموقع';
+
+  @override
+  String get jobDriver => 'السائق';
+
+  @override
+  String get jobTimestamp => 'التاريخ والوقت';
+
+  @override
+  String get jobCreateError => 'تعذر إنشاء التقرير.';
+
+  @override
+  String get jobSeeSaved => 'عرض التقارير المحفوظة';
+
+  @override
+  String get jobSpeedLimit => 'حد السرعة';
+
+  @override
+  String get jobUnavailable => 'لم يعد الاختيار متاحًا.';
+
+  @override
+  String get mobileAcknowledgement => 'الإقرار';
+
+  @override
+  String get fleetAllLabel => 'الكل';
+
+  @override
+  String get fleetTimeline => 'الجدول الزمني';
+
+  @override
+  String get homeVersion => 'الإصدار';
+
+  @override
+  String get jobEmptyPlan => 'لا توجد مهام خلال هذه الفترة';
+
+  @override
+  String get jobEventTime => 'وقت الحدث';
+
+  @override
+  String get jobLast => 'آخر تحديث';
+
+  @override
+  String get jobGaps => 'انقطاعات التتبع';
+
+  @override
+  String get jobIgnition => 'الإشعال';
+
+  @override
+  String get jobPacketType => 'نوع الحزمة';
+
+  @override
+  String get jobNotes => 'ملاحظات';
+
+  @override
+  String get jobLocalTime => 'الوقت حسب جهازك';
+
+  @override
+  String get jobZone => 'المنطقة الزمنية';
+
+  @override
+  String get jobYes => 'نعم';
+
+  @override
+  String get jobNo => 'لا';
+
+  @override
+  String get jobLoadError => 'تعذر تحميل التقرير.';
+
+  @override
+  String get cameraLive => 'فيديو مباشر';
+
+  @override
+  String get cameraChannel => 'القناة';
+
+  @override
+  String get cameraWait => 'جارٍ الاتصال بالكاميرا…';
+
+  @override
+  String get cameraPaused =>
+      'توقف الفيديو مؤقتًا أثناء وجود التطبيق في الخلفية.';
+
+  @override
+  String get cameraFailed =>
+      'الفيديو المباشر غير متاح. تحقق من الكاميرا وصلاحياتك.';
+
+  @override
+  String get mapReplayLabel => 'إعادة التشغيل';
+
+  @override
+  String get mapEventsLabel => 'الأحداث';
 }

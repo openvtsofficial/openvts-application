@@ -5,6 +5,7 @@ import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/helpers/toast_helper.dart';
 import '../../../../../shared/widgets/open_vts_button.dart';
@@ -897,7 +898,7 @@ class _RetentionSummaryBlock extends StatelessWidget {
           _SummaryRow(
             label: context.mobileText('Cutoff'),
             value: summary.cutoff != null
-                ? summary.cutoff!.toIso8601String().split('T').first
+                ? const DateTimeFormatter().formatDate(summary.cutoff!)
                 : '—',
           ),
           _SummaryRow(
@@ -1083,16 +1084,18 @@ class _MiniMetric extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
+        Flexible(
+            child: Text(
           '$label:',
           style: TextStyle(
             fontFamily: OpenVtsTypography.primaryFontFamily,
             fontSize: 10.5,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-        ),
+        )),
         const SizedBox(width: 3),
-        Text(
+        Flexible(
+            child: Text(
           value,
           style: TextStyle(
             fontFamily: OpenVtsTypography.primaryFontFamily,
@@ -1100,7 +1103,7 @@ class _MiniMetric extends StatelessWidget {
             fontWeight: FontWeight.w600,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-        ),
+        )),
       ],
     );
   }

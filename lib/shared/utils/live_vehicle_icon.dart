@@ -1,7 +1,8 @@
 import 'live_vehicle_presentation.dart';
 
 /// Resolves the existing bundled icons using the web's type aliases and colors.
-String liveVehicleIconAsset(String? vehicleType, LiveVehicleStatus status) {
+String liveVehicleIconAsset(String? vehicleType, LiveVehicleStatus status,
+    {bool idle = false}) {
   final slug = (vehicleType ?? '')
       .trim()
       .replaceAll(RegExp(r'[\s_]+'), '-')
@@ -73,10 +74,12 @@ String liveVehicleIconAsset(String? vehicleType, LiveVehicleStatus status) {
           const {'airplane', 'cat', 'consignment', 'dog'}.contains(type))) {
     return 'assets/images/vehicleicons/default.png';
   }
-  final color = switch (status) {
-    LiveVehicleStatus.running => 'Green',
-    LiveVehicleStatus.stop => 'Red',
-    LiveVehicleStatus.inactive => 'White',
-  };
+  final color = idle
+      ? 'Yellow'
+      : switch (status) {
+          LiveVehicleStatus.running => 'Green',
+          LiveVehicleStatus.stop => 'Red',
+          LiveVehicleStatus.inactive => 'White',
+        };
   return 'assets/images/vehicleicons/$type$color.png';
 }

@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../../../core/access/report_catalog.dart';
 import '../../../../../../core/api/api_exception.dart';
+import '../../../../../../l10n/app_localizations.dart';
 import '../../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../../shared/helpers/toast_helper.dart';
 import '../../../../../../shared/widgets/open_vts_button.dart';
@@ -66,8 +68,7 @@ class _UserSubUserPermissionsTabState
     }
     if (_permissions == null) _accept(snapshot.requireValue);
     final data = _permissions!;
-    final changed =
-        !setEquals(_features, data.disabledFeatures) ||
+    final changed = !setEquals(_features, data.disabledFeatures) ||
         !setEquals(_reports, data.disabledReports);
     return OpenVtsCard(
       child: Column(
@@ -99,10 +100,10 @@ class _UserSubUserPermissionsTabState
               onChanged: _saving || !feature.value
                   ? null
                   : (enabled) => setState(() {
-                      enabled
-                          ? _features.remove(feature.key)
-                          : _features.add(feature.key);
-                    }),
+                        enabled
+                            ? _features.remove(feature.key)
+                            : _features.add(feature.key);
+                      }),
             ),
           const Divider(),
           SwitchListTile.adaptive(
@@ -111,38 +112,37 @@ class _UserSubUserPermissionsTabState
             subtitle: data.availableFeatures['reports'] == true
                 ? null
                 : Text(context.mobileText('Restricted by your administrator')),
-            value:
-                data.availableFeatures['reports'] == true &&
+            value: data.availableFeatures['reports'] == true &&
                 !_features.contains('reports'),
             onChanged: _saving || data.availableFeatures['reports'] != true
                 ? null
                 : (enabled) => setState(() {
-                    enabled
-                        ? _features.remove('reports')
-                        : _features.add('reports');
-                  }),
+                      enabled
+                          ? _features.remove('reports')
+                          : _features.add('reports');
+                    }),
           ),
           for (final report in data.availableReports.entries)
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
-              title: Text(_label(context, report.key)),
+              title:
+                  Text(reportTitle(AppLocalizations.of(context), report.key)),
               subtitle: report.value
                   ? null
                   : Text(
                       context.mobileText('Restricted by your administrator'),
                     ),
-              value:
-                  report.value &&
+              value: report.value &&
                   !_features.contains('reports') &&
                   !_reports.contains(report.key),
               onChanged:
                   _saving || !report.value || _features.contains('reports')
-                  ? null
-                  : (enabled) => setState(() {
-                      enabled
-                          ? _reports.remove(report.key)
-                          : _reports.add(report.key);
-                    }),
+                      ? null
+                      : (enabled) => setState(() {
+                            enabled
+                                ? _reports.remove(report.key)
+                                : _reports.add(report.key);
+                          }),
             ),
           if (_error != null)
             Padding(
@@ -200,34 +200,25 @@ class _UserSubUserPermissionsTabState
 
   String _message(Object error) => error is ApiException
       ? (error.statusCode == 403 &&
-                error.message == 'Unable to update permissions'
-            ? context.mobileText('Unable to update permissions')
-            : error.message)
+              error.message == 'Unable to update permissions'
+          ? context.mobileText('Unable to update permissions')
+          : error.message)
       : context.mobileText(
           'Unable to load or save permissions. Please try again.',
         );
 }
 
 String _label(BuildContext context, String key) => switch (key) {
-  'dashboard' => context.mobileText('Dashboard'),
-  'maps' => context.mobileText('Maps'),
-  'landmarks' => context.mobileText('Landmarks'),
-  'shareTrackLink' => context.mobileText('Share tracking link'),
-  'routeOptimization' => context.mobileText('Operations'),
-  'support' => context.mobileText('Support'),
-  'transactions' => context.mobileText('Transactions'),
-  'notifications' => context.mobileText('Notifications'),
-  'vehicles' => context.mobileText('Vehicles'),
-  'accounts' => context.mobileText('Accounts'),
-  'reports' => context.mobileText('Reports'),
-  'distance' => context.mobileText('Distance'),
-  'driven' => context.mobileText('Driven'),
-  'overspeed' => context.mobileText('Overspeed'),
-  'geofence' => context.mobileText('Geofence'),
-  'sensor' => context.mobileText('Sensor'),
-  'alerts' => context.mobileText('Alerts'),
-  'logs' => context.mobileText('Logs'),
-  'timeline' => context.mobileText('Timeline'),
-  'details' => context.mobileText('Vehicle details'),
-  _ => key,
-};
+      'dashboard' => context.mobileText('Dashboard'),
+      'maps' => context.mobileText('Maps'),
+      'landmarks' => context.mobileText('Landmarks'),
+      'shareTrackLink' => context.mobileText('Share tracking link'),
+      'routeOptimization' => context.mobileText('Operations'),
+      'support' => context.mobileText('Support'),
+      'transactions' => context.mobileText('Transactions'),
+      'notifications' => context.mobileText('Notifications'),
+      'vehicles' => context.mobileText('Vehicles'),
+      'accounts' => context.mobileText('Accounts'),
+      'reports' => context.mobileText('Reports'),
+      _ => key,
+    };

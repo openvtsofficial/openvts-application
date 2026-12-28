@@ -147,9 +147,8 @@ class _AdminDetailsActivityTabState
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: isDark
-          ? OpenVtsColors.darkSurface
-          : OpenVtsColors.surfaceElevated,
+      backgroundColor:
+          isDark ? OpenVtsColors.darkSurface : OpenVtsColors.surfaceElevated,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -164,8 +163,7 @@ class _AdminDetailsActivityTabState
     );
 
     final hasDateRange = state.activityFrom != null || state.activityTo != null;
-    final hasAnyFilter =
-        _search.text.isNotEmpty ||
+    final hasAnyFilter = _search.text.isNotEmpty ||
         state.activityActionPrefix.isNotEmpty ||
         hasDateRange;
 
@@ -767,7 +765,11 @@ class _ActivityDetailSheet extends StatelessWidget {
                       ),
                     if (metaJson != null) ...[
                       const SizedBox(height: OpenVtsSpacing.md),
-                      Row(
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
+                        runSpacing: 4,
                         children: [
                           Text(
                             context.mobileText('Metadata'),
@@ -779,7 +781,6 @@ class _ActivityDetailSheet extends StatelessWidget {
                                   : OpenVtsColors.textSecondary,
                             ),
                           ),
-                          const Spacer(),
                           TextButton.icon(
                             onPressed: () async {
                               await Clipboard.setData(

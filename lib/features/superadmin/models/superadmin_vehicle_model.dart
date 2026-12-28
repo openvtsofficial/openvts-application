@@ -410,6 +410,8 @@ class SuperadminReplayMeta {
 
 class SuperadminReplayPoint {
   const SuperadminReplayPoint({
+    this.eventTime,
+    this.breakBefore = false,
     required this.serverTime,
     required this.deviceTime,
     required this.latitude,
@@ -441,7 +443,9 @@ class SuperadminReplayPoint {
   final int? satellites;
   final Map<String, dynamic> attributes;
 
-  DateTime? get effectiveTime => deviceTime ?? serverTime;
+  final DateTime? eventTime;
+  final bool breakBefore;
+  DateTime? get effectiveTime => eventTime ?? deviceTime ?? serverTime;
 
   bool get hasCoordinates => _isValidCoordinatePair(latitude, longitude);
 
@@ -467,6 +471,11 @@ class SuperadminReplayPoint {
     }
 
     return SuperadminReplayPoint(
+      eventTime:
+          _firstDateInMaps(candidateMaps, const ['eventTime', 'event_time']),
+      breakBefore: _firstBoolInMaps(
+              candidateMaps, const ['breakBefore', 'break_before']) ??
+          false,
       serverTime: _firstDateInMaps(candidateMaps, const [
         'serverTime',
         'server_time',
@@ -508,6 +517,8 @@ class SuperadminReplayPoint {
         'ignition_status',
         'engineOn',
         'engine_on',
+        'engine',
+        'ignitionOn',
       ]),
       acc: _firstBoolInMaps(candidateMaps, const [
         'acc',
@@ -578,6 +589,8 @@ class SuperadminReplayPoint {
 
 class SuperadminReplayStopMarker {
   const SuperadminReplayStopMarker({
+    this.number = 1,
+    this.isIdle = false,
     required this.startIndex,
     required this.endIndex,
     required this.latitude,
@@ -587,6 +600,8 @@ class SuperadminReplayStopMarker {
     required this.duration,
   });
 
+  final int number;
+  final bool isIdle;
   final int startIndex;
   final int endIndex;
   final double latitude;

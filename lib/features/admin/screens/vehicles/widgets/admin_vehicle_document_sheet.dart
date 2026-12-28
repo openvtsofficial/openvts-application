@@ -340,7 +340,8 @@ class _DocumentTypeField extends StatelessWidget {
           )
           .toList(growable: false),
       onChanged: onChanged,
-      validator: context.localizedValidator((v) => (v ?? '').trim().isEmpty ? 'Document type is required.' : null),
+      validator: context.localizedValidator((v) =>
+          (v ?? '').trim().isEmpty ? 'Document type is required.' : null),
     );
   }
 }
@@ -402,11 +403,11 @@ class _FilePickerField extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: fileName != null
-                          ? cs.onSurface
-                          : cs.onSurfaceVariant,
-                    ),
+                          fontWeight: FontWeight.w600,
+                          color: fileName != null
+                              ? cs.onSurface
+                              : cs.onSurfaceVariant,
+                        ),
                   ),
                 ],
               ),
@@ -472,9 +473,10 @@ class _ExpiryField extends ConsumerWidget {
                       ? context.mobileText('Optional')
                       : formatter.formatDateTime(value!),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: value == null ? cs.onSurfaceVariant : cs.onSurface,
-                  ),
+                        fontWeight: FontWeight.w600,
+                        color:
+                            value == null ? cs.onSurfaceVariant : cs.onSurface,
+                      ),
                 ),
               ],
             ),
@@ -516,7 +518,8 @@ class _VisibilityToggle extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
+          Expanded(
+              child: Row(
             children: [
               Icon(
                 value ? Icons.visibility_rounded : Icons.visibility_off_rounded,
@@ -524,7 +527,8 @@ class _VisibilityToggle extends StatelessWidget {
                 color: cs.onSurfaceVariant,
               ),
               const SizedBox(width: OpenVtsSpacing.sm),
-              Column(
+              Expanded(
+                  child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -541,14 +545,14 @@ class _VisibilityToggle extends StatelessWidget {
                         ? context.mobileText('Visible')
                         : context.mobileText('Hidden'),
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurface,
-                    ),
+                          fontWeight: FontWeight.w600,
+                          color: cs.onSurface,
+                        ),
                   ),
                 ],
-              ),
+              )),
             ],
-          ),
+          )),
           Switch(value: value, onChanged: onChanged),
         ],
       ),

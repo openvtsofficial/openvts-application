@@ -2,32 +2,48 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
-import '../../core/theme/open_vts_colors.dart';
-import '../../core/theme/open_vts_spacing.dart';
+import '../../core/router/route_paths.dart';
 import '../../core/theme/open_vts_typography.dart';
+import '../../features/auth/controllers/auth_state.dart';
 import '../../l10n/app_localizations.dart';
 import '../../shared/widgets/open_vts_monochrome_image.dart';
-import '../helpers/mobile_text.dart';
 import '../utils/api_file_url.dart';
 import 'open_vts_language_picker.dart';
+import 'open_vts_search_field.dart';
 
 class OpenVtsRoleHomeItem {
   const OpenVtsRoleHomeItem({
     required this.label,
     required this.icon,
     required this.route,
+    this.enabled = true,
   });
 
   final String label;
   final IconData icon;
   final String route;
+  final bool enabled;
+
+  Iterable<OpenVtsRoleHomeItem> forHome(AuthState state) sync* {
+    final user = state.user;
+    if (user == null) return;
+    if (user.access.canAccessPath(user.role, route)) {
+      yield this;
+    } else if (!user.accessLoaded && state.previewRoutes.contains(route)) {
+      yield OpenVtsRoleHomeItem(
+          label: label, icon: icon, route: route, enabled: false);
+    }
+  }
 }
 
 String? resolveProfileImageUrl(String baseUrl, String? profileUrl) =>
     resolveApiFileUrl(baseUrl, profileUrl ?? '');
 
 class OpenVtsRoleHome extends StatelessWidget {
+  static Future<PackageInfo>? _packageInfo;
+
   const OpenVtsRoleHome({
     required this.displayName,
     required this.roleLabel,
@@ -37,6 +53,7 @@ class OpenVtsRoleHome extends StatelessWidget {
     this.onLanguagePressed,
     this.onRefresh,
     this.accessAvailable = true,
+    this.checkingAccess = false,
     required this.onProfilePressed,
     this.notificationBadgeCount = 0,
     this.profileImageUrl,
@@ -51,459 +68,201 @@ class OpenVtsRoleHome extends StatelessWidget {
   final VoidCallback? onLanguagePressed;
   final Future<void> Function()? onRefresh;
   final bool accessAvailable;
+  final bool checkingAccess;
   final VoidCallback onProfilePressed;
   final int notificationBadgeCount;
   final String? profileImageUrl;
 
+  static const _featuredRoutes = {
+    RoutePaths.userList,
+    RoutePaths.userMap,
+    RoutePaths.superadminList,
+    RoutePaths.superadminMap,
+    RoutePaths.adminList,
+    RoutePaths.adminMap,
+    RoutePaths.driverTrips,
+    RoutePaths.driverCalendar,
+  };
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final l10n = AppLocalizations.of(context);
+    final scheme = theme.colorScheme;
+    final l = AppLocalizations.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final currentPath = GoRouterState.of(context).uri.path;
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final pageHorizontalPadding = _pageHorizontalPadding(screenWidth);
-    final headerGap = _headerGap(screenWidth);
-    final footerPadding = _footerPadding(screenWidth);
-    final logoHeight = _logoHeight(screenWidth);
-    final contentHorizontalPadding =
-        screenWidth < 520 ? 0.0 : OpenVtsSpacing.sm;
-    final gridMainSpacing = _gridMainSpacing(screenWidth);
-    final gridCrossSpacing = _gridCrossSpacing(screenWidth);
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final gridColumns = textScale > 2
-        ? math.max(1, _gridColumnCount(screenWidth) - 2)
-        : textScale > 1.3
-            ? math.max(2, _gridColumnCount(screenWidth) - 1)
-            : _gridColumnCount(screenWidth);
-    final contentWidth =
-        math.min(980.0, screenWidth - pageHorizontalPadding * 2) -
-            contentHorizontalPadding * 2;
-    final cellWidth =
-        (contentWidth - gridCrossSpacing * (gridColumns - 1)) / gridColumns;
-    final metrics = _tileMetrics(screenWidth);
-    final labelHeight =
-        metrics.labelFontSize * metrics.labelLineHeight * textScale * 2;
-    final gridExtent = math.max(
-      cellWidth / _gridChildAspectRatio(screenWidth),
-      metrics.iconBoxSize + metrics.labelGap + labelHeight + 16,
+    final featured =
+        items.where((item) => _featuredRoutes.contains(item.route)).toList();
+    final apps = items.where((item) => !featured.contains(item)).toList();
+    final scroll = CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          sliver: SliverToBoxAdapter(
+              child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: (MediaQuery.textScalerOf(context).scale(1) > 1.5
+                          ? OpenVtsTypography.titleSmall
+                          : OpenVtsTypography.titleMedium)
+                      .copyWith(
+                          fontWeight: FontWeight.w700, letterSpacing: -.4)),
+              const SizedBox(height: 2),
+              Text(l.homeWorkspace(roleLabel),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: scheme.onSurfaceVariant)),
+              if (checkingAccess) ...[
+                const SizedBox(height: 12),
+                const LinearProgressIndicator(minHeight: 2),
+              ] else if (!accessAvailable) ...[
+                const SizedBox(height: 16),
+                Semantics(
+                    liveRegion: true,
+                    child: Text(l.homeAccessUnavailable,
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(color: scheme.onErrorContainer))),
+              ],
+              if (featured.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                LayoutBuilder(builder: (context, box) {
+                  final stack =
+                      MediaQuery.textScalerOf(context).scale(17) > 28 ||
+                          box.maxWidth < 270;
+                  return Wrap(spacing: 12, runSpacing: 12, children: [
+                    for (final (index, item) in featured.indexed)
+                      SizedBox(
+                          width: stack || featured.length == 1
+                              ? box.maxWidth
+                              : (box.maxWidth - 12) / 2,
+                          child:
+                              _QuickAction(item: item, emphasized: index == 0)),
+                  ]);
+                }),
+              ],
+            ],
+          )),
+        ),
+        _AppGrid(items: apps),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                child: FutureBuilder<PackageInfo>(
+                    future: _packageInfo ??= PackageInfo.fromPlatform(),
+                    builder: (context, snapshot) =>
+                        Column(mainAxisSize: MainAxisSize.min, children: [
+                          Text(l.homeCopyright,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant)),
+                          if (snapshot.hasData)
+                            Text('${l.homeVersion} ${snapshot.data!.version}',
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.labelMedium
+                                    ?.copyWith(color: scheme.onSurfaceVariant)),
+                        ])),
+              )),
+        ),
+      ],
     );
-    final topBarColor =
-        isDark ? OpenVtsColors.darkSurface : OpenVtsColors.surfaceElevated;
-    final cardColor = isDark
-        ? OpenVtsColors.darkSurface.withValues(alpha: 0.94)
-        : OpenVtsColors.surfaceElevated.withValues(alpha: 0.96);
-    final borderColor =
-        isDark ? OpenVtsColors.darkBorder : OpenVtsColors.border;
-    final secondaryTextColor =
-        isDark ? OpenVtsColors.darkTextSecondary : OpenVtsColors.textSecondary;
-    final tertiaryTextColor = theme.colorScheme.onSurface.withValues(
-      alpha: 0.58,
-    );
-
     return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: isDark
-                ? const [
-                    OpenVtsColors.darkBackground,
-                    OpenVtsColors.brandInk,
-                    OpenVtsColors.darkBackground,
-                  ]
-                : const [
-                    Color(0xFFF1F1F1),
-                    OpenVtsColors.background,
-                    Color(0xFFF6F6F6),
-                  ],
+      body: SafeArea(
+          child: Center(
+              child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 980),
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 3, 8, 3),
+            child: Row(children: [
+              Expanded(
+                  child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OpenVtsMonochromeImage(
+                    child: Image.asset(
+                  isDark
+                      ? 'assets/brand/dark-logo.png'
+                      : 'assets/brand/logo.png',
+                  height: 34,
+                  fit: BoxFit.contain,
+                  semanticLabel: l.appTitle,
+                  errorBuilder: (_, __, ___) => Text(l.appTitle,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                )),
+              )),
+              IconButton(
+                  key: const ValueKey('home-language'),
+                  tooltip: l.language,
+                  icon: const Icon(Icons.language_rounded, size: 21),
+                  onPressed: onLanguagePressed ??
+                      () => showOpenVtsLanguagePicker(context)),
+              IconButton(
+                  key: const ValueKey('home-theme'),
+                  tooltip: isDark ? l.lightMode : l.darkMode,
+                  icon: Icon(
+                      isDark
+                          ? Icons.light_mode_outlined
+                          : Icons.dark_mode_outlined,
+                      size: 21),
+                  onPressed: onToggleTheme),
+              if (onNotificationsPressed != null)
+                IconButton(
+                    key: const ValueKey('home-notifications'),
+                    tooltip: l.notifications,
+                    onPressed: onNotificationsPressed,
+                    icon: Badge.count(
+                        maxCount: 99,
+                        offset: const Offset(0, -4),
+                        count: notificationBadgeCount,
+                        isLabelVisible: notificationBadgeCount > 0,
+                        backgroundColor: scheme.primary,
+                        textColor: scheme.onPrimary,
+                        child: const Icon(Icons.notifications_none_rounded))),
+              IconButton(
+                  key: const ValueKey('home-profile'),
+                  tooltip: l.profile,
+                  onPressed: onProfilePressed,
+                  padding: const EdgeInsets.all(6),
+                  icon: CircleAvatar(
+                    radius: 18,
+                    backgroundColor: scheme.primary,
+                    foregroundColor: scheme.onPrimary,
+                    child: profileImageUrl == null
+                        ? Padding(
+                            padding: const EdgeInsets.all(5),
+                            child: FittedBox(
+                                child: Text(_initialsFromName(displayName),
+                                    style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700))))
+                        : ClipOval(
+                            child: OpenVtsMonochromeImage(
+                                child: Image.network(profileImageUrl!,
+                                    cacheWidth: 120,
+                                    width: 36,
+                                    height: 36,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Icon(
+                                        Icons.person_outline_rounded,
+                                        size: 18)))),
+                  )),
+            ]),
           ),
-        ),
-        child: Column(
-          children: [
-            SafeArea(
-              bottom: false,
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: topBarColor,
-                  border: Border(bottom: BorderSide(color: borderColor)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: OpenVtsColors.brandInk.withValues(
-                        alpha: isDark ? 0.22 : 0.08,
-                      ),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: pageHorizontalPadding,
-                    vertical: OpenVtsSpacing.xs,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1180),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              context.mobileText('Fleet OS'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: OpenVtsTypography.titleSmall.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          _TopBarAction(
-                            key: const ValueKey('home-language'),
-                            tooltip: l10n.language,
-                            icon: Icons.language_rounded,
-                            borderColor: borderColor,
-                            onPressed: onLanguagePressed ??
-                                () => showOpenVtsLanguagePicker(context),
-                          ),
-                          const SizedBox(width: OpenVtsSpacing.xxs),
-                          _TopBarAction(
-                            key: const ValueKey('home-theme'),
-                            tooltip: isDark ? l10n.lightMode : l10n.darkMode,
-                            icon: isDark ? Icons.light_mode : Icons.dark_mode,
-                            borderColor: borderColor,
-                            onPressed: onToggleTheme,
-                          ),
-                          if (onNotificationsPressed != null) ...[
-                            const SizedBox(width: OpenVtsSpacing.xxs),
-                            _TopBarAction(
-                              key: const ValueKey('home-notifications'),
-                              tooltip: l10n.notifications,
-                              icon: Icons.notifications_none_rounded,
-                              borderColor: borderColor,
-                              badgeCount: notificationBadgeCount,
-                              onPressed: onNotificationsPressed!,
-                            ),
-                          ],
-                          const SizedBox(width: OpenVtsSpacing.xxs),
-                          Tooltip(
-                            key: const ValueKey('home-profile'),
-                            message: l10n.profile,
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                customBorder: const CircleBorder(),
-                                onTap: onProfilePressed,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(4),
-                                  child: Container(
-                                    width: 40,
-                                    height: 40,
-                                    decoration: profileImageUrl != null
-                                        ? null
-                                        : BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            border:
-                                                Border.all(color: borderColor),
-                                            color: isDark
-                                                ? OpenVtsColors.brandInkSoft
-                                                : OpenVtsColors.surface,
-                                          ),
-                                    child: ClipOval(
-                                      clipBehavior: Clip.antiAlias,
-                                      child: profileImageUrl == null
-                                          ? Center(
-                                              child: Text(
-                                                _initialsFromName(displayName),
-                                                style: OpenVtsTypography.meta
-                                                    .copyWith(
-                                                  color: theme
-                                                      .colorScheme.onSurface,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            )
-                                          : OpenVtsMonochromeImage(
-                                              child: Image.network(
-                                              profileImageUrl!,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, __, ___) {
-                                                return Icon(
-                                                  Icons.person_outline_rounded,
-                                                  size: 18,
-                                                  color: theme
-                                                      .colorScheme.onSurface,
-                                                );
-                                              },
-                                            )),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: SafeArea(
-                top: false,
-                child: _RefreshableLauncher(
-                  onRefresh: onRefresh,
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          pageHorizontalPadding,
-                          headerGap,
-                          pageHorizontalPadding,
-                          0,
-                        ),
-                        sliver: SliverToBoxAdapter(
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 980),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: contentHorizontalPadding,
-                                ),
-                                child: Column(
-                                  children: [
-                                    OpenVtsMonochromeImage(
-                                        child: Image.asset(
-                                      isDark
-                                          ? 'assets/brand/dark-logo.png'
-                                          : 'assets/brand/logo.png',
-                                      height: logoHeight,
-                                      fit: BoxFit.contain,
-                                      errorBuilder: (_, __, ___) {
-                                        return Text(
-                                          context.mobileText('Open VTS'),
-                                          style: OpenVtsTypography.brandTitle
-                                              .copyWith(
-                                            color: theme.colorScheme.onSurface,
-                                            fontSize:
-                                                screenWidth < 520 ? 24 : 30,
-                                          ),
-                                        );
-                                      },
-                                    )),
-                                    const SizedBox(height: OpenVtsSpacing.xxs),
-                                    Text(
-                                      l10n.homeWorkspace(roleLabel),
-                                      style: OpenVtsTypography.meta.copyWith(
-                                        color: secondaryTextColor,
-                                        letterSpacing: 0.2,
-                                      ),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                    if (!accessAvailable) ...[
-                                      const SizedBox(height: OpenVtsSpacing.sm),
-                                      Semantics(
-                                        liveRegion: true,
-                                        child: Container(
-                                          padding: const EdgeInsets.all(
-                                            OpenVtsSpacing.sm,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: theme
-                                                .colorScheme.errorContainer,
-                                            borderRadius: BorderRadius.circular(
-                                              14,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            l10n.homeAccessUnavailable,
-                                            textAlign: TextAlign.center,
-                                            style: theme.textTheme.bodyMedium
-                                                ?.copyWith(
-                                              color: theme
-                                                  .colorScheme.onErrorContainer,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                    SizedBox(height: headerGap),
-                                    GridView.builder(
-                                      shrinkWrap: true,
-                                      physics:
-                                          const NeverScrollableScrollPhysics(),
-                                      itemCount: items.length,
-                                      gridDelegate:
-                                          SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: gridColumns,
-                                        mainAxisSpacing: gridMainSpacing,
-                                        crossAxisSpacing: gridCrossSpacing,
-                                        mainAxisExtent: gridExtent,
-                                      ),
-                                      itemBuilder: (context, index) {
-                                        final item = items[index];
-                                        final isActive =
-                                            currentPath == item.route;
-
-                                        return _DesktopLauncherTile(
-                                          screenWidth: screenWidth,
-                                          label: item.label,
-                                          icon: item.icon,
-                                          isActive: isActive,
-                                          borderColor: borderColor,
-                                          backgroundColor: cardColor,
-                                          activeColor:
-                                              theme.colorScheme.primary,
-                                          secondaryTextColor: tertiaryTextColor,
-                                          onTap: () {
-                                            if (!isActive) {
-                                              context.push(item.route);
-                                            }
-                                          },
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            pageHorizontalPadding,
-                            screenWidth < 520
-                                ? OpenVtsSpacing.xs
-                                : OpenVtsSpacing.sm,
-                            pageHorizontalPadding,
-                            footerPadding,
-                          ),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 980),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: contentHorizontalPadding,
-                                ),
-                                child: Align(
-                                  alignment: Alignment.bottomCenter,
-                                  child: Text(
-                                    l10n.homeCopyright,
-                                    style: OpenVtsTypography.meta.copyWith(
-                                      color: secondaryTextColor,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  static int _gridColumnCount(double width) {
-    if (width >= 980) return 6;
-    if (width >= 760) return 5;
-    if (width >= 520) return 4;
-    return 3;
-  }
-
-  static double _gridMainSpacing(double width) {
-    if (width < 520) return OpenVtsSpacing.xs;
-    return OpenVtsSpacing.sm;
-  }
-
-  static double _pageHorizontalPadding(double width) {
-    if (width < 520) return OpenVtsSpacing.sm;
-    return OpenVtsSpacing.md;
-  }
-
-  static double _logoHeight(double width) {
-    if (width < 520) return 54;
-    return 72;
-  }
-
-  static double _headerGap(double width) {
-    if (width < 520) return OpenVtsSpacing.xs;
-    return OpenVtsSpacing.sm;
-  }
-
-  static double _footerPadding(double width) {
-    if (width < 520) return OpenVtsSpacing.md;
-    return OpenVtsSpacing.lg;
-  }
-
-  static double _gridCrossSpacing(double width) {
-    if (width < 520) return OpenVtsSpacing.xs;
-    return OpenVtsSpacing.sm;
-  }
-
-  static double _gridChildAspectRatio(double width) {
-    if (width >= 900) return 1.16;
-    if (width >= 700) return 1.08;
-    if (width >= 520) return 1.0;
-    if (width >= 360) return 0.96;
-    return 0.92;
-  }
-
-  static _LauncherTileMetrics _tileMetrics(double width) {
-    if (width < 360) {
-      return const _LauncherTileMetrics(
-        iconBoxSize: 50,
-        iconSize: 19,
-        radius: 15,
-        labelFontSize: 10.5,
-        labelLineHeight: 1.18,
-        labelGap: 4,
-      );
-    }
-
-    if (width < 520) {
-      return const _LauncherTileMetrics(
-        iconBoxSize: 54,
-        iconSize: 20,
-        radius: 16,
-        labelFontSize: 11,
-        labelLineHeight: 1.18,
-        labelGap: 4,
-      );
-    }
-
-    if (width < 760) {
-      return const _LauncherTileMetrics(
-        iconBoxSize: 62,
-        iconSize: 22,
-        radius: 18,
-        labelFontSize: 11.5,
-        labelLineHeight: 1.16,
-        labelGap: 5,
-      );
-    }
-
-    return const _LauncherTileMetrics(
-      iconBoxSize: 72,
-      iconSize: 24,
-      radius: 22,
-      labelFontSize: 12,
-      labelLineHeight: 1.15,
-      labelGap: 6,
+          const Divider(height: 1),
+          Expanded(
+              child: onRefresh == null
+                  ? scroll
+                  : RefreshIndicator(onRefresh: onRefresh!, child: scroll)),
+        ]),
+      ))),
     );
   }
 
@@ -527,204 +286,168 @@ class OpenVtsRoleHome extends StatelessWidget {
   }
 }
 
-class _LauncherTileMetrics {
-  const _LauncherTileMetrics({
-    required this.iconBoxSize,
-    required this.iconSize,
-    required this.radius,
-    required this.labelFontSize,
-    required this.labelLineHeight,
-    required this.labelGap,
-  });
-
-  final double iconBoxSize;
-  final double iconSize;
-  final double radius;
-  final double labelFontSize;
-  final double labelLineHeight;
-  final double labelGap;
+class _AppGrid extends StatefulWidget {
+  const _AppGrid({required this.items});
+  final List<OpenVtsRoleHomeItem> items;
+  @override
+  State<_AppGrid> createState() => _AppGridState();
 }
 
-class _DesktopLauncherTile extends StatelessWidget {
-  const _DesktopLauncherTile({
-    required this.screenWidth,
-    required this.label,
-    required this.icon,
-    required this.isActive,
-    required this.borderColor,
-    required this.backgroundColor,
-    required this.activeColor,
-    required this.secondaryTextColor,
-    required this.onTap,
-  });
-
-  final double screenWidth;
-  final String label;
-  final IconData icon;
-  final bool isActive;
-  final Color borderColor;
-  final Color backgroundColor;
-  final Color activeColor;
-  final Color secondaryTextColor;
-  final VoidCallback onTap;
+class _AppGridState extends State<_AppGrid> {
+  bool _searching = false;
+  String _query = '';
 
   @override
   Widget build(BuildContext context) {
-    final metrics = OpenVtsRoleHome._tileMetrics(screenWidth);
-    final labelHorizontalPadding = screenWidth < 360
-        ? 1.0
-        : screenWidth < 520
-            ? 2.0
-            : OpenVtsSpacing.xxs;
-    final shadowBlur = screenWidth < 520 ? 9.0 : 14.0;
-    final shadowOffset = screenWidth < 520 ? 3.0 : 5.0;
-    final shadowAlpha = screenWidth < 520 ? 0.04 : 0.05;
-
-    return Semantics(
-      button: true,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(metrics.radius),
-          onTap: onTap,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                width: metrics.iconBoxSize,
-                height: metrics.iconBoxSize,
-                decoration: BoxDecoration(
-                  color: isActive
-                      ? activeColor.withValues(alpha: 0.08)
-                      : backgroundColor,
-                  borderRadius: BorderRadius.circular(metrics.radius),
-                  border: Border.all(
-                    color: isActive ? activeColor : borderColor,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: OpenVtsColors.brandInk.withValues(
-                        alpha: shadowAlpha,
-                      ),
-                      blurRadius: shadowBlur,
-                      offset: Offset(0, shadowOffset),
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  icon,
-                  size: metrics.iconSize,
-                  color: isActive
-                      ? activeColor
-                      : Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-              SizedBox(height: metrics.labelGap),
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: labelHorizontalPadding,
-                ),
-                child: Text(
-                  label,
-                  style: OpenVtsTypography.meta.copyWith(
-                    color: secondaryTextColor,
-                    fontWeight: FontWeight.w500,
-                    fontSize: metrics.labelFontSize,
-                    height: metrics.labelLineHeight,
-                  ),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final l = AppLocalizations.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final base = width >= 980
+        ? 6
+        : width >= 760
+            ? 5
+            : width >= 520
+                ? 4
+                : 3;
+    final columns = scale > 2
+        ? math.max(1, base - 2)
+        : scale > 1.3
+            ? math.max(2, base - 1)
+            : base;
+    final iconBox = width < 520 ? 44.0 : 50.0;
+    final extent = iconBox + 17 + scale * 34;
+    final theme = Theme.of(context);
+    final visible = widget.items
+        .where((item) => item.label.toLowerCase().contains(_query))
+        .toList();
+    return SliverMainAxisGroup(slivers: [
+      SliverPadding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 8, 2),
+          sliver: SliverToBoxAdapter(
+              child: Row(children: [
+            Expanded(
+                child: _searching
+                    ? OpenVtsSearchField(
+                        hintText: l.search,
+                        autofocus: true,
+                        onChanged: (s) =>
+                            setState(() => _query = s.trim().toLowerCase()))
+                    : Text(l.fleetAllApps,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700))),
+            if (widget.items.length > 6)
+              IconButton(
+                  tooltip: _searching ? l.close : l.search,
+                  onPressed: () => setState(() {
+                        _searching = !_searching;
+                        _query = '';
+                      }),
+                  icon: Icon(
+                      _searching ? Icons.close_rounded : Icons.search_rounded)),
+          ]))),
+      if (visible.isEmpty && _query.isNotEmpty)
+        SliverToBoxAdapter(child: Center(child: Text(l.noData))),
+      SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                mainAxisExtent: extent,
+                crossAxisSpacing: 6),
+            itemCount: visible.length,
+            itemBuilder: (context, i) {
+              final item = visible[i];
+              return Semantics(
+                  button: true,
+                  child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: item.enabled
+                            ? () => context.push(item.route)
+                            : null,
+                        child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              AnimatedContainer(
+                                  duration: const Duration(milliseconds: 140),
+                                  width: iconBox,
+                                  height: iconBox,
+                                  decoration: BoxDecoration(
+                                      color: theme.colorScheme.surface,
+                                      border: Border.all(
+                                          color:
+                                              theme.colorScheme.outlineVariant),
+                                      borderRadius: BorderRadius.circular(12)),
+                                  child: Icon(item.icon,
+                                      size: 22,
+                                      color: item.enabled
+                                          ? null
+                                          : theme.disabledColor)),
+                              const SizedBox(height: 5),
+                              Text(item.label,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: OpenVtsTypography.label.copyWith(
+                                      fontSize: 13,
+                                      height: 1.25,
+                                      fontWeight: FontWeight.w600)),
+                            ]),
+                      )));
+            },
+          )),
+    ]);
   }
 }
 
-class _TopBarAction extends StatelessWidget {
-  const _TopBarAction({
-    required this.tooltip,
-    required this.icon,
-    required this.borderColor,
-    required this.onPressed,
-    super.key,
-    this.badgeCount = 0,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final Color borderColor;
-  final VoidCallback onPressed;
-  final int badgeCount;
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({required this.item, required this.emphasized});
+  final OpenVtsRoleHomeItem item;
+  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ink = emphasized ? scheme.onPrimary : scheme.onSurface;
+    final surface = emphasized ? scheme.primary : scheme.surface;
     return Semantics(
-      button: true,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
+        button: true,
+        child: Material(
+          color: surface,
+          shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
-              onTap: onPressed,
+              side: BorderSide(
+                  color: emphasized ? surface : scheme.outlineVariant)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+              onTap: item.enabled ? () => context.push(item.route) : null,
               child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: borderColor),
-                  ),
-                  child: Tooltip(message: tooltip, child: Icon(icon, size: 20)),
+                padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 12, 12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 38),
+                  child: Row(children: [
+                    Icon(item.icon, size: 22, color: ink),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: Text(item.label,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                    color: ink, fontWeight: FontWeight.w600))),
+                    const SizedBox(width: 4),
+                    Icon(
+                        item.enabled
+                            ? Icons.arrow_forward_rounded
+                            : Icons.cloud_off_outlined,
+                        size: 17,
+                        color: ink),
+                  ]),
                 ),
-              ),
-            ),
-          ),
-          if (badgeCount > 0)
-            PositionedDirectional(
-              end: -4,
-              top: -4,
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: OpenVtsColors.brandInk,
-                  borderRadius: BorderRadius.all(Radius.circular(999)),
-                ),
-                child: Text(
-                  badgeCount > 99 ? '99+' : badgeCount.toString(),
-                  style: OpenVtsTypography.meta.copyWith(
-                    color: OpenVtsColors.white,
-                    fontWeight: FontWeight.w700,
-                    height: 1,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
+              )),
+        ));
   }
-}
-
-class _RefreshableLauncher extends StatelessWidget {
-  const _RefreshableLauncher({required this.child, this.onRefresh});
-
-  final Widget child;
-  final Future<void> Function()? onRefresh;
-
-  @override
-  Widget build(BuildContext context) => onRefresh == null
-      ? child
-      : RefreshIndicator(onRefresh: onRefresh!, child: child);
 }

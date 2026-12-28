@@ -493,7 +493,10 @@ class _Panel extends StatelessWidget {
               ],
             ),
             const SizedBox(height: OpenVtsSpacing.xs),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 4,
               children: [
                 Text(
                   context.mobileText('Nudge 10 m'),
@@ -501,7 +504,6 @@ class _Panel extends StatelessWidget {
                     color: OpenVtsMapColors.white,
                   ),
                 ),
-                const Spacer(),
                 _IconBtn(
                   icon: Icons.arrow_upward,
                   tooltip: context.mobileText('North'),

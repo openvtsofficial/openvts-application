@@ -3,15 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../../core/theme/open_vts_colors.dart';
-import '../../../../../core/theme/open_vts_radius.dart';
-import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../core/utils/unit_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/widgets/open_vts_date_time_range_selector.dart';
 import '../../../controllers/user_providers.dart';
 import '../../../models/user_dashboard_model.dart';
+import 'user_dashboard_chart.dart';
 import 'user_dashboard_vehicle_selector.dart';
 import 'user_dashboard_widget_card.dart';
 
@@ -34,7 +33,7 @@ class _UserDayNightComparisonWidgetState
     extends ConsumerState<UserDayNightComparisonWidget> {
   late String _selectedVehicleId;
   late OpenVtsDateTimeRange _range;
-  _DayNightMetric _metric = _DayNightMetric.drivenKm;
+  DashboardMetric _metric = DashboardMetric.distance;
   int _refreshKey = 0;
 
   @override
@@ -67,11 +66,6 @@ class _UserDayNightComparisonWidgetState
     });
   }
 
-  void _changeMetric(Set<_DayNightMetric> value) {
-    if (value.isEmpty) return;
-    setState(() => _metric = value.first);
-  }
-
   void _changeRange(OpenVtsDateTimeRange value) {
     setState(() {
       _range = value.normalized(dateTimeEnabled: false);
@@ -79,157 +73,153 @@ class _UserDayNightComparisonWidgetState
     });
   }
 
-  String _validatedVehicleId(List<UserDashboardVehicleOption> vehicles) {
-    if (_selectedVehicleId == 'all') return 'all';
-    final exists = vehicles.any((vehicle) => vehicle.id == _selectedVehicleId);
-    if (exists) return _selectedVehicleId;
-    _selectedVehicleId = 'all';
-    return 'all';
-  }
-
-  _ResolvedDateRange _resolvedRange() {
-    final fallback = _todayRange();
-    final normalized = _range.normalized(dateTimeEnabled: false);
-    final start = normalized.start ?? fallback.start!;
-    final end = _endOfDay(normalized.end ?? fallback.end!);
-    final orderedStart = start.isAfter(end) ? end : start;
-    final orderedEnd = start.isAfter(end) ? start : end;
-
-    if (orderedEnd.difference(orderedStart) > const Duration(days: 60)) {
-      throw Exception(
-        'Day / night comparison supports a maximum range of 60 days.',
+  Widget _rangeField() => OpenVtsDateTimeRangeField(
+        label: context.mobileText('Range'),
+        title: context.mobileText('Day / Night Range'),
+        value: _range,
+        dateTimeEnabled: false,
+        lastDate: DateTime.now(),
+        onChanged: _changeRange,
       );
-    }
-    return _ResolvedDateRange(start: orderedStart, end: orderedEnd);
-  }
 
   @override
   Widget build(BuildContext context) {
-    final unitFormatter = ref.watch(unitFormatterProvider);
-    final range = _resolvedRange();
-    final state = ref.watch(
-      userDashboardDayNightProvider(
-        UserDashboardRangeArgs(
-          widgetId: widget.config.id,
-          refreshKey: _refreshKey,
-          vehicleId: _selectedVehicleId,
-          from: range.start,
-          to: range.end,
-        ),
-      ),
-    );
+    final fallback = _todayRange();
+    final range = _range.normalized(dateTimeEnabled: false);
+    final start = range.start ?? fallback.start!;
+    final end = _endOfDay(range.end ?? fallback.end!);
+    if (start.isAfter(end) ||
+        end.difference(start) > const Duration(days: 60)) {
+      return UserDashboardWidgetCard(
+        title: context.mobileText('Day / Night Comparison'),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _rangeField(),
+          UserDashboardWidgetEmpty(
+              icon: Icons.date_range_outlined,
+              message:
+                  '${context.mobileText("Max")} ${context.mobileText("{count} days", {
+                    "count": 60
+                  })}'),
+        ]),
+      );
+    }
+    final state =
+        ref.watch(userDashboardDayNightProvider(UserDashboardRangeArgs(
+      widgetId: widget.config.id,
+      refreshKey: _refreshKey,
+      vehicleId: _selectedVehicleId,
+      from: start,
+      to: end,
+    )));
+    final data = state.valueOrNull;
     return UserDashboardWidgetCard(
-      title: widget.config.title,
-      icon: Icons.dark_mode_outlined,
+      title: context.mobileText('Day / Night Comparison'),
       isLoading: state.isLoading,
       onRefresh: _reload,
-      child: _buildBody(state, unitFormatter),
+      trailing: data == null
+          ? null
+          : UserDashboardVehicleSelector(
+              compact: true,
+              vehicles: data.vehicles,
+              value: _selectedVehicleId,
+              sampled: data.comparison.sample != null,
+              onChanged: _changeVehicle,
+            ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _rangeField(),
+        const SizedBox(height: 10),
+        if (state.hasError)
+          UserDashboardWidgetError(error: state.error!, onRetry: _reload)
+        else if (data == null)
+          const DashboardLoading()
+        else
+          _content(data.comparison, ref.watch(unitFormatterProvider)),
+      ]),
     );
   }
 
-  Widget _buildBody(
-    AsyncValue<
-            ({
-              List<UserDashboardVehicleOption> vehicles,
-              UserDashboardDayNightComparison comparison,
-            })>
-        state,
-    UnitFormatter unitFormatter,
-  ) {
-    if (state.hasError) {
-      return UserDashboardWidgetError(
-        error: state.error!,
-        onRetry: _reload,
-      );
+  Widget _content(
+      UserDashboardDayNightComparison comparison, UnitFormatter units) {
+    final day = context.mobileText('Day');
+    final night = context.mobileText('Night');
+    final window = comparison.dayWindow;
+    final dayHours = window.label.trim().isNotEmpty
+        ? window.label
+        : '${window.startHour}:00 – ${window.endHour}:00';
+    final percentages = comparison.percentages;
+    final distance = _metric == DashboardMetric.distance;
+    final dayShare =
+        distance ? percentages.dayDrivenKm : percentages.dayEngineHours;
+    final nightShare =
+        distance ? percentages.nightDrivenKm : percentages.nightEngineHours;
+    final a = _metric.read(comparison.totals.day);
+    final b = _metric.read(comparison.totals.night);
+    final colors = Theme.of(context).colorScheme;
+    const shortDate = DateTimeFormatter();
+    final points = <DashboardPoint>[];
+    for (final point in comparison.points) {
+      final date = DateTime.tryParse(point.dayKey);
+      final label = date == null ? point.label : shortDate.formatMonthDay(date);
+      points.add((
+        day: label,
+        caption: label,
+        value: _metric.read(point.day),
+        comparison: _metric.read(point.night)
+      ));
     }
-
-    final data = state.valueOrNull;
-    if (data == null) {
-      return const _DayNightSkeleton();
-    }
-
-    final comparison = data.comparison;
-    final selectedVehicleId = _validatedVehicleId(data.vehicles);
-    final dayTotal = _metric.valueOf(comparison.totals.day);
-    final nightTotal = _metric.valueOf(comparison.totals.night);
-    final dayPercent = _metric.dayPercent(comparison.percentages);
-    final nightPercent = _metric.nightPercent(comparison.percentages);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        UserDashboardVehicleSelector(
-          vehicles: data.vehicles,
-          value: selectedVehicleId,
-          onChanged: _changeVehicle,
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      DashboardSwitch(
+        labels: {
+          for (final metric in DashboardMetric.values)
+            metric: metric.label(context)
+        },
+        current: _metric,
+        onSelect: (metric) => setState(() => _metric = metric),
+      ),
+      const SizedBox(height: 8),
+      DashboardTotals(
+        first: (
+          '$day · ${userDashboardFormatDecimal(dayShare)}%',
+          _metric.format(a, units)
         ),
-        const SizedBox(height: OpenVtsSpacing.sm),
-        SegmentedButton<_DayNightMetric>(
-          segments: [
-            ButtonSegment(
-              value: _DayNightMetric.drivenKm,
-              label: Text(context.mobileText('Driven KM')),
-            ),
-            ButtonSegment(
-              value: _DayNightMetric.engineHours,
-              label: Text(context.mobileText('Engine Hours')),
-            ),
-          ],
-          selected: {_metric},
-          showSelectedIcon: false,
-          style: ButtonStyle(
-            visualDensity: VisualDensity.compact,
-            textStyle: WidgetStatePropertyAll(
-              OpenVtsTypography.meta.copyWith(fontWeight: FontWeight.w800),
-            ),
-          ),
-          onSelectionChanged: _changeMetric,
+        second: (
+          '$night · ${userDashboardFormatDecimal(nightShare)}%',
+          _metric.format(b, units)
         ),
-        const SizedBox(height: OpenVtsSpacing.sm),
-        OpenVtsDateTimeRangeField(
-          label: context.mobileText('Range'),
-          title: context.mobileText('Day / Night Range'),
-          value: _range,
-          dateTimeEnabled: false,
-          lastDate: DateTime.now(),
-          onChanged: _changeRange,
-        ),
-        const SizedBox(height: OpenVtsSpacing.md),
-        _DayWindowLabel(dayWindow: comparison.dayWindow),
-        const SizedBox(height: OpenVtsSpacing.sm),
-        Row(
-          children: [
-            Expanded(
-              child: UserDashboardMetricTile(
-                label: context.mobileText('Day'),
-                value: _metric.format(dayTotal),
-                subtitle: '${userDashboardFormatDecimal(dayPercent)}%',
-              ),
-            ),
-            const SizedBox(width: OpenVtsSpacing.xs),
-            Expanded(
-              child: UserDashboardMetricTile(
-                label: context.mobileText('Night'),
-                value: _metric.format(nightTotal),
-                subtitle: '${userDashboardFormatDecimal(nightPercent)}%',
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: OpenVtsSpacing.md),
-        if (comparison.points.isEmpty)
-          UserDashboardWidgetEmpty(
+      ),
+      if (points.isEmpty)
+        UserDashboardWidgetEmpty(
             message: context.mobileText('No day or night data for this range.'),
-            icon: Icons.dark_mode_outlined,
-          )
-        else
-          _DayNightChart(
-            points: comparison.points,
+            icon: Icons.dark_mode_outlined)
+      else if (points.length == 1)
+        LinearProgressIndicator(
+          value: a + b > 0 ? (a / (a + b)).clamp(0.0, 1.0) : 0,
+          minHeight: 8,
+          borderRadius: BorderRadius.circular(5),
+          color: colors.onSurface,
+          backgroundColor: a + b > 0
+              ? colors.onSurfaceVariant.withValues(alpha: .5)
+              : colors.surfaceContainerHigh,
+        )
+      else
+        _DayNightChart(
+            points: points,
             metric: _metric,
-            unitFormatter: unitFormatter,
-          ),
-      ],
-    );
+            units: units,
+            labels: (day, night)),
+      const SizedBox(height: 12),
+      Row(spacing: 6, children: [
+        Icon(Icons.wb_twilight_outlined,
+            size: 16, color: colors.onSurfaceVariant),
+        Expanded(
+            child: Text(
+                context
+                    .mobileText('Day window: {value1}', {'value1': dayHours}),
+                style: OpenVtsTypography.meta
+                    .copyWith(color: colors.onSurfaceVariant))),
+      ]),
+      if (comparison.sample != null) DashboardSampleNote(comparison.sample!),
+    ]);
   }
 
   static OpenVtsDateTimeRange _initialRange(Map<String, dynamic> props) {
@@ -256,275 +246,53 @@ class _UserDayNightComparisonWidgetState
   }
 }
 
-class _DayWindowLabel extends StatelessWidget {
-  const _DayWindowLabel({required this.dayWindow});
+/// Keep every daily pair readable and separately selectable on a phone.
+class _DayNightChart extends StatefulWidget {
+  const _DayNightChart(
+      {required this.points,
+      required this.metric,
+      required this.units,
+      required this.labels});
+  final List<DashboardPoint> points;
+  final DashboardMetric metric;
+  final UnitFormatter units;
+  final (String, String) labels;
+  @override
+  State<_DayNightChart> createState() => _DayNightChartState();
+}
 
-  final UserDashboardDayWindow dayWindow;
-
+class _DayNightChartState extends State<_DayNightChart> {
+  int _page = 0;
+  static const _perPage = 7;
   @override
   Widget build(BuildContext context) {
-    final label = dayWindow.label.trim().isNotEmpty
-        ? dayWindow.label
-        : '${dayWindow.startHour}:00 - ${dayWindow.endHour}:00';
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: OpenVtsSpacing.sm,
-        vertical: OpenVtsSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.wb_twilight_outlined,
-            size: 16,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: OpenVtsSpacing.xs),
+    final pages = (widget.points.length / _perPage).ceil();
+    final page = math.min(_page, pages - 1);
+    final points = widget.points.skip(page * _perPage).take(_perPage).toList();
+    return Column(children: [
+      if (pages > 1)
+        Row(children: [
+          IconButton(
+              tooltip: MaterialLocalizations.of(context).previousPageTooltip,
+              onPressed:
+                  page == 0 ? null : () => setState(() => _page = page - 1),
+              icon: const Icon(Icons.chevron_left_rounded)),
           Expanded(
-            child: Text(
-              context.mobileText("Day window: {value1}", {
-                'value1': (label).toString(),
-              }),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: OpenVtsTypography.meta.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DayNightChart extends StatelessWidget {
-  const _DayNightChart({
-    required this.points,
-    required this.metric,
-    required this.unitFormatter,
-  });
-
-  final List<UserDashboardDayNightPoint> points;
-  final _DayNightMetric metric;
-  final UnitFormatter unitFormatter;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 170,
-      child: CustomPaint(
-        painter: _DayNightChartPainter(
+              child: Text('${page + 1} / $pages', textAlign: TextAlign.center)),
+          IconButton(
+              tooltip: MaterialLocalizations.of(context).nextPageTooltip,
+              onPressed: page + 1 == pages
+                  ? null
+                  : () => setState(() => _page = page + 1),
+              icon: const Icon(Icons.chevron_right_rounded)),
+        ]),
+      DashboardChart(
+          key: ValueKey(points.first.caption),
           points: points,
-          metric: metric,
-          unitFormatter: unitFormatter,
-          textColor: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-        size: Size.infinite,
-      ),
-    );
-  }
-}
-
-class _DayNightChartPainter extends CustomPainter {
-  const _DayNightChartPainter({
-    required this.points,
-    required this.metric,
-    required this.unitFormatter,
-    required this.textColor,
-  });
-
-  final List<UserDashboardDayNightPoint> points;
-  final _DayNightMetric metric;
-  final UnitFormatter unitFormatter;
-  final Color textColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (points.isEmpty || size.width <= 0 || size.height <= 0) return;
-
-    const left = 28.0;
-    const right = 8.0;
-    const top = 8.0;
-    const bottom = 24.0;
-    final chartWidth = math.max(size.width - left - right, 1).toDouble();
-    final chartHeight = math.max(size.height - top - bottom, 1).toDouble();
-    final origin = Offset(left, top + chartHeight);
-    final visiblePoints =
-        points.length > 14 ? points.sublist(points.length - 14) : points;
-    final maxValue = visiblePoints.fold<double>(0, (maxValue, point) {
-      return math.max(
-        maxValue,
-        math.max(metric.valueOf(point.day), metric.valueOf(point.night)),
-      );
-    });
-    final scale = math.max(maxValue, 1).toDouble();
-
-    final gridPaint = Paint()
-      ..color = OpenVtsColors.border
-      ..strokeWidth = 1;
-    for (var line = 0; line < 4; line++) {
-      final y = top + chartHeight * line / 3;
-      canvas.drawLine(
-        Offset(left, y),
-        Offset(size.width - right, y),
-        gridPaint,
-      );
-    }
-
-    final dayPaint = Paint()
-      ..color = OpenVtsColors.brandInk
-      ..style = PaintingStyle.fill;
-    final nightPaint = Paint()
-      ..color = OpenVtsColors.textTertiary
-      ..style = PaintingStyle.fill;
-    final slot = chartWidth / visiblePoints.length;
-    final barWidth = math.min(12.0, slot * 0.24).toDouble();
-
-    for (var index = 0; index < visiblePoints.length; index++) {
-      final point = visiblePoints[index];
-      final centerX = left + slot * index + slot / 2;
-      final dayHeight = chartHeight *
-          (metric.valueOf(point.day) / scale).clamp(0.0, 1.0).toDouble();
-      final nightHeight = chartHeight *
-          (metric.valueOf(point.night) / scale).clamp(0.0, 1.0).toDouble();
-
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            centerX - barWidth - 1,
-            origin.dy - dayHeight,
-            barWidth,
-            dayHeight,
-          ),
-          const Radius.circular(6),
-        ),
-        dayPaint,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            centerX + 1,
-            origin.dy - nightHeight,
-            barWidth,
-            nightHeight,
-          ),
-          const Radius.circular(6),
-        ),
-        nightPaint,
-      );
-
-      if (index == 0 ||
-          index == visiblePoints.length - 1 ||
-          visiblePoints.length <= 7) {
-        _paintLabel(
-          canvas,
-          point.label,
-          Offset(centerX, origin.dy + 8),
-          alignment: TextAlign.center,
-        );
-      }
-    }
-
-    _paintLabel(
-      canvas,
-      metric.shortLabel(unitFormatter),
-      const Offset(0, top),
-      alignment: TextAlign.left,
-    );
-  }
-
-  void _paintLabel(
-    Canvas canvas,
-    String text,
-    Offset offset, {
-    required TextAlign alignment,
-  }) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: OpenVtsTypography.meta.copyWith(
-          color: textColor,
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      textAlign: alignment,
-      maxLines: 1,
-      ellipsis: '',
-    )..layout(maxWidth: 54);
-    final dx = alignment == TextAlign.center
-        ? offset.dx - painter.width / 2
-        : offset.dx;
-    painter.paint(canvas, Offset(dx, offset.dy));
-  }
-
-  @override
-  bool shouldRepaint(covariant _DayNightChartPainter oldDelegate) {
-    return oldDelegate.points != points ||
-        oldDelegate.metric != metric ||
-        oldDelegate.unitFormatter.usesMiles != unitFormatter.usesMiles;
-  }
-}
-
-class _DayNightSkeleton extends StatelessWidget {
-  const _DayNightSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return const SizedBox(height: 220);
-  }
-}
-
-class _ResolvedDateRange {
-  const _ResolvedDateRange({required this.start, required this.end});
-
-  final DateTime start;
-  final DateTime end;
-}
-
-enum _DayNightMetric {
-  drivenKm,
-  engineHours;
-
-  double valueOf(UserDashboardMetricPair pair) {
-    return switch (this) {
-      _DayNightMetric.drivenKm => pair.drivenKm,
-      _DayNightMetric.engineHours => pair.engineHours,
-    };
-  }
-
-  double dayPercent(UserDashboardDayNightPercentages percentages) {
-    return switch (this) {
-      _DayNightMetric.drivenKm => percentages.dayDrivenKm,
-      _DayNightMetric.engineHours => percentages.dayEngineHours,
-    };
-  }
-
-  double nightPercent(UserDashboardDayNightPercentages percentages) {
-    return switch (this) {
-      _DayNightMetric.drivenKm => percentages.nightDrivenKm,
-      _DayNightMetric.engineHours => percentages.nightEngineHours,
-    };
-  }
-
-  String format(num value) {
-    return switch (this) {
-      _DayNightMetric.drivenKm => userDashboardFormatDistance(value),
-      _DayNightMetric.engineHours => userDashboardFormatHours(value),
-    };
-  }
-
-  String shortLabel(UnitFormatter unitFormatter) {
-    return switch (this) {
-      _DayNightMetric.drivenKm => unitFormatter.distanceLabel,
-      _DayNightMetric.engineHours => 'h',
-    };
+          metric: widget.metric,
+          units: widget.units,
+          labels: widget.labels,
+          difference: '${points.first.caption} – ${points.last.caption}'),
+    ]);
   }
 }

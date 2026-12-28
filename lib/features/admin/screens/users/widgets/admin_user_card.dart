@@ -5,7 +5,7 @@ import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
-import '../../../../../core/utils/date_time_formatter.dart';
+
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../models/admin_users_model.dart';
 import '../../../utils/location_label_resolver.dart';
@@ -49,8 +49,6 @@ enum AdminUserCardAction {
   }
 }
 
-const DateTimeFormatter _cardDateFormatter = DateTimeFormatter();
-
 class AdminUserCard extends StatelessWidget {
   const AdminUserCard({
     required this.user,
@@ -83,7 +81,7 @@ class AdminUserCard extends StatelessWidget {
 
     return _RoundedSurface(
       onTap: onTap,
-      padding: const EdgeInsets.all(OpenVtsSpacing.md),
+      padding: const EdgeInsets.all(OpenVtsSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -95,9 +93,9 @@ class AdminUserCard extends StatelessWidget {
             onStatusChanged: onStatusChanged,
             onActionSelected: onActionSelected,
           ),
-          const SizedBox(height: OpenVtsSpacing.md),
+          const SizedBox(height: 8),
           _CardInfoGrid(user: user, countryOptions: countryOptions),
-          const SizedBox(height: OpenVtsSpacing.md),
+          const Divider(height: 20),
           _CardMetricsRow(user: user),
           if (isDeleting) ...[
             const SizedBox(height: OpenVtsSpacing.sm),
@@ -149,9 +147,9 @@ class _CardHeader extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
-                      ),
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                          ),
                     ),
                   ),
                   const SizedBox(width: OpenVtsSpacing.xs),
@@ -484,145 +482,50 @@ class _CardMetricsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final createdValue = _createdLabel(user.createdAt);
-    final updatedValue = _updatedLabel(user.updatedAt);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 420;
-
-        if (compact) {
-          return Column(
-            children: [
-              Row(
+    final locale = MaterialLocalizations.of(context);
+    final theme = Theme.of(context);
+    final items = <(IconData, String, String)>[
+      (
+        Icons.directions_car_outlined,
+        context.mobileText('Vehicles'),
+        user.vehicleCount.toString()
+      ),
+      if (user.createdAt != null)
+        (
+          Icons.calendar_today_outlined,
+          context.mobileText('Created'),
+          locale.formatShortDate(user.createdAt!.toLocal())
+        ),
+      if (user.updatedAt != null)
+        (
+          Icons.schedule_outlined,
+          context.mobileText('Updated'),
+          locale.formatShortDate(user.updatedAt!.toLocal())
+        ),
+    ];
+    return Wrap(spacing: 16, runSpacing: 8, children: [
+      for (final (icon, label, value) in items)
+        Tooltip(
+            message: '$label · $value',
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: _MetricCell(
-                      icon: Icons.directions_car_outlined,
-                      label: context.mobileText('Vehicles'),
-                      value: user.vehicleCount.toString(),
-                    ),
-                  ),
-                  const SizedBox(width: OpenVtsSpacing.xs),
-                  Expanded(
-                    child: _MetricCell(
-                      icon: Icons.calendar_today_rounded,
-                      label: context.mobileText('Created'),
-                      value: createdValue,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: OpenVtsSpacing.xs),
-              _MetricCell(
-                icon: Icons.schedule_outlined,
-                label: context.mobileText('Updated'),
-                value: updatedValue,
-              ),
-            ],
-          );
-        }
-
-        return Row(
-          children: [
-            Expanded(
-              child: _MetricCell(
-                icon: Icons.directions_car_outlined,
-                label: context.mobileText('Vehicles'),
-                value: user.vehicleCount.toString(),
-              ),
-            ),
-            const SizedBox(width: OpenVtsSpacing.xs),
-            Expanded(
-              child: _MetricCell(
-                icon: Icons.calendar_today_rounded,
-                label: context.mobileText('Created'),
-                value: createdValue,
-              ),
-            ),
-            const SizedBox(width: OpenVtsSpacing.xs),
-            Expanded(
-              flex: 2,
-              child: _MetricCell(
-                icon: Icons.schedule_outlined,
-                label: context.mobileText('Updated'),
-                value: updatedValue,
-              ),
-            ),
-          ],
-        );
-      },
-    );
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(icon,
+                        size: 14, color: theme.colorScheme.onSurfaceVariant),
+                    const SizedBox(width: 4),
+                    Flexible(
+                        child: Text(label,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant))),
+                  ]),
+                  const SizedBox(height: 2),
+                  Text(value, style: theme.textTheme.labelLarge),
+                ])),
+    ]);
   }
 }
-
-class _MetricCell extends StatelessWidget {
-  const _MetricCell({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsetsDirectional.symmetric(
-        horizontal: OpenVtsSpacing.sm,
-        vertical: OpenVtsSpacing.xs + 2,
-      ),
-      decoration: BoxDecoration(
-        color: _softSurfaceColor(context),
-        borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-        border: Border.all(color: _softBorderColor(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Icon(
-                icon,
-                size: 14,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: OpenVtsSpacing.xxs + 2),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: OpenVtsTypography.meta.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: OpenVtsSpacing.xxs + 2),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: OpenVtsTypography.label.copyWith(
-              color: _primaryInkColor(context),
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Shared surface
-// ---------------------------------------------------------------------------
 
 class _RoundedSurface extends StatelessWidget {
   const _RoundedSurface({
@@ -757,43 +660,6 @@ String _locationText(
   }
 
   return parts.isEmpty ? '\u2014' : parts.join(', ');
-}
-
-String _createdLabel(DateTime? value) {
-  if (value == null) {
-    return '\u2014';
-  }
-  final local = value.toLocal();
-  return '${_cardDateFormatter.formatDate(local)} \u2022 ${_relativeTime(local)}';
-}
-
-String _updatedLabel(DateTime? value) {
-  if (value == null) {
-    return '\u2014';
-  }
-  final local = value.toLocal();
-  return '${_cardDateFormatter.formatDate(local)} \u2022 ${_cardDateFormatter.formatTime(local)}';
-}
-
-String _relativeTime(DateTime value) {
-  final difference = DateTime.now().difference(value);
-  if (difference.isNegative || difference.inMinutes < 1) {
-    return 'just now';
-  }
-  if (difference.inHours < 1) {
-    return '${difference.inMinutes}m ago';
-  }
-  if (difference.inDays < 1) {
-    return '${difference.inHours}h ago';
-  }
-  if (difference.inDays < 30) {
-    return '${difference.inDays}d ago';
-  }
-  final months = difference.inDays ~/ 30;
-  if (months < 12) {
-    return '${months}mo ago';
-  }
-  return '${difference.inDays ~/ 365}y ago';
 }
 
 String _displayValue(String value) {

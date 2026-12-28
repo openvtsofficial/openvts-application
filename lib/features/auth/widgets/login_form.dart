@@ -115,14 +115,12 @@ class _LoginFormState extends State<LoginForm> {
                     ? null
                     : () => context.push(RoutePaths.forgotPassword),
                 style: TextButton.styleFrom(
-                  foregroundColor: isDark
-                      ? OpenVtsColors.darkTextTertiary
-                      : OpenVtsColors.textTertiary,
-                  minimumSize: const Size(44, 44),
+                  foregroundColor: Theme.of(context).colorScheme.onSurface,
+                  minimumSize: const Size(48, 48),
                   padding: EdgeInsets.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  textStyle: OpenVtsTypography.meta.copyWith(
-                    fontWeight: FontWeight.w500,
+                  textStyle: OpenVtsTypography.label.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 child: Text(context.mobileText('Forgot Password?')),

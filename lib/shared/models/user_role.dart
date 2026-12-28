@@ -47,6 +47,12 @@ enum UserRole {
     unknown => '/unsupported-role',
   };
   String get homePath => this == unknown ? RoutePaths.login : routePrefix;
+  String? get fleetListPath => switch (this) {
+    superadmin => RoutePaths.superadminList,
+    admin || team => RoutePaths.adminList,
+    user || subuser => RoutePaths.userList,
+    _ => null,
+  };
   String get profilePath => '$routePrefix/profile';
   String get settingsPath => '$routePrefix/settings';
   String get securityPath => '$settingsPath?tab=security';

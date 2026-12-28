@@ -45,6 +45,7 @@ import '../../features/driver/screens/driver_home_screen.dart';
 import '../../features/driver/screens/driver_messages_screen.dart';
 import '../../features/driver/screens/driver_notifications_screen.dart';
 import '../../features/driver/screens/driver_trips_screen.dart';
+import '../../features/fleet_list/screens/fleet_list_screen.dart';
 import '../../features/live_map/models/live_map_vehicle_target.dart';
 import '../../features/superadmin/models/superadmin_administrator_model.dart';
 import '../../features/superadmin/screens/administrators/superadmin_admin_details_screen.dart';
@@ -64,7 +65,6 @@ import '../../features/superadmin/screens/support/superadmin_support_screen.dart
 import '../../features/superadmin/screens/vehicles/superadmin_vehicles_screen.dart';
 import '../../features/user/messages/user_messages_screen.dart';
 import '../../features/user/models/user_driver_model.dart';
-import '../../features/user/models/user_report_model.dart';
 import '../../features/user/models/user_subuser_model.dart';
 import '../../features/user/models/user_vehicle_model.dart';
 import '../../features/user/screens/accounts/drivers/user_driver_details_screen.dart';
@@ -93,6 +93,7 @@ import '../../features/user/screens/user_shell.dart';
 import '../../features/user/screens/vehicles/user_vehicle_details_screen.dart';
 import '../../features/user/screens/vehicles/user_vehicles_screen.dart';
 import '../../shared/models/user_role.dart';
+import '../access/report_catalog.dart';
 import '../utils/permission_helper.dart';
 import 'route_paths.dart';
 
@@ -126,14 +127,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final authState = ref.read(authControllerProvider);
       final path = state.uri.path;
-      final isAuthRoute =
-          path == RoutePaths.login ||
+      final isAuthRoute = path == RoutePaths.login ||
           path == RoutePaths.forgotPassword ||
           path == RoutePaths.apiBaseUrlSettings ||
           path == RoutePaths.apiBaseUrlScanner;
       final isSplash = path == RoutePaths.splash;
-      final emailedResetToken = state.uri.queryParameters['reset-password']
-          ?.trim();
+      final emailedResetToken =
+          state.uri.queryParameters['reset-password']?.trim();
       final routeToken = path == RoutePaths.forgotPassword
           ? state.uri.queryParameters['token']?.trim()
           : null;
@@ -253,8 +253,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.forgotPassword,
         builder: (context, state) => ForgotPasswordScreen(
-          initialToken:
-              state.uri.queryParameters['token'] ??
+          initialToken: state.uri.queryParameters['token'] ??
               state.uri.queryParameters['reset-password'],
         ),
       ),
@@ -276,6 +275,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: RoutePaths.superadminDashboard,
             builder: (context, state) => const SuperadminDashboardScreen(),
+          ),
+          GoRoute(
+            path: RoutePaths.superadminList,
+            builder: (context, state) => const FleetListScreen(),
           ),
           GoRoute(
             path: RoutePaths.superadminMap,
@@ -359,6 +362,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const AdminDashboardScreen(),
           ),
           GoRoute(
+            path: RoutePaths.adminList,
+            builder: (context, state) => const FleetListScreen(),
+          ),
+          GoRoute(
             path: RoutePaths.adminMap,
             builder: (context, state) => const AdminMapScreen(),
           ),
@@ -394,6 +401,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               return AdminVehicleDetailsScreen(
                 vehicleId: vehicleId,
                 initialVehicle: extra is AdminVehicleListItem ? extra : null,
+                openSensors: state.uri.queryParameters['tab'] == 'sensors',
               );
             },
           ),
@@ -458,14 +466,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: RoutePaths.adminSettings,
             builder: (context, state) =>
                 ref.watch(authControllerProvider).role == UserRole.team
-                ? TeamSettingsScreen(
-                    openSecurity:
-                        state.uri.queryParameters['tab'] == 'security',
-                  )
-                : AdminSettingsScreen(
-                    openSecurity:
-                        state.uri.queryParameters['tab'] == 'security',
-                  ),
+                    ? TeamSettingsScreen(
+                        openSecurity:
+                            state.uri.queryParameters['tab'] == 'security',
+                      )
+                    : AdminSettingsScreen(
+                        openSecurity:
+                            state.uri.queryParameters['tab'] == 'security',
+                      ),
           ),
           GoRoute(
             path: RoutePaths.adminTransactions,
@@ -493,6 +501,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const UserDashboardScreen(),
           ),
           GoRoute(
+            path: RoutePaths.userList,
+            builder: (context, state) => const FleetListScreen(),
+          ),
+          GoRoute(
             path: RoutePaths.userMap,
             builder: (context, state) => const UserMapScreen(),
           ),
@@ -513,6 +525,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               return UserVehicleDetailsScreen(
                 vehicleId: vehicleId,
                 initialVehicle: extra is UserVehicleListItem ? extra : null,
+                openSensors: state.uri.queryParameters['tab'] == 'sensors',
               );
             },
           ),
@@ -606,10 +619,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: ':reportKey',
                 builder: (context, state) {
                   final keyStr = state.pathParameters['reportKey'] ?? '';
-                  final reportKey = UserReportKey.values.firstWhere(
-                    (k) => k.name == keyStr,
-                    orElse: () => UserReportKey.distance,
-                  );
+                  final reportKey = UserReportKey.parse(keyStr);
+                  if (reportKey == null) {
+                    return const UserReportsCatalogScreen();
+                  }
                   return UserReportWorkspaceScreen(reportKey: reportKey);
                 },
               ),

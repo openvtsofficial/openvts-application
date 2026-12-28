@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/utils/date_time_formatter.dart';
 import '../../../../shared/helpers/toast_helper.dart';
 import '../../../../shared/helpers/validation_localizations.dart';
 import '../../../../shared/widgets/open_vts_button.dart';
@@ -17,14 +18,12 @@ import 'user_operation_route_builder_screen.dart';
 
 /// UI boundary is injectable so creation -> saved route -> trip submission is
 /// testable without contacting map tiles or a production routing service.
-typedef UserOperationRouteEditor =
-    Future<UserRouteLandmark?> Function(
-      BuildContext context,
-      UserRouteLandmark? initialRoute,
-    );
+typedef UserOperationRouteEditor = Future<UserRouteLandmark?> Function(
+  BuildContext context,
+  UserRouteLandmark? initialRoute,
+);
 final userOperationRouteEditorProvider = Provider<UserOperationRouteEditor>(
-  (ref) =>
-      (context, route) => Navigator.of(context).push<UserRouteLandmark>(
+  (ref) => (context, route) => Navigator.of(context).push<UserRouteLandmark>(
         MaterialPageRoute(
           builder: (_) => UserOperationRouteBuilderScreen(initialRoute: route),
         ),
@@ -86,8 +85,8 @@ class _UserOperationPlanScreenState
         ..clear()
         ..addAll(
           (existing['weekdays'] as List? ?? []).whereType<num>().map(
-            (n) => n.toInt(),
-          ),
+                (n) => n.toInt(),
+              ),
         );
       _exceptions.text = (existing['exceptionDates'] as List? ?? []).join('\n');
     }
@@ -101,10 +100,10 @@ class _UserOperationPlanScreenState
   }
 
   void _change(VoidCallback update) => setState(() {
-    update();
-    _dirty = true;
-    _error = null;
-  });
+        update();
+        _dirty = true;
+        _error = null;
+      });
   static int? _id(dynamic value) => int.tryParse('$value');
 
   @override
@@ -118,59 +117,58 @@ class _UserOperationPlanScreenState
 
   @override
   Widget build(BuildContext context) => PopScope<bool>(
-    canPop: _allowPop || (!_dirty && !_busy),
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && !_busy) _requestExit();
-    },
-    child: Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.recurring == null
-              ? context.operationText('Plan trip')
-              : context.operationText('Edit recurring schedule'),
-        ),
-        actions: [
-          IconButton(
-            tooltip: context.operationText('Refresh planning options'),
-            onPressed: _busy
-                ? null
-                : () => ref.invalidate(userOperationPlanningProvider),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: ref
-            .watch(userOperationPlanningProvider)
-            .when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        operationError(context, error),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 12),
-                      OpenVtsButton(
-                        label: context.operationText('Retry'),
-                        onPressed: () =>
-                            ref.invalidate(userOperationPlanningProvider),
-                        variant: OpenVtsButtonVariant.secondary,
-                        trailingIcon: Icons.refresh_rounded,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              data: _buildForm,
+        canPop: _allowPop || (!_dirty && !_busy),
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && !_busy) _requestExit();
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(
+              widget.recurring == null
+                  ? context.operationText('Plan trip')
+                  : context.operationText('Edit recurring schedule'),
             ),
-      ),
-    ),
-  );
+            actions: [
+              IconButton(
+                tooltip: context.operationText('Refresh planning options'),
+                onPressed: _busy
+                    ? null
+                    : () => ref.invalidate(userOperationPlanningProvider),
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: ref.watch(userOperationPlanningProvider).when(
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (error, _) => Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            operationError(context, error),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          OpenVtsButton(
+                            label: context.operationText('Retry'),
+                            onPressed: () =>
+                                ref.invalidate(userOperationPlanningProvider),
+                            variant: OpenVtsButtonVariant.secondary,
+                            trailingIcon: Icons.refresh_rounded,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  data: _buildForm,
+                ),
+          ),
+        ),
+      );
 
   Widget _buildForm(Map<String, dynamic> data) {
     final timezone = '${data['timezone'] ?? 'UTC'}';
@@ -189,12 +187,10 @@ class _UserOperationPlanScreenState
         data['routes'],
       ).where((r) => _id(r['id']) != _id(_savedRoute?['id'])),
     ];
-    final selectedVehicle = eligible
-        .where((v) => _id(v['id']) == _vehicle)
-        .firstOrNull;
-    final selectedRoute = routes
-        .where((r) => _id(r['id']) == _route)
-        .firstOrNull;
+    final selectedVehicle =
+        eligible.where((v) => _id(v['id']) == _vehicle).firstOrNull;
+    final selectedRoute =
+        routes.where((r) => _id(r['id']) == _route).firstOrNull;
     return Form(
       key: _form,
       child: ListView(
@@ -231,24 +227,22 @@ class _UserOperationPlanScreenState
                       (v) => OpenVtsDropdownOption<int>(
                         value: _id(v['id'])!,
                         label: '${v['name'] ?? v['plateNumber'] ?? ''}',
-                        subtitle:
-                            [
-                                  v['plateNumber'],
-                                  operationMap(v['driver'])['name'],
-                                ]
-                                .where(
-                                  (value) =>
-                                      value != null && '$value'.isNotEmpty,
-                                )
-                                .join(' • '),
+                        subtitle: [
+                          v['plateNumber'],
+                          operationMap(v['driver'])['name'],
+                        ]
+                            .where(
+                              (value) => value != null && '$value'.isNotEmpty,
+                            )
+                            .join(' • '),
                         searchText: '${v['imei'] ?? ''}',
                       ),
                     )
                     .toList(),
                 validator: (value) =>
                     !eligible.any((v) => _id(v['id']) == value)
-                    ? context.operationText('Choose an eligible vehicle')
-                    : null,
+                        ? context.operationText('Choose an eligible vehicle')
+                        : null,
                 onChanged: (value) => _change(() => _vehicle = value),
               ),
               if (eligible.isEmpty) ...[
@@ -393,32 +387,31 @@ class _UserOperationPlanScreenState
                   onChanged: _busy
                       ? null
                       : (value) => _change(() {
-                          _recurring = value;
-                          _schedule = value ? 'FIXED_TIME' : 'DATE_ONLY';
-                          _endDate = null;
-                        }),
+                            _recurring = value;
+                            _schedule = value ? 'FIXED_TIME' : 'DATE_ONLY';
+                            _endDate = null;
+                          }),
                 ),
               OpenVtsSearchableDropdown<String>(
                 key: ValueKey(_schedule),
                 value: _schedule,
                 enabled: !_busy,
                 label: context.operationText('Schedule'),
-                options:
-                    (_recurring
-                            ? ['FIXED_TIME', 'TIME_SLOT']
-                            : [
-                                'DATE_ONLY',
-                                'FIXED_TIME',
-                                'TIME_SLOT',
-                                'MULTI_DAY',
-                              ])
-                        .map(
-                          (schedule) => OpenVtsDropdownOption(
-                            value: schedule,
-                            label: operationLabel(context, schedule),
-                          ),
-                        )
-                        .toList(),
+                options: (_recurring
+                        ? ['FIXED_TIME', 'TIME_SLOT']
+                        : [
+                            'DATE_ONLY',
+                            'FIXED_TIME',
+                            'TIME_SLOT',
+                            'MULTI_DAY',
+                          ])
+                    .map(
+                      (schedule) => OpenVtsDropdownOption(
+                        value: schedule,
+                        label: operationLabel(context, schedule),
+                      ),
+                    )
+                    .toList(),
                 onChanged: (value) {
                   if (value != null) _change(() => _schedule = value);
                 },
@@ -432,7 +425,7 @@ class _UserOperationPlanScreenState
                 _recurring
                     ? context.operationText('Starts')
                     : context.operationText('Date'),
-                operationDateKey(_date),
+                operationDisplayDay(_date),
                 () => _pickDay(false),
               ),
               if (_recurring || _schedule == 'MULTI_DAY')
@@ -442,7 +435,7 @@ class _UserOperationPlanScreenState
                       : context.operationText('End date'),
                   _endDate == null
                       ? context.operationText('Choose date')
-                      : operationDateKey(_endDate!),
+                      : operationDisplayDay(_endDate!),
                   () => _pickDay(true),
                 ),
               if (_endDate != null && _recurring)
@@ -450,16 +443,16 @@ class _UserOperationPlanScreenState
                   alignment: AlignmentDirectional.centerEnd,
                   child: OpenVtsButton(
                     label: context.operationText('Remove end date'),
-                    onPressed: _busy
-                        ? null
-                        : () => _change(() => _endDate = null),
+                    onPressed:
+                        _busy ? null : () => _change(() => _endDate = null),
                     variant: OpenVtsButtonVariant.secondary,
                   ),
                 ),
               if (_schedule != 'DATE_ONLY')
                 _dateTile(
                   context.operationText('Start time'),
-                  _start.format(context),
+                  const DateTimeFormatter()
+                      .formatClock(_start.hour, _start.minute),
                   () => _pickTime(false),
                   time: true,
                 ),
@@ -468,7 +461,7 @@ class _UserOperationPlanScreenState
                   _schedule == 'TIME_SLOT'
                       ? context.operationText('Latest start time')
                       : context.operationText('End time'),
-                  _end.format(context),
+                  const DateTimeFormatter().formatClock(_end.hour, _end.minute),
                   () => _pickTime(true),
                   time: true,
                 ),
@@ -493,10 +486,10 @@ class _UserOperationPlanScreenState
                         onSelected: _busy
                             ? null
                             : (selected) => _change(() {
-                                selected
-                                    ? _weekdays.add(day)
-                                    : _weekdays.remove(day);
-                              }),
+                                  selected
+                                      ? _weekdays.add(day)
+                                      : _weekdays.remove(day);
+                                }),
                       ),
                   ],
                 ),
@@ -535,8 +528,8 @@ class _UserOperationPlanScreenState
             label: widget.recurring != null
                 ? context.operationText('Save schedule')
                 : _recurring
-                ? context.operationText('Create schedule')
-                : context.operationText('Create trip'),
+                    ? context.operationText('Create schedule')
+                    : context.operationText('Create trip'),
           ),
         ],
       ),
@@ -566,62 +559,64 @@ class _UserOperationPlanScreenState
         ),
       );
   Widget _notice(String text, {bool error = false}) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: error
-          ? Theme.of(context).colorScheme.errorContainer
-          : Theme.of(context).colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          error ? Icons.error_outline : Icons.info_outline,
-          size: 20,
-          color: error ? Theme.of(context).colorScheme.onErrorContainer : null,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: error
+              ? Theme.of(context).colorScheme.errorContainer
+              : Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: error
-                ? TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  )
-                : null,
-          ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              error ? Icons.error_outline : Icons.info_outline,
+              size: 20,
+              color:
+                  error ? Theme.of(context).colorScheme.onErrorContainer : null,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: error
+                    ? TextStyle(
+                        color: Theme.of(context).colorScheme.onErrorContainer,
+                      )
+                    : null,
+              ),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
   Widget _dateTile(
     String title,
     String value,
     VoidCallback onTap, {
     bool time = false,
-  }) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: Icon(time ? Icons.schedule_outlined : Icons.event_outlined),
-    title: Text(title),
-    subtitle: Text(value),
-    trailing: const Icon(Icons.chevron_right_rounded),
-    onTap: _busy ? null : onTap,
-  );
+  }) =>
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(time ? Icons.schedule_outlined : Icons.event_outlined),
+        title: Text(title),
+        subtitle: Text(value),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: _busy ? null : onTap,
+      );
   String get _scheduleDescription => switch (_schedule) {
-    'DATE_ONLY' => context.operationText(
-      'The driver can start any time on the selected day.',
-    ),
-    'FIXED_TIME' => context.operationText(
-      'The trip starts at a specific time in the account timezone.',
-    ),
-    'TIME_SLOT' => context.operationText(
-      'The driver can start within this time window. The end of the window is not the trip completion time.',
-    ),
-    _ => context.operationText(
-      'Choose the start and completion date and time for a multi-day trip.',
-    ),
-  };
+        'DATE_ONLY' => context.operationText(
+            'The driver can start any time on the selected day.',
+          ),
+        'FIXED_TIME' => context.operationText(
+            'The trip starts at a specific time in the account timezone.',
+          ),
+        'TIME_SLOT' => context.operationText(
+            'The driver can start within this time window. The end of the window is not the trip completion time.',
+          ),
+        _ => context.operationText(
+            'Choose the start and completion date and time for a multi-day trip.',
+          ),
+      };
 
   Future<void> _editRoute({int? id}) async {
     setState(() {
@@ -666,13 +661,12 @@ class _UserOperationPlanScreenState
     }
   }
 
-  List<String> get _exceptionDates =>
-      _exceptions.text
-          .split(RegExp(r'[\s,]+'))
-          .where((s) => s.isNotEmpty)
-          .toSet()
-          .toList()
-        ..sort();
+  List<String> get _exceptionDates => _exceptions.text
+      .split(RegExp(r'[\s,]+'))
+      .where((s) => s.isNotEmpty)
+      .toSet()
+      .toList()
+    ..sort();
   String? _validateExceptions(String? _) {
     if (_exceptionDates.length > 100) {
       return context.operationText('Use at most 100 skip dates');
@@ -735,9 +729,8 @@ class _UserOperationPlanScreenState
     FocusScope.of(context).unfocus();
     Map<String, dynamic> payload;
     try {
-      final version = widget.recurring == null
-          ? null
-          : _id(widget.recurring!['version']);
+      final version =
+          widget.recurring == null ? null : _id(widget.recurring!['version']);
       if (widget.recurring != null && version == null) {
         throw const FormatException('Refresh this schedule before editing it.');
       }
@@ -755,9 +748,8 @@ class _UserOperationPlanScreenState
         weekdays: _weekdays,
         exceptionDates: _exceptionDates,
         version: version,
-        earliestDate: widget.recurring == null
-            ? operationAccountNow(timezone)
-            : null,
+        earliestDate:
+            widget.recurring == null ? operationAccountNow(timezone) : null,
       );
     } catch (error) {
       _showError(error);

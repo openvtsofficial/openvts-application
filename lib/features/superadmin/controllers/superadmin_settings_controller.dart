@@ -459,7 +459,7 @@ class SuperadminSettingsController
       sectionErrorMessage: null,
     );
     try {
-      await _service.updateLocalization(request);
+      await _service.updateLocalization(request, previous: state.localization);
       state = state.copyWith(
         localization: request,
         isSavingLocalization: false,

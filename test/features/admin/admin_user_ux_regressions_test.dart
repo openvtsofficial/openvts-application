@@ -60,6 +60,7 @@ import 'package:open_vts/features/superadmin/models/superadmin_settings_state.da
 import 'package:open_vts/features/superadmin/screens/settings/widgets/profile_settings_section.dart';
 import 'package:open_vts/features/user/controllers/user_notification_settings_controller.dart';
 import 'package:open_vts/features/user/controllers/user_providers.dart';
+import 'package:open_vts/features/user/controllers/user_report_controller.dart';
 import 'package:open_vts/features/user/models/user_notification_settings_model.dart';
 import 'package:open_vts/features/user/models/user_report_model.dart';
 import 'package:open_vts/features/user/models/user_settings_model.dart';
@@ -458,16 +459,16 @@ void main() {
 
   testWidgets('report catalog and direct workspace honor report permissions',
       (tester) async {
-    final auth = _Auth(_user(reports: {'distance': true, 'alerts': true}));
+    final auth = _Auth(_user(reports: {'r01': true, 'r07': true}));
     await _mount(tester, const UserReportsCatalogScreen(), auth: auth);
-    expect(find.text('Distance'), findsOneWidget);
-    expect(find.text('Alerts'), findsOneWidget);
-    expect(find.text('Overspeed'), findsNothing);
-    expect(find.text('Device Logs'), findsNothing);
+    expect(find.text('Vehicle Activity & Utilization'), findsOneWidget);
+    expect(find.text('Alerts Report'), findsOneWidget);
+    expect(find.text('Overspeed Report'), findsNothing);
+    expect(find.text('Logs Report'), findsNothing);
     for (final key
-        in UserReportKey.values.where((key) => key != UserReportKey.distance)) {
+        in UserReportKey.values.where((key) => key != UserReportKey.r01)) {
       await _mount(tester, UserReportWorkspaceScreen(reportKey: key),
-          auth: _Auth(_user(reports: {'distance': true})),
+          auth: _Auth(_user(reports: {'r01': true})),
           overrides: [
             userReportControllerProvider.overrideWith((ref) =>
                 throw StateError('Denied report must not initialize APIs'))

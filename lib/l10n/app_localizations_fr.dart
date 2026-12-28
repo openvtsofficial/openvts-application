@@ -9,6 +9,312 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get networkOffline => 'Pas de connexion Internet';
+
+  @override
+  String get shareTrackAction => 'Partager';
+
+  @override
+  String get shareTrackFailure => 'Impossible de partager ce lien.';
+
+  @override
+  String get fleetRunningFor => 'En mouvement depuis';
+
+  @override
+  String get fleetStoppedFor => 'À l’arrêt depuis';
+
+  @override
+  String get fleetHistoryChooseDay =>
+      'Choisissez un jour pour voir le trajet, les arrêts et la chronologie.';
+
+  @override
+  String get fleetHistorySelectDate => 'Choisir une date';
+
+  @override
+  String get fleetHistoryEmptyDay => 'Aucun historique pour ce jour.';
+
+  @override
+  String get fleetHistoryRouteSaved => 'Trajet enregistré';
+
+  @override
+  String get fleetHistoryOptions => 'Options de l’historique';
+
+  @override
+  String get fleetHistoryFilters => 'Arrêts et excès de vitesse';
+
+  @override
+  String get fleetHistorySaveRoute => 'Enregistrer comme trajet';
+
+  @override
+  String get fleetHistoryExports => 'Exports de l’historique complet';
+
+  @override
+  String get fleetHistoryExportRequestFailed =>
+      'Échec de la demande d’export. Réessayez.';
+
+  @override
+  String get fleetHistoryCancelExport => 'Annuler l’export';
+
+  @override
+  String get fleetHistoryDownload => 'Télécharger';
+
+  @override
+  String get fleetHistoryRows => 'lignes';
+
+  @override
+  String get fleetHistorySaveFailed => 'Impossible d’enregistrer le trajet.';
+
+  @override
+  String get fleetHistoryExportFailed => 'Impossible d’exporter l’historique.';
+
+  @override
+  String get fleetHistoryStartPoint => 'Point de départ';
+
+  @override
+  String get fleetHistoryEndPoint => 'Point d’arrivée';
+
+  @override
+  String get fleetHistoryMinimum => 'Arrêt minimum (min)';
+
+  @override
+  String get fleetHistoryData => 'Données';
+
+  @override
+  String get fleetHistoryProvisional => 'Provisoires';
+
+  @override
+  String get fleetHistoryEstimated => 'Estimation';
+
+  @override
+  String get fleetHistoryAverage => 'Vitesse moyenne';
+
+  @override
+  String get fleetHistoryMaximum => 'Vitesse maximale';
+
+  @override
+  String get fleetHistoryDurations => 'Durées';
+
+  @override
+  String get fleetHistoryMinStop => 'Arrêt minimum';
+
+  @override
+  String get fleetVehicleDetails => 'Détails du véhicule';
+
+  @override
+  String get fleetSpeed => 'Vitesse';
+
+  @override
+  String get fleetFrom => 'De';
+
+  @override
+  String get fleetTo => 'À';
+
+  @override
+  String get fleetEventDetails => 'Détails de l’événement';
+
+  @override
+  String get jobR01 => 'Activité et utilisation';
+
+  @override
+  String get jobR02 => 'Trajets';
+
+  @override
+  String get jobR03 => 'Lieux de passage';
+
+  @override
+  String get jobR04 => 'Excès de vitesse';
+
+  @override
+  String get jobR05 => 'Chronologie';
+
+  @override
+  String get jobR06 => 'Capteurs';
+
+  @override
+  String get jobR07 => 'Alertes';
+
+  @override
+  String get jobR08 => 'Journaux';
+
+  @override
+  String get jobR09 => 'Suivi et qualité GPS';
+
+  @override
+  String get jobR10 => 'Conduite et sécurité';
+
+  @override
+  String get jobR11 => 'Activité des utilisateurs';
+
+  @override
+  String get jobR12 => 'Prévu et réalisé';
+
+  @override
+  String get jobR13 => 'Synthèse de la flotte';
+
+  @override
+  String get jobSaved => 'Rapports enregistrés';
+
+  @override
+  String get jobAvailable => 'Rapports disponibles';
+
+  @override
+  String get jobNoSaved => 'Aucun rapport enregistré';
+
+  @override
+  String get jobQueued => 'En attente';
+
+  @override
+  String get jobRunning => 'En cours';
+
+  @override
+  String get jobCancelling => 'Annulation';
+
+  @override
+  String get jobCancelled => 'Annulé';
+
+  @override
+  String get jobFailed => 'Échec';
+
+  @override
+  String get jobComplete => 'Terminé';
+
+  @override
+  String get jobDaily => 'Plage horaire quotidienne';
+
+  @override
+  String get jobAdvanced => 'Paramètres du rapport';
+
+  @override
+  String get jobMine => 'Mon activité';
+
+  @override
+  String get jobEveryone => 'Utilisateurs autorisés';
+
+  @override
+  String get jobPlaces => 'Zones et lieux';
+
+  @override
+  String get jobRadius => 'Rayon du lieu (m)';
+
+  @override
+  String get jobSensor => 'Capteurs';
+
+  @override
+  String get jobMin => 'Minimum';
+
+  @override
+  String get jobMax => 'Maximum';
+
+  @override
+  String get jobGap => 'Intervalle (min)';
+
+  @override
+  String get jobDelay => 'Retard (min)';
+
+  @override
+  String get jobQuiet => 'Sans données (h)';
+
+  @override
+  String get jobJump => 'Saut GPS (km/h)';
+
+  @override
+  String get jobDrift => 'Dérive GPS (m)';
+
+  @override
+  String get jobReview => 'Vérifiez la sélection, les dates et les seuils.';
+
+  @override
+  String get jobNarrow => 'Affinez votre recherche.';
+
+  @override
+  String get jobJourney => 'Voir le trajet';
+
+  @override
+  String get jobRoute => 'Trajet';
+
+  @override
+  String get jobDelete => 'Supprimer ce rapport ?';
+
+  @override
+  String get jobCancel => 'Annuler la génération ?';
+
+  @override
+  String get jobCheck => 'Consultez les rapports avant de réessayer.';
+
+  @override
+  String get jobFull => 'Exporter le rapport complet';
+
+  @override
+  String get jobResults => 'Résultats';
+
+  @override
+  String get jobRecords => 'Enregistrements';
+
+  @override
+  String get jobSpeed => 'Limite (km/h)';
+
+  @override
+  String get jobDeviceTime => 'Fuseau de l’appareil';
+
+  @override
+  String get jobPrevious => 'Page précédente';
+
+  @override
+  String get jobNext => 'Page suivante';
+
+  @override
+  String get jobActive =>
+      'Vous pouvez revenir depuis les rapports enregistrés.';
+
+  @override
+  String get fleetHourUnit => 'h';
+
+  @override
+  String get fleetSecondUnit => 's';
+
+  @override
+  String get fleetList => 'Liste';
+
+  @override
+  String get fleetIdle => 'Au ralenti';
+
+  @override
+  String get fleetNoData => 'Sans données';
+
+  @override
+  String get fleetSearch => 'Nom ou immatriculation';
+
+  @override
+  String get fleetRestricted => 'Accès limité';
+
+  @override
+  String get fleetNotReported => 'Aucune mise à jour';
+
+  @override
+  String get fleetSpeedUnit => 'km/h';
+
+  @override
+  String get fleetDistanceToday => 'Distance du jour';
+
+  @override
+  String get fleetEngineOn => 'Contact mis';
+
+  @override
+  String get fleetEngineOff => 'Contact coupé';
+
+  @override
+  String get fleetUpdated => 'Dernière mise à jour';
+
+  @override
+  String get fleetAllApps => 'Toutes les applications';
+
+  @override
+  String get fleetOpenMap => 'Ouvrir la carte';
+
+  @override
+  String get fleetResetFilters => 'Effacer les filtres';
+
+  @override
   String get date => 'Date';
 
   @override
@@ -230,49 +536,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get reportsReset => 'Réinitialiser';
 
   @override
-  String get reportsConfigureHint =>
-      'Configurez le rapport ci-dessus et appuyez sur Générer.';
-
-  @override
   String get reportsNoResults =>
       'Aucun résultat pour les filtres sélectionnés.';
-
-  @override
-  String get reportsErrorRetry => 'Réessayer';
-
-  @override
-  String reportsRowCount(Object count) {
-    return '$count lignes chargées';
-  }
-
-  @override
-  String get reportsLoadMore => 'Charger plus';
-
-  @override
-  String get reportsLoadingMore => 'Chargement…';
-
-  @override
-  String reportsGeneratedAt(Object time) {
-    return 'Généré $time';
-  }
-
-  @override
-  String get reportsExportTitle => 'Exporter le rapport';
-
-  @override
-  String get reportsExportCsv => 'CSV';
-
-  @override
-  String get reportsExportXlsx => 'Excel (XLSX)';
-
-  @override
-  String get reportsExportJson => 'JSON';
-
-  @override
-  String get reportsExportPdf => 'PDF';
-
-  @override
-  String get reportsExportHtml => 'HTML';
 
   @override
   String get reportsScopeAll => 'Tous les véhicules';
@@ -300,10 +565,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Rechercher par nom, immatriculation ou IMEI…';
 
   @override
-  String get reportsScopeSelectAll =>
-      'Tout sélectionner parmi les éléments visibles';
-
-  @override
   String get reportsScopeDone => 'Terminé';
 
   @override
@@ -312,277 +573,10 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get reportsDateStart => 'Date de début';
-
-  @override
-  String get reportsDateEnd => 'Date de fin';
-
-  @override
   String get reportsDateFrom => 'Début';
 
   @override
   String get reportsDateTo => 'Fin';
-
-  @override
-  String reportsDateMaxDays(Object days) {
-    return 'Maximum de $days jours pour ce type de rapport';
-  }
-
-  @override
-  String get reportsValidationScopeRequired =>
-      'Sélectionnez au moins un véhicule.';
-
-  @override
-  String get reportsValidationStartRequired =>
-      'La date de début est obligatoire.';
-
-  @override
-  String get reportsValidationEndRequired => 'La date de fin est obligatoire.';
-
-  @override
-  String get reportsValidationStartBeforeEnd =>
-      'Le début doit précéder la fin.';
-
-  @override
-  String reportsValidationMaxDays(Object days) {
-    return 'La période dépasse la limite de $days jours de ce rapport.';
-  }
-
-  @override
-  String get reportsValidationSensorVehicleRequired =>
-      'Sélectionnez un véhicule pour le rapport du capteur.';
-
-  @override
-  String get reportsValidationSensorRequired => 'Sélectionnez un capteur.';
-
-  @override
-  String get reportsValidationTimelineStateRequired =>
-      'Sélectionnez au moins un état (en mouvement ou à l’arrêt).';
-
-  @override
-  String get reportsFilterSpeedLimit => 'Limite de vitesse (km/h)';
-
-  @override
-  String get reportsFilterSpeedCustom => 'Limite personnalisée…';
-
-  @override
-  String get reportsFilterGeofenceHint => 'Rechercher des zones géographiques…';
-
-  @override
-  String get reportsFilterGeofenceAllNote =>
-      'Sans sélection, toutes les zones sont incluses.';
-
-  @override
-  String get reportsFilterAlertType => 'Type d’alerte';
-
-  @override
-  String get reportsFilterAlertSeverity => 'Gravité';
-
-  @override
-  String get reportsFilterAlertAck => 'Acquittement';
-
-  @override
-  String get reportsFilterAlertAckAll => 'Tous';
-
-  @override
-  String get reportsFilterAlertAckAcknowledged => 'Acquitté';
-
-  @override
-  String get reportsFilterAlertAckUnacknowledged => 'Non acquitté';
-
-  @override
-  String get reportsFilterLogsVehicle => 'Véhicule';
-
-  @override
-  String get reportsFilterLogsCategory => 'Catégorie';
-
-  @override
-  String get reportsFilterLogsLevel => 'Niveau';
-
-  @override
-  String get reportsFilterTimelineRunning => 'En mouvement';
-
-  @override
-  String get reportsFilterTimelineStopped => 'À l’arrêt';
-
-  @override
-  String get reportsFilterSensorVehicle => 'Véhicule';
-
-  @override
-  String get reportsFilterSensorSensor => 'Capteur';
-
-  @override
-  String get reportsCatalogDistanceTitle => 'Distance';
-
-  @override
-  String get reportsCatalogDistanceDesc =>
-      'Distance quotidienne par véhicule, heures moteur et relevés du compteur kilométrique.';
-
-  @override
-  String get reportsCatalogDrivenTitle => 'Jours conduits';
-
-  @override
-  String get reportsCatalogDrivenDesc =>
-      'Tableau des distances quotidiennes : véhicules en déplacement, jours et distances.';
-
-  @override
-  String get reportsCatalogDetailsTitle => 'Détails du véhicule';
-
-  @override
-  String get reportsCatalogDetailsDesc =>
-      'Synthèse de flotte : distance, heures moteur, jours d’activité et dernière position par véhicule.';
-
-  @override
-  String get reportsCatalogOverspeedTitle => 'Excès de vitesse';
-
-  @override
-  String get reportsCatalogOverspeedDesc =>
-      'Excès de vitesse avec vitesse relevée, limite, dépassement, durée et position.';
-
-  @override
-  String get reportsCatalogGeofenceTitle => 'Géofence';
-
-  @override
-  String get reportsCatalogGeofenceDesc =>
-      'Entrées et sorties des zones sélectionnées, avec horodatage et durée de présence.';
-
-  @override
-  String get reportsCatalogAlertsTitle => 'Alertes';
-
-  @override
-  String get reportsCatalogAlertsDesc =>
-      'Alertes par type et gravité, avec état d’acquittement.';
-
-  @override
-  String get reportsCatalogSensorTitle => 'Capteur';
-
-  @override
-  String get reportsCatalogSensorDesc =>
-      'Relevés chronologiques d’un capteur sur un véhicule, avec graphique.';
-
-  @override
-  String get reportsCatalogLogsTitle => 'Journaux du dispositif';
-
-  @override
-  String get reportsCatalogLogsDesc =>
-      'Journaux bruts des appareils des véhicules, regroupés par catégorie et niveau.';
-
-  @override
-  String get reportsCatalogTimelineTitle => 'Chronologie';
-
-  @override
-  String get reportsCatalogTimelineDesc =>
-      'Segments de mouvement et d’arrêt, avec durée, distance et trace GPS.';
-
-  @override
-  String get reportsKpiTotalDistance => 'Distance totale';
-
-  @override
-  String get reportsKpiEngineHours => 'Heures moteur';
-
-  @override
-  String get reportsKpiActiveVehicles => 'Véhicules actifs';
-
-  @override
-  String get reportsKpiAvgDistance => 'Distance moyenne';
-
-  @override
-  String get reportsKpiVehiclesDriven => 'Véhicules en circulation';
-
-  @override
-  String get reportsKpiAvgDaily => 'Moyenne quotidienne';
-
-  @override
-  String get reportsKpiPeakDay => 'Jour de pointe';
-
-  @override
-  String get reportsKpiViolations => 'Infractions';
-
-  @override
-  String get reportsKpiAffectedVehicles => 'Véhicules concernés';
-
-  @override
-  String get reportsKpiHighestSpeed => 'Vitesse maximale';
-
-  @override
-  String get reportsKpiTotalDuration => 'Durée totale';
-
-  @override
-  String get reportsKpiTotalEvents => 'Total des événements';
-
-  @override
-  String get reportsKpiEntries => 'Entrées';
-
-  @override
-  String get reportsKpiExits => 'Sorties';
-
-  @override
-  String get reportsKpiTotalAlerts => 'Total des alertes';
-
-  @override
-  String get reportsKpiCritical => 'Critique';
-
-  @override
-  String get reportsKpiAcknowledged => 'Acquittées';
-
-  @override
-  String get reportsKpiReadings => 'Relevés';
-
-  @override
-  String get reportsKpiOnEvents => 'Événements d’activation';
-
-  @override
-  String get reportsKpiOffEvents => 'Événements de désactivation';
-
-  @override
-  String get reportsKpiTotalLogs => 'Total des journaux';
-
-  @override
-  String get reportsKpiRunningDuration => 'Durée en mouvement';
-
-  @override
-  String get reportsKpiStoppedDuration => 'Durée à l’arrêt';
-
-  @override
-  String get reportsKpiMovementDistance => 'Distance parcourue';
-
-  @override
-  String get reportsKpiStopCount => 'Nombre d’arrêts';
-
-  @override
-  String get reportsDetailTitle => 'Détails de la ligne';
-
-  @override
-  String get reportsDetailRawPayload => 'Données brutes';
-
-  @override
-  String get reportsDetailCopied => 'Copié';
-
-  @override
-  String get reportsDetailCopy => 'Copier';
-
-  @override
-  String get reportsDetailTruncated =>
-      'Données abrégées pour l’affichage. Exportez pour obtenir les données complètes.';
-
-  @override
-  String get reportsRowDetailsViewMap => 'Afficher la carte';
-
-  @override
-  String get reportsRowDetailsHideMap => 'Masquer la carte';
-
-  @override
-  String get reportsRowDetailsNoGps => 'Aucune donnée GPS pour ce segment.';
-
-  @override
-  String reportsWarningBanner(Object message) {
-    return 'Avertissement : $message';
-  }
-
-  @override
-  String reportsSourceLabel(Object source) {
-    return 'Source : $source';
-  }
 
   @override
   String get adminRole => 'Administrateur';
@@ -9451,4 +9445,221 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get mobileCreateSubuserError =>
       'Impossible de créer le sous-utilisateur.';
+
+  @override
+  String get mobileLabelErrorRetry => 'Réessayer';
+
+  @override
+  String get mobileLabelLoadMore => 'Charger plus';
+
+  @override
+  String get mobileLabelDateEnd => 'Date de fin';
+
+  @override
+  String get mobileLabelValidationScopeRequired =>
+      'Sélectionnez au moins un véhicule.';
+
+  @override
+  String get mobileLabelFilterAlertSeverity => 'Gravité';
+
+  @override
+  String get mobileLabelFilterAlertAckAcknowledged => 'Acquitté';
+
+  @override
+  String get mobileLabelFilterLogsCategory => 'Catégorie';
+
+  @override
+  String get mobileLabelFilterSensorSensor => 'Capteur';
+
+  @override
+  String get mobileLabelCatalogDetailsTitle => 'Détails du véhicule';
+
+  @override
+  String get mobileLabelCatalogOverspeedTitle => 'Excès de vitesse';
+
+  @override
+  String get mobileLabelCatalogGeofenceTitle => 'Géofence';
+
+  @override
+  String get mobileLabelCatalogSensorTitle => 'Capteur';
+
+  @override
+  String get mobileLabelKpiEngineHours => 'Heures moteur';
+
+  @override
+  String get mobileLabelKpiCritical => 'Critique';
+
+  @override
+  String get mobileLabelKpiAcknowledged => 'Acquittées';
+
+  @override
+  String get mobileLabelDetailCopied => 'Copié';
+
+  @override
+  String get mobileLabelDetailCopy => 'Copier';
+
+  @override
+  String get mobileConfigureSensor => 'Configurer le capteur';
+
+  @override
+  String get mobileCommandType => 'Type de commande';
+
+  @override
+  String get mobileCommandFields =>
+      'Remplacez les paramètres de la commande avant l’envoi';
+
+  @override
+  String get backendDiskPool => 'Disque du serveur';
+
+  @override
+  String get listenerDiskPool => 'Disque du récepteur';
+
+  @override
+  String get diskPoolData => 'Données du disque';
+
+  @override
+  String get poolUnavailable => 'Compteur indisponible';
+
+  @override
+  String get poolPending =>
+      'Estimation des enregistrements en attente de traitement';
+
+  @override
+  String get jobVehicleId => 'ID du véhicule';
+
+  @override
+  String get jobDistance => 'Distance';
+
+  @override
+  String get jobMoving => 'En mouvement';
+
+  @override
+  String get jobTrips => 'Trajets';
+
+  @override
+  String get jobStatus => 'État';
+
+  @override
+  String get jobVehicle => 'Véhicule';
+
+  @override
+  String get jobVelocity => 'Vitesse';
+
+  @override
+  String get jobEngine => 'Moteur';
+
+  @override
+  String get jobIdle => 'Ralenti';
+
+  @override
+  String get jobStopped => 'À l’arrêt';
+
+  @override
+  String get jobAlerts => 'Alertes';
+
+  @override
+  String get jobType => 'Type';
+
+  @override
+  String get jobTop => 'Vitesse maximale';
+
+  @override
+  String get jobAverage => 'Vitesse moyenne';
+
+  @override
+  String get jobStart => 'Début';
+
+  @override
+  String get jobEnd => 'Fin';
+
+  @override
+  String get jobLocation => 'Position';
+
+  @override
+  String get jobDriver => 'Conducteur';
+
+  @override
+  String get jobTimestamp => 'Date et heure';
+
+  @override
+  String get jobCreateError => 'La génération du rapport a échoué.';
+
+  @override
+  String get jobSeeSaved => 'Voir les rapports enregistrés';
+
+  @override
+  String get jobSpeedLimit => 'Limite de vitesse';
+
+  @override
+  String get jobUnavailable => 'La sélection n’est plus disponible.';
+
+  @override
+  String get mobileAcknowledgement => 'Acquittement';
+
+  @override
+  String get fleetAllLabel => 'Tous';
+
+  @override
+  String get fleetTimeline => 'Chronologie';
+
+  @override
+  String get homeVersion => 'Version';
+
+  @override
+  String get jobEmptyPlan => 'Aucune affectation sur cette période';
+
+  @override
+  String get jobEventTime => 'Heure de l’événement';
+
+  @override
+  String get jobLast => 'Dernière mise à jour';
+
+  @override
+  String get jobGaps => 'Interruptions';
+
+  @override
+  String get jobIgnition => 'Contact';
+
+  @override
+  String get jobPacketType => 'Type de paquet';
+
+  @override
+  String get jobNotes => 'Notes';
+
+  @override
+  String get jobLocalTime => 'Heure locale de l’appareil';
+
+  @override
+  String get jobZone => 'Fuseau horaire';
+
+  @override
+  String get jobYes => 'Oui';
+
+  @override
+  String get jobNo => 'Non';
+
+  @override
+  String get jobLoadError => 'Impossible de charger le rapport.';
+
+  @override
+  String get cameraLive => 'Vidéo en direct';
+
+  @override
+  String get cameraChannel => 'Canal';
+
+  @override
+  String get cameraWait => 'Connexion à la caméra…';
+
+  @override
+  String get cameraPaused => 'La vidéo a été suspendue en arrière-plan.';
+
+  @override
+  String get cameraFailed =>
+      'Vidéo indisponible. Vérifiez la caméra et vos droits d’accès.';
+
+  @override
+  String get mapReplayLabel => 'Relecture';
+
+  @override
+  String get mapEventsLabel => 'Événements';
 }

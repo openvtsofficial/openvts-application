@@ -6,6 +6,7 @@ import '../../../../core/theme/open_vts_radius.dart';
 import '../../../../core/theme/open_vts_spacing.dart';
 import '../../../../core/theme/open_vts_typography.dart';
 import '../../../../shared/helpers/mobile_text.dart';
+import '../../../../shared/helpers/widget_localizations.dart';
 import '../../../../shared/paging/server_list_pagination.dart';
 import '../../../../shared/widgets/open_vts_card.dart';
 import '../../../../shared/widgets/open_vts_empty_state.dart';
@@ -13,6 +14,8 @@ import '../../../../shared/widgets/open_vts_error_view.dart';
 import '../../../../shared/widgets/open_vts_loader.dart';
 import '../../../../shared/widgets/open_vts_page_scaffold.dart';
 import '../../../../shared/widgets/open_vts_search_field.dart';
+import '../../../../shared/widgets/open_vts_searchable_dropdown.dart';
+import '../../../fleet_list/screens/fleet_list_action.dart';
 import '../../controllers/user_providers.dart';
 import '../../controllers/user_vehicles_controller.dart';
 import '../../models/user_vehicle_model.dart';
@@ -32,6 +35,7 @@ class UserVehiclesScreen extends ConsumerWidget {
       title: context.mobileText('Vehicles'),
       headerMode: OpenVtsPageHeaderMode.closeable,
       actions: [
+        const FleetListAction(),
         Padding(
           padding: const EdgeInsets.only(right: OpenVtsSpacing.xxs),
           child: IconButton(
@@ -47,13 +51,21 @@ class UserVehiclesScreen extends ConsumerWidget {
           ),
         ),
       ],
-      body: _buildBody(state, controller),
+      body: _buildBody(
+          context,
+          state,
+          controller,
+          controller.isServerPaged
+              ? ref.watch(vehicleFilterTypesProvider).valueOrNull ?? const []
+              : const []),
     );
   }
 
   Widget _buildBody(
+    BuildContext context,
     UserVehiclesState state,
     UserVehiclesController controller,
+    List<UserVehicleTypeOption> referenceTypes,
   ) {
     if (state.isLoading && state.vehicles.isEmpty) {
       return const OpenVtsLoader();
@@ -66,47 +78,57 @@ class UserVehiclesScreen extends ConsumerWidget {
       );
     }
 
-    final typeOptions =
-        _typeOptions(state.vehicles, serverPaged: controller.isServerPaged);
+    final typeOptions = _typeOptions(state.vehicles,
+        serverPaged: controller.isServerPaged,
+        reference: referenceTypes,
+        active: state.typeFilter);
 
     return RefreshIndicator(
       onRefresh: controller.refresh,
-      child: ListView(
+      child: CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: const AlwaysScrollableScrollPhysics(),
-        children: [
-          _ToolbarCard(
-            state: state,
-            typeOptions: typeOptions,
-            onSearchChanged: controller.setSearchQuery,
-            onStatusChanged: controller.setStatusFilter,
-            onTypeChanged: controller.setTypeFilter,
-            onClearFilters: controller.clearFilters,
-          ),
-          if (state.errorMessage != null) ...[
-            const SizedBox(height: OpenVtsSpacing.sm),
-            _InlineError(message: state.errorMessage!),
-          ],
-          const SizedBox(height: OpenVtsSpacing.sm),
-          if (state.filteredVehicles.isEmpty)
-            OpenVtsEmptyState(
-              title:
-                  state.hasActiveFilters ? 'No vehicles found' : 'No vehicles',
-              message: state.hasActiveFilters
-                  ? 'Try changing the search or filters.'
-                  : 'No vehicles are assigned yet.',
-            )
-          else
-            for (final vehicle in state.filteredVehicles) ...[
-              UserVehicleCard(vehicle: vehicle),
-              if (vehicle != state.filteredVehicles.last)
-                const SizedBox(height: OpenVtsSpacing.sm),
+        slivers: [
+          SliverList.list(children: [
+            _ToolbarCard(
+              state: state,
+              typeOptions: typeOptions,
+              onSearchChanged: controller.setSearchQuery,
+              onStatusChanged: controller.setStatusFilter,
+              onTypeChanged: controller.setTypeFilter,
+              onClearFilters: controller.clearFilters,
+            ),
+            if (state.errorMessage != null) ...[
+              const SizedBox(height: OpenVtsSpacing.sm),
+              _InlineError(message: state.errorMessage!),
             ],
+            const SizedBox(height: OpenVtsSpacing.sm),
+            if (state.filteredVehicles.isEmpty)
+              OpenVtsEmptyState(
+                title: state.hasActiveFilters
+                    ? context.mobileText('No vehicles found')
+                    : context.mobileText('No vehicles'),
+                message: state.hasActiveFilters
+                    ? context.mobileText('Try a different search or filter.')
+                    : context.mobileText('No vehicles assigned yet.'),
+              ),
+          ]),
+          SliverList.builder(
+              itemCount: state.filteredVehicles.length,
+              itemBuilder: (context, index) {
+                final vehicle = state.filteredVehicles[index];
+                return Padding(
+                    key: ValueKey(vehicle.id),
+                    padding: const EdgeInsets.only(bottom: OpenVtsSpacing.sm),
+                    child: UserVehicleCard(vehicle: vehicle));
+              }),
           if (controller.pager != null)
-            ServerListPagination(
-                meta: state.pagination,
-                loading: state.isLoading || state.isRefreshing,
-                onPageChanged: controller.goToPage),
-          const SizedBox(height: OpenVtsSpacing.lg),
+            SliverToBoxAdapter(
+                child: ServerListPagination(
+                    meta: state.pagination,
+                    loading: state.isLoading || state.isRefreshing,
+                    onPageChanged: controller.goToPage)),
+          const SliverToBoxAdapter(child: SizedBox(height: OpenVtsSpacing.lg)),
         ],
       ),
     );
@@ -152,24 +174,23 @@ class _ToolbarCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (typeOptions.length > 1 || state.typeFilter != null)
+                Flexible(
+                    child: _TypeFilterButton(
+                        value: state.typeFilter,
+                        options: typeOptions,
+                        onChanged: onTypeChanged)),
               if (state.hasActiveFilters)
-                TextButton.icon(
-                  onPressed: onClearFilters,
-                  icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
-                  label: Text(
-                    context.mobileText('Clear'),
-                    style: OpenVtsTypography.meta.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
+                IconButton(
+                    tooltip: context.mobileText('Clear'),
+                    onPressed: onClearFilters,
+                    icon: const Icon(Icons.filter_alt_off_outlined, size: 20)),
             ],
           ),
           const SizedBox(height: OpenVtsSpacing.xs),
           OpenVtsSearchField(
-            hintText: context.mobileText(
-              'Search vehicle, plate, VIN, IMEI, SIM...',
-            ),
+            value: state.searchQuery,
+            hintText: context.widgetL10n.search,
             onChanged: onSearchChanged,
           ),
           const SizedBox(height: OpenVtsSpacing.sm),
@@ -181,14 +202,6 @@ class _ToolbarCard extends StatelessWidget {
                 ? _calculateStatusCounts(state.vehicles)
                 : null,
           ),
-          if (typeOptions.length > 1) ...[
-            const SizedBox(height: OpenVtsSpacing.sm),
-            _TypeFilterButton(
-              value: state.typeFilter,
-              options: typeOptions,
-              onChanged: onTypeChanged,
-            ),
-          ],
         ],
       ),
     );
@@ -213,50 +226,59 @@ class _TypeFilterButton extends StatelessWidget {
     final backgroundColor =
         isSelected ? _primaryInkColor(context) : _softSurfaceColor(context);
     final textColor = isSelected
-        ? OpenVtsColors.white
+        ? Theme.of(context).colorScheme.onPrimary
         : Theme.of(context).colorScheme.onSurfaceVariant;
 
-    return PopupMenuButton<String?>(
-      tooltip: context.mobileText('Vehicle type filter'),
-      enabled: options.isNotEmpty,
-      onSelected: onChanged,
-      itemBuilder: (context) => [
-        PopupMenuItem<String?>(
-          value: null,
-          child: Text(context.mobileText('All Types')),
-        ),
-        for (final option in options)
-          PopupMenuItem<String?>(
-            value: option.value,
-            child: Text(option.label),
-          ),
-      ],
-      child: Container(
-        height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: backgroundColor,
+    return Semantics(
+        button: true,
+        label: context.mobileText('Vehicle type filter'),
+        child: InkWell(
           borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
-          border: Border.all(color: _softBorderColor(context)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.category_outlined, size: 15, color: textColor),
-            const SizedBox(width: 6),
-            Text(
-              selected?.label ?? 'All Types',
-              style: OpenVtsTypography.meta.copyWith(
-                color: textColor,
-                fontWeight: FontWeight.w800,
-              ),
+          onTap: () async {
+            final choice = await showOpenVtsDropdownPicker<String>(
+                context: context,
+                title: context.mobileText('Vehicle type filter'),
+                selectedValue: value ?? '',
+                searchHintText: context.widgetL10n.search,
+                options: [
+                  OpenVtsDropdownOption(
+                      value: '', label: context.mobileText('All Types')),
+                  for (final item in options)
+                    OpenVtsDropdownOption(value: item.value, label: item.label),
+                ]);
+            if (!context.mounted || choice == null) return;
+            final filter = choice.option?.value;
+            onChanged(filter == '' ? null : filter);
+          },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
+              border: Border.all(color: _softBorderColor(context)),
             ),
-            const SizedBox(width: 4),
-            Icon(Icons.expand_more_rounded, size: 16, color: textColor),
-          ],
-        ),
-      ),
-    );
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.category_outlined, size: 15, color: textColor),
+                const SizedBox(width: 6),
+                Flexible(
+                    child: Text(
+                  selected?.label ?? context.mobileText('All Types'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: OpenVtsTypography.meta.copyWith(
+                    color: textColor,
+                    fontWeight: FontWeight.w800,
+                  ),
+                )),
+                const SizedBox(width: 4),
+                Icon(Icons.expand_more_rounded, size: 16, color: textColor),
+              ],
+            ),
+          ),
+        ));
   }
 
   _TypeFilterOption? get _selectedOption {
@@ -312,8 +334,22 @@ class _TypeFilterOption {
 }
 
 List<_TypeFilterOption> _typeOptions(List<UserVehicleListItem> vehicles,
-    {bool serverPaged = false}) {
+    {bool serverPaged = false,
+    List<UserVehicleTypeOption> reference = const [],
+    String? active}) {
   final byValue = <String, _TypeFilterOption>{};
+  if (serverPaged) {
+    for (final entry in reference) {
+      final name = entry.name.trim();
+      if (name.isNotEmpty) {
+        byValue[name] = _TypeFilterOption(value: name, label: name);
+      }
+    }
+    if (active != null && active.isNotEmpty) {
+      byValue.putIfAbsent(
+          active, () => _TypeFilterOption(value: active, label: active));
+    }
+  }
   for (final vehicle in vehicles) {
     final type = vehicle.vehicleType;
     if (type == null) continue;

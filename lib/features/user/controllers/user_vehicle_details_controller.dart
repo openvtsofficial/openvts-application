@@ -13,12 +13,14 @@ class UserVehicleDetailsController
     required String vehicleId,
     required UserVehicleService service,
     UserVehicleListItem? initialVehicle,
+    UserVehicleDetailsTab initialTab = UserVehicleDetailsTab.details,
   })  : _vehicleId = vehicleId,
         _service = service,
         super(
           UserVehicleDetailsState.initial(
             vehicleId: vehicleId,
             initialVehicle: initialVehicle,
+            initialTab: initialTab,
           ),
         );
 
@@ -29,7 +31,12 @@ class UserVehicleDetailsController
 
   Future<void> loadInitial() async {
     await loadVehicle();
-    if (mounted) unawaited(loadReferenceData());
+    if (mounted) {
+      if (state.selectedTab == UserVehicleDetailsTab.sensors) {
+        _lazyLoadForTab(UserVehicleDetailsTab.sensors);
+      }
+      unawaited(loadReferenceData());
+    }
   }
 
   void selectTab(UserVehicleDetailsTab tab) {

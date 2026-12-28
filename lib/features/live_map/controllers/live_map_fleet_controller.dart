@@ -55,6 +55,9 @@ class LiveMapFleetController extends LiveMapController {
   CancelToken? _directoryToken, _metricsToken, _selectionToken;
   LiveMapFleetPage _page = const LiveMapFleetPage();
   Map<String, dynamic>? _selectedRow;
+  Map<String, dynamic>? _selectedMarker;
+  ({int id, String scope})? _selectionInterest;
+  int? get _selectedId => _selectionInterest?.id;
   List<String> _rowIds = [];
   List<double> _bounds = [-180, -85, 180, 85];
   double _zoom = 2;
@@ -76,6 +79,7 @@ class LiveMapFleetController extends LiveMapController {
       _directoryGeneration = 0,
       _retryAttempts = 0,
       _interestRevision = 0,
+      _queryFromInterest = 0,
       _selectionGeneration = 0;
   DateTime? _lastMessageAt,
       _lastAlertsAt,
@@ -182,21 +186,33 @@ class LiveMapFleetController extends LiveMapController {
       });
       listen('map:open', (data) {
         _handshakeTimer?.cancel();
+        final previousScope = _store.scopeRevision;
         if (!_store.open(data)) {
           _protocolFailure();
           return;
         }
-        if (_page.scopeRevision.isNotEmpty &&
-            _page.scopeRevision != _store.scopeRevision) {
+        if ((_selectionInterest != null &&
+                _selectionInterest!.scope != _store.scopeRevision) ||
+            (previousScope.isNotEmpty &&
+                previousScope != _store.scopeRevision) ||
+            (_page.scopeRevision.isNotEmpty &&
+                _page.scopeRevision != _store.scopeRevision)) {
           _page = const LiveMapFleetPage();
-          _selectedRow = null;
+          _clearSelection();
+          _resetMetrics();
           _directoryToken?.cancel('Map access changed');
+          _publish();
           if (_directoryVisible) unawaited(refreshDirectory());
         }
         _lastMessageAt = _now();
         _lastReconcileAt = null;
         _interestRevision = 0;
+        _queryFromInterest = 1;
         _sendInterest();
+        final id = _selectedId;
+        if (id != null && _selectedRow == null && _selectionToken == null) {
+          unawaited(_loadSelection(id));
+        }
       });
       listen('map:scene-start',
           (data) => _sceneMessage(data, _store.begin(data), publish: false));
@@ -405,7 +421,7 @@ class LiveMapFleetController extends LiveMapController {
       'interestRevision': _interestRevision, 'bounds': _bounds, 'zoom': _zoom,
       // Auto clustering retains a server safety policy when the switch is off.
       'clustering': _cluster ? 'on' : 'auto',
-      'selectedId': _selectedRow?['vehicleId'] ?? _selectedRow?['id'],
+      'selectedId': _selectedId,
       'pinnedIds': <int>[],
       'rowIds': _directoryVisible
           ? _rowIds.map(int.parse).toList(growable: false)
@@ -424,6 +440,9 @@ class LiveMapFleetController extends LiveMapController {
     if (nextSearch == _search && nextStatus == _status) return;
     _search = nextSearch;
     _status = nextStatus;
+    // The previous summary can still arrive while the new filter is queued.
+    // Its counts remain useful, but its bounds must not drive the new camera.
+    _queryFromInterest = _interestRevision + 1;
     _directoryToken?.cancel('Directory filter changed');
     _directoryGeneration++;
     _page = const LiveMapFleetPage();
@@ -608,18 +627,38 @@ class LiveMapFleetController extends LiveMapController {
     }
   }
 
+  void _clearSelection({bool keepInterest = false}) {
+    _selectionToken?.cancel('Selected vehicle changed');
+    _selectionToken = null;
+    _selectionGeneration++;
+    if (!keepInterest) _selectionInterest = null;
+    _selectedMarker = null;
+    _selectedRow = null;
+  }
+
   @override
   Future<VehicleSummary?> selectFleetVehicle(VehicleSummary? vehicle) async {
-    _selectionToken?.cancel('Selected vehicle changed');
-    final selection = ++_selectionGeneration;
+    _clearSelection();
     if (vehicle == null) {
-      _selectedRow = null;
       _queueInterest();
       _publish();
       return null;
     }
     final id = int.tryParse(vehicle.id);
     if (id == null || id <= 0 || !_active || _terminal) return null;
+    // A pan or selection zoom can replace the scene before HTTP responds.
+    // Pin only an authorized marker from this session. Its live coordinates
+    // still come from the state stream, including explicit position removals.
+    _selectedMarker = _store.items['v:$id'];
+    if (_selectedMarker != null) {
+      _selectionInterest = (id: id, scope: _store.scopeRevision);
+    }
+    _queueInterest();
+    return _loadSelection(id);
+  }
+
+  Future<VehicleSummary?> _loadSelection(int id) async {
+    final selection = _selectionGeneration;
     final generation = _generation;
     final token = _selectionToken = CancelToken();
     _requests.add(token);
@@ -631,12 +670,22 @@ class LiveMapFleetController extends LiveMapController {
           selection != _selectionGeneration) {
         return null;
       }
+      if (_store.isOpen &&
+          data['scopeRevision'] != null &&
+          data['scopeRevision'] != _store.scopeRevision) {
+        _invalidateScope();
+        return null;
+      }
       final row = data['row'];
-      if (row is! Map || '${row['vehicleId'] ?? row['id']}' != vehicle.id) {
+      if (row is! Map || (row['vehicleId'] ?? row['id']) != id) {
         throw const FormatException('Invalid selected vehicle');
       }
+      final pinned = _selectedId == id;
       _selectedRow = LiveMapFleetService.normalizeRow(row);
-      _queueInterest();
+      _selectionInterest = (id: id, scope: _store.scopeRevision);
+      _selectedMarker = null;
+      _metricFetchedAt.remove('$id');
+      if (!pinned) _queueInterest();
       _scheduleMetrics();
       _publish();
       return _rowVehicle(_selectedRow!);
@@ -644,6 +693,8 @@ class LiveMapFleetController extends LiveMapController {
       if (mounted && generation == _generation && !token.isCancelled) {
         if (_isAccessError(error)) {
           _reset({'retryable': false});
+        } else if (_statusCode(error) == 404) {
+          _invalidateScope();
         } else {
           _setError('Unable to load this vehicle. Retry.');
         }
@@ -651,6 +702,7 @@ class LiveMapFleetController extends LiveMapController {
       return null;
     } finally {
       _requests.remove(token);
+      if (identical(_selectionToken, token)) _selectionToken = null;
     }
   }
 
@@ -700,10 +752,12 @@ class LiveMapFleetController extends LiveMapController {
       _metricFetchedAt.clear();
       _metricsDay = day;
     }
-    final ids = <String>{
+    final selectedId = _selectedRow == null
+        ? null
+        : '${_selectedRow!['vehicleId'] ?? _selectedRow!['id']}';
+    final due = <String>{
+      if (selectedId != null) selectedId,
       if (_directoryVisible) ..._rowIds,
-      if (_selectedRow != null)
-        '${_selectedRow!['vehicleId'] ?? _selectedRow!['id']}',
     }
         .where((id) => [..._page.rows, if (_selectedRow != null) _selectedRow!]
             .any((row) =>
@@ -718,7 +772,12 @@ class LiveMapFleetController extends LiveMapController {
                 const Duration(seconds: 30))
         .take(100)
         .toList(growable: false);
-    if (!_active || _terminal || ids.isEmpty) return;
+    if (!_active || _terminal || due.isEmpty) return;
+    // The server returns motion only for one authorized detail ID. Keep
+    // directory paging batched and serialized behind the selected vehicle.
+    final detail = selectedId != null && due.first == selectedId;
+    final ids = detail ? [due.first] : due;
+    if (detail && due.length > 1) _metricsPending = true;
     final token = _metricsToken = CancelToken(), generation = _generation;
     // Cache failed/unknown reads briefly as well, preventing a failing metric
     // endpoint from being retried for each scroll or telemetry publication.
@@ -730,6 +789,7 @@ class LiveMapFleetController extends LiveMapController {
       final data =
           await _fleet.get('/map/v2/metrics', cancelToken: token, query: {
         'ids': ids.join(','),
+        if (detail) 'purpose': 'detail',
         'dayKey': day,
         'dayStart': start.toUtc().toIso8601String(),
       });
@@ -812,16 +872,21 @@ class LiveMapFleetController extends LiveMapController {
         row['isLicenseBlocked'] == true ||
         service is Map && service['liveAllowed'] == false ||
         until != null && !until.isAfter(_now());
-    final metricValid = !blocked &&
+    final detailMatches = !blocked &&
+        !bindingChanged &&
+        !_store.removedIds.contains(id) &&
         metric != null &&
-        metric['metricsAvailable'] == true &&
         metric['imei'] == row['imei'] &&
         metric['bindingVersion'] == binding &&
         metric['serviceRevision'] == row['serviceRevision'];
+    final metricValid = detailMatches &&
+        metric['metricsAvailable'] == true &&
+        metric['telemetry'] is Map;
+    final motion =
+        detailMatches ? LiveMapVehicleService.motionDetail(metric) : null;
     final telemetry = <String, dynamic>{
       ...live,
-      if (metricValid && metric['telemetry'] is Map)
-        ...Map<String, dynamic>.from(metric['telemetry']),
+      if (metricValid) ...Map<String, dynamic>.from(metric['telemetry']),
     };
     // Current position and explicit nulls always win over HTTP metric samples.
     for (final key in [
@@ -845,6 +910,13 @@ class LiveMapFleetController extends LiveMapController {
       'plateNumber': row['vehicleNumber'] ?? row['plateNumber'] ?? '',
       'state': blocked ? 'inactive' : live['status'] ?? row['status'],
       'telemetry': blocked ? null : telemetry,
+      if (!blocked && !bindingChanged && !_store.removedIds.contains(id))
+        '_deviceStatus': {
+          ...baseline,
+          // The original HTTP row is a baseline, not a newer socket event.
+          if (motion != null) ...motion,
+          if (!identical(live, baseline)) ...live,
+        },
       'latitude': blocked ? null : live['latitude'],
       'longitude': blocked ? null : live['longitude'],
       'serviceBlocked': blocked,
@@ -876,11 +948,8 @@ class LiveMapFleetController extends LiveMapController {
   void _publish() {
     if (!mounted) return;
     _publishTimer?.cancel();
-    _store.prune(
-        _page.rows.map((r) => '${r['vehicleId'] ?? r['id']}'),
-        _selectedRow == null
-            ? null
-            : '${_selectedRow!['vehicleId'] ?? _selectedRow!['id']}');
+    _store.prune(_page.rows.map((r) => '${r['vehicleId'] ?? r['id']}'),
+        _selectedId?.toString());
     final vehicles = <String, VehicleSummary>{};
     final clusters = <Map<String, dynamic>>[];
     for (final item in _store.items.values) {
@@ -891,7 +960,13 @@ class LiveMapFleetController extends LiveMapController {
       final vehicle = _rowVehicle(item, scene: true);
       if (vehicle != null) vehicles[vehicle.id] = vehicle;
     }
-    if (_selectedRow != null) {
+    final marker = _selectedMarker;
+    if (marker != null &&
+        !vehicles.containsKey('${marker['vehicleId']}') &&
+        _store.states.containsKey('${marker['vehicleId']}')) {
+      final selected = _rowVehicle(marker, scene: true);
+      if (selected != null) vehicles[selected.id] = selected;
+    } else if (_selectedRow != null) {
       final selected = _rowVehicle(_selectedRow!);
       if (selected != null) vehicles[selected.id] = selected;
     }
@@ -911,6 +986,7 @@ class LiveMapFleetController extends LiveMapController {
     }
     final retainedKeys = {
       ...sceneIds,
+      if (marker != null) 'true:${marker['vehicleId']}',
       ...directoryIds.map((id) => 'false:$id')
     };
     _vehicleCache.removeWhere((key, _) => !retainedKeys.contains(key));
@@ -938,7 +1014,9 @@ class LiveMapFleetController extends LiveMapController {
           directory: directory,
           page: _page,
           clusters: clusters,
-          bounds: LiveMapSceneStore.validBounds(summary['bounds'])
+          bounds: (summary['interestRevision'] as int? ?? 0) >=
+                      _queryFromInterest &&
+                  LiveMapSceneStore.validBounds(summary['bounds'])
               ? (summary['bounds'] as List)
                   .map((v) => (v as num).toDouble())
                   .toList(growable: false)
@@ -1011,8 +1089,9 @@ class LiveMapFleetController extends LiveMapController {
     _resetMetrics();
     _vehicleCache.clear();
     _lastMessageAt = null;
-    _selectedRow = null;
-    _selectionGeneration++;
+    // A native share sheet or navigation app can pause the map. Restore only
+    // the requested ID after a matching handshake, then fetch a fresh row.
+    _clearSelection(keepInterest: !clearDirectory);
     if (clearDirectory) _pageCursor = null;
     // HTTP state is also live data; never retain coordinates after a reset.
     _page = clearDirectory
@@ -1085,7 +1164,7 @@ class LiveMapFleetController extends LiveMapController {
     _metricFetchedAt.clear();
     _vehicleCache.clear();
     _page = const LiveMapFleetPage();
-    _selectedRow = null;
+    _clearSelection();
     super.dispose();
   }
 }

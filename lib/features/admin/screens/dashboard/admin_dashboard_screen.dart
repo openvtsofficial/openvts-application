@@ -17,6 +17,7 @@ import '../../../../shared/widgets/open_vts_card.dart';
 import '../../../../shared/widgets/open_vts_error_view.dart';
 import '../../../../shared/widgets/open_vts_loader.dart';
 import '../../../../shared/widgets/open_vts_page_scaffold.dart';
+import '../../../fleet_list/screens/fleet_list_action.dart';
 import '../../controllers/admin_dashboard_controller.dart';
 import '../../controllers/admin_providers.dart';
 import '../../models/admin_dashboard_model.dart';
@@ -42,6 +43,7 @@ class AdminDashboardScreen extends ConsumerWidget {
     return OpenVtsPageScaffold(
       title: context.mobileText('Dashboard'),
       headerMode: OpenVtsPageHeaderMode.closeable,
+      actions: const [FleetListAction()],
       padding: EdgeInsets.zero,
       body: _buildBody(context, state, controller),
     );
@@ -621,22 +623,24 @@ class _MetricPill extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: Theme.of(context).colorScheme.outline),
           const SizedBox(width: OpenVtsSpacing.xxs),
-          Text(
+          Flexible(
+              child: Text(
             label,
             style: OpenVtsTypography.meta.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
             ),
-          ),
+          )),
           const SizedBox(width: OpenVtsSpacing.xxs),
-          Text(
+          Flexible(
+              child: Text(
             value,
             style: OpenVtsTypography.meta.copyWith(
               color: Theme.of(context).colorScheme.onSurface,
               fontWeight: FontWeight.w800,
             ),
-          ),
+          )),
         ],
       ),
     );
@@ -672,22 +676,24 @@ class _StatusPill extends StatelessWidget {
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           const SizedBox(width: OpenVtsSpacing.xxs),
-          Text(
+          Flexible(
+              child: Text(
             label,
             style: OpenVtsTypography.meta.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 10.5,
               fontWeight: FontWeight.w800,
             ),
-          ),
+          )),
           const SizedBox(width: OpenVtsSpacing.xxs),
-          Text(
+          Flexible(
+              child: Text(
             formatNumber(value),
             style: OpenVtsTypography.meta.copyWith(
               color: Theme.of(context).colorScheme.onSurface,
               fontWeight: FontWeight.w800,
             ),
-          ),
+          )),
         ],
       ),
     );

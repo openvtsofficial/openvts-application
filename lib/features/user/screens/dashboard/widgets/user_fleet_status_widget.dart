@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
-import '../../../../../core/theme/open_vts_radius.dart';
-import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../controllers/user_providers.dart';
 import '../../../models/user_dashboard_model.dart';
@@ -50,244 +51,250 @@ class _UserFleetStatusWidgetState extends ConsumerState<UserFleetStatusWidget> {
         ),
       ),
     );
-    return UserDashboardWidgetCard(
-      title: widget.config.title,
-      icon: Icons.directions_car_filled_outlined,
-      isLoading: state.isLoading,
-      onRefresh: _reload,
-      child: _buildBody(state),
-    );
-  }
-
-  Widget _buildBody(AsyncValue<UserDashboardFleetStatus> state) {
-    if (state.hasError) {
-      return UserDashboardWidgetError(
-        error: state.error!,
-        onRetry: _reload,
-      );
-    }
-
     final data = state.valueOrNull;
-    if (data == null) {
-      return const _FleetStatusSkeleton();
-    }
-
-    final totalVehicles = data.totalVehicles == 0
-        ? math.max(data.withDevice + data.noDevice, data.buckets.total)
-        : data.totalVehicles;
-    final bucketTotal = math.max(data.buckets.total, 1);
-    final segments = [
-      _FleetSegment(
-        'Connected',
-        data.buckets.connected,
-        const Color(0xFF151515),
-      ),
-      _FleetSegment('Running', data.buckets.running, const Color(0xFF393939)),
-      _FleetSegment('Idle', data.buckets.idle, const Color(0xFF5F5F5F)),
-      _FleetSegment('Stopped', data.buckets.stopped, const Color(0xFF868686)),
-      _FleetSegment('Inactive', data.buckets.inactive, const Color(0xFFB1B1B1)),
-      _FleetSegment('No data', data.buckets.noData, const Color(0xFFD9D9D9)),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: UserDashboardMetricTile(
-                label: context.mobileText('Total'),
-                value: userDashboardFormatNumber(totalVehicles),
-                subtitle: 'vehicles',
-              ),
-            ),
-            const SizedBox(width: OpenVtsSpacing.xs),
-            Expanded(
-              child: UserDashboardMetricTile(
-                label: context.mobileText('With device'),
-                value: userDashboardFormatNumber(data.withDevice),
-                subtitle: _percentText(data.withDevice, totalVehicles),
-              ),
-            ),
-            const SizedBox(width: OpenVtsSpacing.xs),
-            Expanded(
-              child: UserDashboardMetricTile(
-                label: context.mobileText('No device'),
-                value: userDashboardFormatNumber(data.noDevice),
-                subtitle: _percentText(data.noDevice, totalVehicles),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: OpenVtsSpacing.md),
-        _FleetSegmentedBar(segments: segments, total: bucketTotal),
-        const SizedBox(height: OpenVtsSpacing.sm),
-        Wrap(
-          spacing: OpenVtsSpacing.xs,
-          runSpacing: OpenVtsSpacing.xs,
-          children: [
-            for (final segment in segments)
-              _FleetStatusChip(
-                segment: segment,
-                percent: _percent(segment.value, bucketTotal),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  String _percentText(num value, num total) {
-    return '${userDashboardFormatDecimal(_percent(value, total))}%';
-  }
-
-  double _percent(num value, num total) {
-    if (total <= 0) return 0;
-    return value / total * 100;
+    final ready = data != null && !state.hasError;
+    return UserDashboardWidgetCard(
+        title: context.mobileText('Fleet Status'),
+        isLoading: state.isLoading,
+        onRefresh: _reload,
+        trailing: ready && data.updatedAt != null
+            ? _SnapshotTime(data.updatedAt!)
+            : null,
+        child: state.hasError
+            ? UserDashboardWidgetError(error: state.error!, onRetry: _reload)
+            : data == null
+                ? const DashboardLoading(height: 213)
+                : _FleetOverview(data));
   }
 }
 
-class _FleetSegmentedBar extends StatelessWidget {
-  const _FleetSegmentedBar({required this.segments, required this.total});
-
-  final List<_FleetSegment> segments;
-  final num total;
-
+class _SnapshotTime extends ConsumerWidget {
+  const _SnapshotTime(this.at);
+  final DateTime at;
   @override
-  Widget build(BuildContext context) {
-    final activeSegments =
-        segments.where((segment) => segment.value > 0).toList();
-
-    if (activeSegments.isEmpty) {
-      return Container(
-        height: 16,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
-          border: Border.all(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-        ),
-      );
-    }
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
-      child: SizedBox(
-        height: 16,
-        child: Row(
-          children: [
-            for (final segment in activeSegments)
-              Expanded(
-                flex: math.max((segment.value / total * 1000).round(), 1),
-                child: ColoredBox(color: segment.color),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FleetStatusChip extends StatelessWidget {
-  const _FleetStatusChip({required this.segment, required this.percent});
-
-  final _FleetSegment segment;
-  final double percent;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: OpenVtsSpacing.xs,
-        vertical: 5,
-      ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(
-              color: segment.color,
-              shape: BoxShape.circle,
-            ),
-          ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final date = ref.watch(appDateFormatterProvider);
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final today = DateUtils.isSameDay(at.toLocal(), DateTime.now());
+    return Tooltip(
+        message: date.formatDateTimeWithSeconds(at),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.schedule_rounded, size: 14, color: muted),
           const SizedBox(width: 5),
-          Text(
-            '${segment.label} ${userDashboardFormatNumber(segment.value)}',
-            style: OpenVtsTypography.meta.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            '${userDashboardFormatDecimal(percent)}%',
-            style: OpenVtsTypography.meta.copyWith(
-              color: Theme.of(context).colorScheme.outline,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
+          Flexible(
+              child: Text(today ? date.formatTime(at) : date.formatDate(at),
+                  style: OpenVtsTypography.meta
+                      .copyWith(color: muted, fontWeight: FontWeight.w500))),
+        ]));
   }
 }
 
-class _FleetStatusSkeleton extends StatelessWidget {
-  const _FleetStatusSkeleton();
+typedef _Slice = ({String label, int count, Color color});
 
+class _FleetOverview extends StatelessWidget {
+  const _FleetOverview(this.data);
+  final UserDashboardFleetStatus data;
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Row(
-          children: [
-            for (var index = 0; index < 3; index++) ...[
-              const Expanded(child: _SkeletonBlock(height: 56)),
-              if (index != 2) const SizedBox(width: OpenVtsSpacing.xs),
-            ],
-          ],
+    final buckets = data.buckets;
+    final total = data.totalVehicles > 0
+        ? data.totalVehicles
+        : math.max(data.withDevice, buckets.total) +
+            data.noDevice +
+            data.serviceRestricted;
+    // Connected is a separate measure. Running and Idle are already included
+    // in that count, so adding it to a slice would double-count devices.
+    final statuses = [
+      (context.mobileText('Running'), buckets.running),
+      (context.mobileText('Idle'), buckets.idle),
+      (context.mobileText('Stopped'), buckets.stopped),
+      (context.mobileText('Inactive'), buckets.inactive),
+      (context.mobileText('No data'), buckets.noData),
+      (context.mobileText('No device'), data.noDevice),
+      if (data.serviceRestricted > 0)
+        (context.mobileText('Restricted'), data.serviceRestricted),
+    ];
+    final colors = Theme.of(context).colorScheme;
+    final ink = colors.onSurface;
+    final muted = colors.onSurfaceVariant;
+    final surface = colors.surface;
+    final slices = <_Slice>[
+      for (final (i, status) in statuses.indexed)
+        (
+          label: status.$1,
+          count: status.$2,
+          color: Color.lerp(ink, surface, i * .68 / (statuses.length - 1))!
         ),
-        const SizedBox(height: OpenVtsSpacing.md),
-        const _SkeletonBlock(height: 16),
-        const SizedBox(height: OpenVtsSpacing.sm),
-        const _SkeletonBlock(height: 56),
-      ],
-    );
+    ];
+    final open = DashboardLinks.of(context)?.openMap;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      LayoutBuilder(builder: (context, box) {
+        final small = box.maxWidth < 275 ||
+            MediaQuery.textScalerOf(context).scale(13) > 15;
+        final diameter = small ? 132.0 : math.min(154.0, box.maxWidth * .41);
+        final ring = Semantics(
+            label:
+                '${userDashboardFormatNumber(total)} ${context.mobileText("Vehicles")}',
+            excludeSemantics: true,
+            child: SizedBox.square(
+                dimension: diameter,
+                child: CustomPaint(
+                    painter: _FleetRing(
+                        slices, total, colors.surfaceContainerHighest),
+                    child: Center(
+                        child: SizedBox(
+                            width: diameter * .68,
+                            child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(userDashboardFormatNumber(total),
+                                          style: TextStyle(
+                                              color: ink,
+                                              fontSize: 34,
+                                              height: 1.1,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: -1.6)),
+                                      const SizedBox(height: 3),
+                                      Text(context.mobileText('Vehicles'),
+                                          style: OpenVtsTypography.meta
+                                              .copyWith(color: muted)),
+                                    ])))))));
+        final legend = Table(
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            columnWidths: const {
+              0: FixedColumnWidth(14),
+              1: FlexColumnWidth(),
+              2: IntrinsicColumnWidth(),
+              3: IntrinsicColumnWidth()
+            },
+            children: [
+              for (final s in slices)
+                TableRow(children: [
+                  Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: DecoratedBox(
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle, color: s.color),
+                          child: const SizedBox.square(dimension: 8))),
+                  Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(s.label,
+                          style: OpenVtsTypography.meta.copyWith(
+                              color: ink, fontWeight: FontWeight.w500))),
+                  Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 4),
+                      child: Text(userDashboardFormatNumber(s.count),
+                          textAlign: TextAlign.end,
+                          style: OpenVtsTypography.label.copyWith(
+                              color: ink,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ]))),
+                  Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 10),
+                      child: Text(
+                          total == 0
+                              ? '—'
+                              : NumberFormat('0.#%').format(s.count / total),
+                          textAlign: TextAlign.end,
+                          style: OpenVtsTypography.meta.copyWith(
+                              color: muted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ]))),
+                ])
+            ]);
+        if (small) {
+          return Column(children: [ring, const SizedBox(height: 12), legend]);
+        }
+        return Row(children: [
+          ring,
+          const SizedBox(width: 16),
+          Expanded(child: legend)
+        ]);
+      }),
+      const SizedBox(height: 14),
+      Divider(height: 1, color: colors.outlineVariant),
+      const SizedBox(height: 8),
+      LayoutBuilder(builder: (context, box) {
+        final counts = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                  '${userDashboardFormatNumber(buckets.connected)} ${context.mobileText("Connected")}',
+                  style: OpenVtsTypography.body
+                      .copyWith(color: ink, fontWeight: FontWeight.w600)),
+              Text(
+                  '${userDashboardFormatNumber(data.withDevice)} ${context.mobileText("With device")}',
+                  style: OpenVtsTypography.meta.copyWith(color: muted)),
+            ]);
+        if (open == null) return counts;
+        final button = TextButton.icon(
+            onPressed: open,
+            style: TextButton.styleFrom(
+                backgroundColor: ink,
+                foregroundColor: surface,
+                minimumSize: const Size(0, 36),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24)),
+                tapTargetSize: MaterialTapTargetSize.padded),
+            icon: const Icon(Icons.map_outlined, size: 17),
+            label: Text(context.mobileText('Open map'),
+                style: OpenVtsTypography.label
+                    .copyWith(fontWeight: FontWeight.w600)));
+        if (MediaQuery.textScalerOf(context).scale(13) > 16 ||
+            box.maxWidth < 264) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [counts, const SizedBox(height: 8), button]);
+        }
+        return Row(children: [
+          Expanded(child: counts),
+          const SizedBox(width: 8),
+          Flexible(
+              child: Align(
+                  alignment: AlignmentDirectional.centerEnd, child: button))
+        ]);
+      }),
+    ]);
   }
 }
 
-class _SkeletonBlock extends StatelessWidget {
-  const _SkeletonBlock({required this.height});
-
-  final double height;
+class _FleetRing extends CustomPainter {
+  const _FleetRing(this.slices, this.total, this.trackColor);
+  final Color trackColor;
+  final List<_Slice> slices;
+  final int total;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = radius * .20;
+    final bounds = Rect.fromCircle(center: center, radius: radius * .89);
+    canvas.drawOval(bounds, paint..color = trackColor);
+    if (total <= 0) return;
+    var cursor = -math.pi / 2;
+    for (final s in slices) {
+      if (s.count <= 0) continue;
+      final arc = math.pi * 2 * s.count / total;
+      final gap = s.count == total ? 0.0 : math.min(.048, arc * .2);
+      canvas.drawArc(
+          bounds, cursor + gap / 2, arc - gap, false, paint..color = s.color);
+      cursor += arc;
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-    );
-  }
-}
-
-class _FleetSegment {
-  const _FleetSegment(this.label, this.value, this.color);
-
-  final String label;
-  final int value;
-  final Color color;
+  bool shouldRepaint(_FleetRing oldDelegate) =>
+      oldDelegate.total != total ||
+      oldDelegate.trackColor != trackColor ||
+      !listEquals(oldDelegate.slices, slices);
 }

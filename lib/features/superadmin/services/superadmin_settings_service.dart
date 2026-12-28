@@ -5,6 +5,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/api_options.dart';
+import '../../../shared/utils/localization_patch.dart';
 import '../models/superadmin_settings_model.dart';
 
 class SuperadminSettingsService {
@@ -297,11 +298,15 @@ class SuperadminSettingsService {
   }
 
   Future<void> updateLocalization(
-    SuperadminLocalizationSettings request,
-  ) async {
+    SuperadminLocalizationSettings request, {
+    SuperadminLocalizationSettings? previous,
+  }) async {
+    final patch =
+        changedLocalizationFields(request.toJson(), previous?.toJson());
+    if (patch.isEmpty) return;
     await _apiClient.patch<void>(
       ApiEndpoints.superadmin.localization,
-      data: request.toJson(),
+      data: patch,
       options: _mutationOptions,
       parser: (_) {},
     );

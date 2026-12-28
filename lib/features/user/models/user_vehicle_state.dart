@@ -112,8 +112,9 @@ class UserVehicleDetailsState {
   UserVehicleDetailsState.initial({
     required this.vehicleId,
     this.initialVehicle,
+    UserVehicleDetailsTab initialTab = UserVehicleDetailsTab.details,
   })  : vehicle = null,
-        selectedTab = UserVehicleDetailsTab.details,
+        selectedTab = initialTab,
         sensors = const <UserVehicleSensor>[],
         documents = const <UserVehicleDocument>[],
         documentTypes = const <UserVehicleDocumentType>[],

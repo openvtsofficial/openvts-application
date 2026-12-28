@@ -5,6 +5,7 @@ import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/utils/validators.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/helpers/validation_localizations.dart';
+import '../../../../../shared/models/vehicle_camera.dart';
 import '../../../../../shared/widgets/open_vts_button.dart';
 import '../../../../../shared/widgets/open_vts_searchable_dropdown.dart';
 import '../../../models/admin_vehicle_model.dart';
@@ -47,7 +48,8 @@ class _AdminVehicleEditSheetState extends State<AdminVehicleEditSheet> {
     _vinController = TextEditingController(text: widget.vehicle.vin);
     _vehicleTypeId = widget.vehicle.vehicleTypeId;
     _gmtOffset = widget.vehicle.gmtOffset;
-    _metaRows = widget.vehicle.vehicleMeta.entries
+    _metaRows = editableVehicleFields(widget.vehicle.vehicleMeta)
+        .entries
         .map(
           (entry) =>
               _MetaRow(keyText: entry.key, valueText: '${entry.value ?? ''}'),
@@ -88,7 +90,8 @@ class _AdminVehicleEditSheetState extends State<AdminVehicleEditSheet> {
                 decoration: InputDecoration(
                   labelText: context.mobileText('Plate Number (optional)'),
                 ),
-                validator: context.localizedValidator(Validators.plateNumberOptional),
+                validator:
+                    context.localizedValidator(Validators.plateNumberOptional),
               ),
               const SizedBox(height: OpenVtsSpacing.sm),
               TextFormField(
@@ -144,8 +147,8 @@ class _AdminVehicleEditSheetState extends State<AdminVehicleEditSheet> {
                           decoration: InputDecoration(
                             labelText: context.mobileText('Key'),
                           ),
-                          onChanged: (value) => _metaRows[idx] = _metaRows[idx]
-                              .copyWith(keyText: value),
+                          onChanged: (value) => _metaRows[idx] =
+                              _metaRows[idx].copyWith(keyText: value),
                         ),
                       ),
                       const SizedBox(width: OpenVtsSpacing.xs),
@@ -155,8 +158,8 @@ class _AdminVehicleEditSheetState extends State<AdminVehicleEditSheet> {
                           decoration: InputDecoration(
                             labelText: context.mobileText('Value'),
                           ),
-                          onChanged: (value) => _metaRows[idx] = _metaRows[idx]
-                              .copyWith(valueText: value),
+                          onChanged: (value) => _metaRows[idx] =
+                              _metaRows[idx].copyWith(valueText: value),
                         ),
                       ),
                       IconButton(
@@ -230,7 +233,10 @@ class _AdminVehicleEditSheetState extends State<AdminVehicleEditSheet> {
       final key = row.keyText.trim();
       final value = row.valueText.trim();
       if (key.isEmpty) continue;
-      if (!keys.add(key.toLowerCase())) {
+      if (!keys.add(key.toLowerCase()) ||
+          isCameraField(key) ||
+          (widget.vehicle.vehicleMeta.containsKey(key) &&
+              widget.vehicle.vehicleMeta[key] is! String)) {
         _show('Meta keys must be unique.');
         return;
       }
@@ -251,7 +257,7 @@ class _AdminVehicleEditSheetState extends State<AdminVehicleEditSheet> {
         vehicleTypeId: parsedTypeId,
         gmtOffset: _gmtOffset.trim(),
         isActive: widget.vehicle.isActive,
-        vehicleMeta: meta,
+        vehicleMeta: vehicleMetadataForSave(widget.vehicle.vehicleMeta, meta),
       ),
     );
   }

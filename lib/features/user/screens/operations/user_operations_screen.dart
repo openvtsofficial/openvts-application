@@ -59,20 +59,23 @@ class _UserOperationsScreenState extends ConsumerState<UserOperationsScreen> {
   }
 
   Future<void> _load({bool more = false}) =>
-      ref.read(userOperationsControllerProvider.notifier).load(_tab, {
-        if (_tab == 'calendar')
-          'month': DateFormat('yyyy-MM').format(_month)
-        else ...{
-          if (_search.isNotEmpty) 'search': _search,
-          if (_status != null) 'status': _status,
-          if (_tab == 'today' && _date != null)
-            'date': operationDateKey(_date!),
-          if (_tab == 'trips' && _range != null) ...{
-            'from': operationDateKey(_range!.start),
-            'to': operationDateKey(_range!.end),
+      ref.read(userOperationsControllerProvider.notifier).load(
+          _tab,
+          {
+            if (_tab == 'calendar')
+              'month': DateFormat('yyyy-MM').format(_month)
+            else ...{
+              if (_search.isNotEmpty) 'search': _search,
+              if (_status != null) 'status': _status,
+              if (_tab == 'today' && _date != null)
+                'date': operationDateKey(_date!),
+              if (_tab == 'trips' && _range != null) ...{
+                'from': operationDateKey(_range!.start),
+                'to': operationDateKey(_range!.end),
+              },
+            },
           },
-        },
-      }, more: more);
+          more: more);
 
   @override
   Widget build(BuildContext context) {
@@ -114,21 +117,21 @@ class _UserOperationsScreenState extends ConsumerState<UserOperationsScreen> {
               padding: const EdgeInsets.all(12),
               child: OpenVtsDetailTabStrip<String>(
                 selected: _tab,
-                tabs:
-                    {
-                          'today': context.operationText('Today'),
-                          'calendar': context.operationText('Calendar'),
-                          'trips': context.operationText('Trips'),
-                          'recurring': context.operationText('Recurring'),
-                          'drivers': context.operationText('Drivers'),
-                        }.entries
-                        .map(
-                          (entry) => OpenVtsDetailTabOption(
-                            value: entry.key,
-                            label: entry.value,
-                          ),
-                        )
-                        .toList(),
+                tabs: {
+                  'today': context.operationText('Today'),
+                  'calendar': context.operationText('Calendar'),
+                  'trips': context.operationText('Trips'),
+                  'recurring': context.operationText('Recurring'),
+                  'drivers': context.operationText('Drivers'),
+                }
+                    .entries
+                    .map(
+                      (entry) => OpenVtsDetailTabOption(
+                        value: entry.key,
+                        label: entry.value,
+                      ),
+                    )
+                    .toList(),
                 onChanged: (tab) {
                   setState(() {
                     if (tab == 'calendar' && !_initializedMonth) {
@@ -253,12 +256,12 @@ class _UserOperationsScreenState extends ConsumerState<UserOperationsScreen> {
               ),
             if (_tab == 'today' && (_date != null || _data['date'] != null))
               Text(
-                '${_date != null ? operationDateKey(_date!) : _data['date']} • ${_data['timezone'] ?? context.operationText('Account timezone')}',
+                '${operationDisplayDay(_date ?? _data['date'])} • ${_data['timezone'] ?? context.operationText('Account timezone')}',
               ),
             if (_tab == 'trips' && _range != null)
               OpenVtsButton(
                 label:
-                    '${operationDateKey(_range!.start)} – ${operationDateKey(_range!.end)}  ×',
+                    '${operationDisplayDay(_range!.start)} – ${operationDisplayDay(_range!.end)}  ×',
                 onPressed: () {
                   setState(() => _range = null);
                   _load();
@@ -269,56 +272,76 @@ class _UserOperationsScreenState extends ConsumerState<UserOperationsScreen> {
             Expanded(
               child: RefreshIndicator(
                 onRefresh: () => _load(),
-                child: ListView(
+                child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    if (_error != null)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            children: [
-                              Text(_error!),
-                              OpenVtsButton(
-                                label: context.operationText('Retry'),
-                                onPressed: () => _load(),
-                                variant: OpenVtsButtonVariant.secondary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    if (_tab == 'today' && _data['summary'] is Map)
-                      _summary(operationMap(_data['summary'])),
-                    if (_tab == 'calendar') ...[
-                      Text(
-                        '${context.operationText('{count} trips', {'count': _data['totalTrips'] ?? 0})} • ${_data['timezone'] ?? context.operationText('Account timezone')}',
-                      ),
-                      _calendar(),
-                    ] else ...[
-                      if (!_loading && _items.isEmpty && _error == null)
-                        Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Center(
-                            child: Text(
-                              context.operationText(
-                                'No records for this view.',
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  slivers: [
+                    SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                        sliver: SliverList.list(children: [
+                          if (_error != null)
+                            Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  children: [
+                                    Text(_error!),
+                                    OpenVtsButton(
+                                      label: context.operationText('Retry'),
+                                      onPressed: () => _load(),
+                                      variant: OpenVtsButtonVariant.secondary,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                      ..._items.map(_card),
+                          if (_tab == 'today' && _data['summary'] is Map)
+                            _summary(operationMap(_data['summary'])),
+                          if (_tab == 'calendar') ...[
+                            Text(
+                              '${context.operationText('{count} trips', {
+                                    'count': _data['totalTrips'] ?? 0
+                                  })} • ${_data['timezone'] ?? context.operationText('Account timezone')}',
+                            ),
+                            _calendar(),
+                          ] else ...[
+                            if (!_loading && _items.isEmpty && _error == null)
+                              Padding(
+                                padding: const EdgeInsets.all(32),
+                                child: Center(
+                                  child: Text(
+                                    context.operationText(
+                                      'No records for this view.',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ])),
+                    if (_tab != 'calendar') ...[
+                      SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          sliver: SliverList.builder(
+                              itemCount: _items.length,
+                              itemBuilder: (context, index) =>
+                                  _card(_items[index]))),
                       if (_items.length < total)
-                        OpenVtsButton(
-                          label: context.operationText(
-                            'Load more ({loaded} of {total})',
-                            {'loaded': _items.length, 'total': total},
-                          ),
-                          onPressed: _loading ? null : () => _load(more: true),
-                          variant: OpenVtsButtonVariant.secondary,
-                        ),
+                        SliverToBoxAdapter(
+                            child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                                child: OpenVtsButton(
+                                  label: context.operationText(
+                                    'Load more ({loaded} of {total})',
+                                    {'loaded': _items.length, 'total': total},
+                                  ),
+                                  onPressed:
+                                      _loading ? null : () => _load(more: true),
+                                  variant: OpenVtsButtonVariant.secondary,
+                                ))),
                     ],
+                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
                   ],
                 ),
               ),
@@ -379,9 +402,12 @@ class _UserOperationsScreenState extends ConsumerState<UserOperationsScreen> {
           color: colors.primary,
           shape: BoxShape.circle,
         ),
-        todayTextStyle: TextStyle(color: colors.onPrimary, fontWeight: FontWeight.w700),
-        selectedDecoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
-        selectedTextStyle: TextStyle(color: colors.onPrimary, fontWeight: FontWeight.w700),
+        todayTextStyle:
+            TextStyle(color: colors.onPrimary, fontWeight: FontWeight.w700),
+        selectedDecoration:
+            BoxDecoration(color: colors.primary, shape: BoxShape.circle),
+        selectedTextStyle:
+            TextStyle(color: colors.onPrimary, fontWeight: FontWeight.w700),
         outsideDaysVisible: false,
       ),
       onPageChanged: (day) {
@@ -402,33 +428,33 @@ class _UserOperationsScreenState extends ConsumerState<UserOperationsScreen> {
   }
 
   List<String> get _statuses => switch (_tab) {
-    'recurring' => ['ACTIVE', 'PAUSED', 'ENDED'],
-    'drivers' => ['ON_TRIP', 'ASSIGNED', 'NO_ASSIGNMENT', 'ATTENTION'],
-    _ => [
-      'ASSIGNED',
-      'ACKNOWLEDGED',
-      'IN_PROGRESS',
-      'COMPLETED',
-      'FAILED',
-      'CANCELLED',
-    ],
-  };
+        'recurring' => ['ACTIVE', 'PAUSED', 'ENDED'],
+        'drivers' => ['ON_TRIP', 'ASSIGNED', 'NO_ASSIGNMENT', 'ATTENTION'],
+        _ => [
+            'ASSIGNED',
+            'ACKNOWLEDGED',
+            'IN_PROGRESS',
+            'COMPLETED',
+            'FAILED',
+            'CANCELLED',
+          ],
+      };
   Widget _summary(Map<String, dynamic> data) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children:
-          {
-                'totalTrips': context.operationText('Trips'),
-                'running': context.operationText('Running'),
-                'completed': context.operationText('Completed'),
-                'needsAttention': context.operationText('Attention'),
-              }.entries
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: {
+            'totalTrips': context.operationText('Trips'),
+            'running': context.operationText('Running'),
+            'completed': context.operationText('Completed'),
+            'needsAttention': context.operationText('Attention'),
+          }
+              .entries
               .map((e) => Chip(label: Text('${e.value}: ${data[e.key] ?? 0}')))
               .toList(),
-    ),
-  );
+        ),
+      );
   Widget _card(Map<String, dynamic> row) {
     final vehicle = operationMap(row['vehicle']);
     final driver = operationMap(row['driver']);
@@ -652,23 +678,23 @@ class _UserOperationsScreenState extends ConsumerState<UserOperationsScreen> {
   }
 
   Future<void> _driver(Map<String, dynamic> row) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (ctx) => SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(ctx).height * .75,
-        child: _DriverDashboard(
-          id: '${row['id']}',
-          onTrip: (trip) {
-            Navigator.pop(ctx);
-            _details(trip);
-          },
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (ctx) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(ctx).height * .75,
+            child: _DriverDashboard(
+              id: '${row['id']}',
+              onTrip: (trip) {
+                Navigator.pop(ctx);
+                _details(trip);
+              },
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
   void _showError(Object error) =>
       ToastHelper.showError(operationError(context, error), context: context);
 }
@@ -681,62 +707,61 @@ class _DriverDashboard extends ConsumerWidget {
   Widget build(
     BuildContext context,
     WidgetRef ref,
-  ) => UserOperationRefreshScope(
-    onRefresh: () => ref.invalidate(userOperationDriverProvider(id)),
-    child: ref
-        .watch(userOperationDriverProvider(id))
-        .when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(operationError(context, error)),
-                OpenVtsButton(
-                  label: context.operationText('Retry'),
-                  onPressed: () =>
-                      ref.invalidate(userOperationDriverProvider(id)),
-                  variant: OpenVtsButtonVariant.secondary,
-                ),
-              ],
-            ),
-          ),
-          data: (data) => RefreshIndicator(
-            onRefresh: () async {
-              ref.invalidate(userOperationDriverProvider(id));
-              await ref.read(userOperationDriverProvider(id).future);
-            },
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(20),
-              children: [
-                Text(
-                  '${operationMap(data['driver'])['name'] ?? context.operationText('Driver')}',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                Text('${data['date'] ?? ''} • ${data['timezone'] ?? ''}'),
-                const SizedBox(height: 16),
-                ...operationMap(data['summary']).entries.map(
-                  (e) => ListTile(
-                    title: Text(operationLabel(context, e.key)),
-                    trailing: Text('${e.value ?? '—'}'),
-                  ),
-                ),
-                ...operationItems(data['trips']).map(
-                  (trip) => ListTile(
-                    title: Text(
-                      '${trip['title'] ?? context.operationText('Trip')}',
+  ) =>
+      UserOperationRefreshScope(
+        onRefresh: () => ref.invalidate(userOperationDriverProvider(id)),
+        child: ref.watch(userOperationDriverProvider(id)).when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, _) => Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(operationError(context, error)),
+                    OpenVtsButton(
+                      label: context.operationText('Retry'),
+                      onPressed: () =>
+                          ref.invalidate(userOperationDriverProvider(id)),
+                      variant: OpenVtsButtonVariant.secondary,
                     ),
-                    subtitle: Text(
-                      operationLabel(context, '${trip['status'] ?? ''}'),
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => onTrip(trip),
-                  ),
+                  ],
                 ),
-              ],
+              ),
+              data: (data) => RefreshIndicator(
+                onRefresh: () async {
+                  ref.invalidate(userOperationDriverProvider(id));
+                  await ref.read(userOperationDriverProvider(id).future);
+                },
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    Text(
+                      '${operationMap(data['driver'])['name'] ?? context.operationText('Driver')}',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    Text('${data['date'] ?? ''} • ${data['timezone'] ?? ''}'),
+                    const SizedBox(height: 16),
+                    ...operationMap(data['summary']).entries.map(
+                          (e) => ListTile(
+                            title: Text(operationLabel(context, e.key)),
+                            trailing: Text('${e.value ?? '—'}'),
+                          ),
+                        ),
+                    ...operationItems(data['trips']).map(
+                      (trip) => ListTile(
+                        title: Text(
+                          '${trip['title'] ?? context.operationText('Trip')}',
+                        ),
+                        subtitle: Text(
+                          operationLabel(context, '${trip['status'] ?? ''}'),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => onTrip(trip),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ),
-  );
+      );
 }

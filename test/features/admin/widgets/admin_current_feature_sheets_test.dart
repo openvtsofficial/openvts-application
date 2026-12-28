@@ -23,57 +23,57 @@ class _Controller extends AdminParityController {
   _Controller() : super(ApiClient(Dio()));
   @override
   Future<Map<String, dynamic>> vehicleService(String id) async => {
-    'adminCredits': 3,
-    'vehicle': {
-      'serviceRevision': 2,
-      'planId': 1,
-      'service': {
-        'registrationAt': '2026-01-01T00:00:00Z',
-        'primaryExpiry': '2027-01-01T00:00:00Z',
-        'secondaryExpiry': '2026-12-01T00:00:00Z',
-        'annualStatus': 'ACTIVE',
-        'liveAllowed': true,
-      },
-    },
-    'plans': [
-      {'id': 1, 'name': 'Standard', 'durationDays': 90},
-    ],
-    'events': [],
-  };
+        'adminCredits': 3,
+        'vehicle': {
+          'serviceRevision': 2,
+          'planId': 1,
+          'service': {
+            'registrationAt': '2026-01-01T00:00:00Z',
+            'primaryExpiry': '2027-01-01T00:00:00Z',
+            'secondaryExpiry': '2026-12-01T00:00:00Z',
+            'annualStatus': 'ACTIVE',
+            'liveAllowed': true,
+          },
+        },
+        'plans': [
+          {'id': 1, 'name': 'Standard', 'durationDays': 90},
+        ],
+        'events': [],
+      };
   @override
   Future<Map<String, dynamic>> renewalRequests({int? cursor}) async => {
-    'items': [
-      {
-        'id': 10,
-        'currency': 'USD',
-        'amount': '25.00',
-        'status': 'PENDING',
-        'fromUser': {'name': 'Alice'},
-        'meta': {
-          'expiresAt': '2099-01-01T00:00:00Z',
-          'lines': [
-            {'name': 'Truck A', 'planName': 'Standard', 'durationDays': 90},
-          ],
-        },
-      },
-    ],
-    'hasMore': false,
-  };
+        'items': [
+          {
+            'id': 10,
+            'currency': 'USD',
+            'amount': '25.00',
+            'status': 'PENDING',
+            'fromUser': {'name': 'Alice'},
+            'meta': {
+              'expiresAt': '2099-01-01T00:00:00Z',
+              'lines': [
+                {'name': 'Truck A', 'planName': 'Standard', 'durationDays': 90},
+              ],
+            },
+          },
+        ],
+        'hasMore': false,
+      };
 }
 
 class _Auth extends StateNotifier<AuthState> implements AuthController {
   _Auth()
-    : super(
-        const AuthState.authenticated(
-          CurrentUser(
-            id: '11',
-            name: 'Administrator',
-            email: '',
-            role: UserRole.admin,
-            access: MobileAccess.account(),
+      : super(
+          const AuthState.authenticated(
+            CurrentUser(
+              id: '11',
+              name: 'Administrator',
+              email: '',
+              role: UserRole.admin,
+              access: MobileAccess.account(),
+            ),
           ),
-        ),
-      );
+        );
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -124,10 +124,10 @@ class _PermissionTransport {
       case '/admin/users/5/permissions':
         if (options.method == 'PUT') {
           final body = Map<String, dynamic>.from(options.data as Map);
-          final disabledFeatures = (body['disabledFeatures'] as List)
-              .cast<String>();
-          final disabledReports = (body['disabledReports'] as List)
-              .cast<String>();
+          final disabledFeatures =
+              (body['disabledFeatures'] as List).cast<String>();
+          final disabledReports =
+              (body['disabledReports'] as List).cast<String>();
           features = {
             for (final key in AdminUserPermissions.featureKeys)
               key: !disabledFeatures.contains(key),
@@ -137,7 +137,7 @@ class _PermissionTransport {
               key: !disabledReports.contains(key),
           };
         }
-        data = {'catalogVersion': 1, 'features': features, 'reports': reports};
+        data = {'catalogVersion': 2, 'features': features, 'reports': reports};
       default:
         handler.reject(
           DioException(
@@ -221,9 +221,8 @@ void main() {
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
-      final writes = transport.requests
-          .where((r) => r.method == 'PUT')
-          .toList();
+      final writes =
+          transport.requests.where((r) => r.method == 'PUT').toList();
       expect(writes, hasLength(1));
       expect(writes.single.path, '/admin/users/5/permissions');
       expect(writes.single.data, {

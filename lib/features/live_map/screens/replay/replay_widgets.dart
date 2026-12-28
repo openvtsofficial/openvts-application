@@ -42,217 +42,356 @@ class _ReplayEndpointMarker extends StatelessWidget {
   }
 }
 
-class _ReplayStopMarkerWidget extends StatelessWidget {
-  const _ReplayStopMarkerWidget({
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final foreground = isSelected ? scheme.surface : scheme.onSurfaceVariant;
-    final innerFill = isSelected ? scheme.onSurface : Colors.white;
-    final borderColor = isSelected ? scheme.onSurface : const Color(0xFFC0CBD3);
-
-    return Semantics(
-      button: true,
-      label: context.mobileText('Stoppage marker'),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Center(
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: isDark ? scheme.surface : const Color(0xFFF7F7F8),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isSelected
-                      ? scheme.onSurface
-                      : isDark
-                          ? scheme.outlineVariant
-                          : Colors.white,
-                  width: 2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
-                    blurRadius: 9,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Center(
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: innerFill,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: borderColor),
-                  ),
-                  child: Icon(Icons.pause_rounded, size: 12, color: foreground),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+String _stopTitle(BuildContext context, SuperadminReplayStopMarker visit) {
+  final type = visit.isIdle
+      ? context.widgetL10n.fleetIdle
+      : context.widgetL10n.routeBuilderWaypoint;
+  return '$type #${visit.number}';
 }
 
-class _ReplayStopPopup extends StatelessWidget {
-  const _ReplayStopPopup({required this.stop, required this.onClose});
+typedef _StopLayout = ({
+  ReplayStopLocation location,
+  Offset anchor,
+  Rect target
+});
 
-  final SuperadminReplayStopMarker stop;
-  final VoidCallback onClose;
+/// Move only the numbered heads of nearby pins. Lines remain anchored to the
+/// recorded positions. Use local screen cells instead of comparing every pair.
+class _ReplayStopLayer extends StatelessWidget {
+  const _ReplayStopLayer(
+      {required this.stops,
+      required this.onTap,
+      this.history = false,
+      this.selectedNumber});
+  final bool history;
+  final int? selectedNumber;
+  final List<ReplayStopLocation> stops;
+  final ValueChanged<ReplayStopLocation> onTap;
 
   @override
   Widget build(BuildContext context) {
-    final latLngText =
-        '${stop.latitude.toStringAsFixed(4)}, ${stop.longitude.toStringAsFixed(4)}';
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final map = MapCamera.of(context);
+    final viewport = Rect.fromLTWH(0, 0, map.size.x, map.size.y);
+    final visible = viewport.inflate(48);
+    final safe = MediaQuery.paddingOf(context).deflateRect(viewport);
+    final toolbar =
+        _MapToolLayout(safe.height, replay: !history, history: history)
+            .playbackBounds(safe);
+    final origin = map.pixelOrigin;
+    final occupied = <(int, int), List<Rect>>{};
+    final pins = <_StopLayout>[];
 
-    return SizedBox(
-      width: 220,
+    // Non-overlapping rects bound each bucket. The search has a fixed radius
+    // even for thousands of visits at a depot.
+    bool reserve(Rect target) {
+      if (toolbar.overlaps(target)) return false;
+      final x = (target.center.dx / 112).floor();
+      final y = (target.center.dy / 48).floor();
+      for (var col = x - 1; col <= x + 1; col++) {
+        for (var row = y - 1; row <= y + 1; row++) {
+          final nearby = occupied[(col, row)];
+          if (nearby != null && nearby.any(target.overlaps)) return false;
+        }
+      }
+      (occupied[(x, y)] ??= []).add(target);
+      return true;
+    }
+
+    for (final location in stops) {
+      final projected = map.project(
+              LatLng(location.first.latitude, location.first.longitude)) -
+          origin;
+      final anchor = Offset(projected.x, projected.y);
+      if (!visible.contains(anchor)) continue;
+      final width = math.max(48.0, location.label.length * 9.0 + 18);
+      final shift = width + 4;
+      Rect box(double dx, double dy) => Rect.fromCenter(
+          center: anchor + Offset(dx, dy), width: width, height: 48);
+      final standard = box(0, history ? -42 : -32);
+      var target = standard;
+      if (!reserve(standard)) {
+        // When the nearby space is full, retain the first accessible
+        // alternative instead of falling back underneath the toolbar.
+        final blocked = toolbar.overlaps(standard);
+        Rect? fallback;
+        // Check the closest positions first, then a second ring for
+        // dense stops. Only construct boxes until we find a free spot.
+        const offsets = <(int, double)>[
+          (-1, -24),
+          (1, -24),
+          (0, 34),
+          (-1, 28),
+          (1, 28),
+          (0, -82),
+          (-1, -76),
+          (1, -76),
+          (0, 82),
+          (-1, 82),
+          (1, 82),
+          (-2, -24),
+          (2, -24),
+          (-2, 28),
+          (2, 28),
+          (0, -134),
+          (-1, -134),
+          (1, -134),
+          (-2, -76),
+          (2, -76),
+          (-2, 82),
+          (2, 82),
+          (-2, -134),
+          (2, -134),
+        ];
+        for (final (column, dy) in offsets) {
+          final alternative = box(column * shift, dy);
+          if (alternative.left < 0 ||
+              alternative.right > viewport.right ||
+              alternative.top < 0 ||
+              alternative.bottom > viewport.bottom) {
+            continue;
+          }
+          if (toolbar.overlaps(alternative)) continue;
+          if (blocked) fallback ??= alternative;
+          if (reserve(alternative)) {
+            target = alternative;
+            break;
+          }
+        }
+        if (blocked && target == standard && fallback != null) {
+          target = fallback;
+        }
+      }
+      pins.add((location: location, anchor: anchor, target: target));
+    }
+    if (selectedNumber != null) {
+      final index =
+          pins.indexWhere((pin) => pin.location.first.number == selectedNumber);
+      if (index >= 0) pins.add(pins.removeAt(index));
+    }
+    return MobileLayerTransformer(
       child: Stack(
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: isDark ? scheme.surface : Colors.white,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isDark ? scheme.outlineVariant : const Color(0xFFE5E7EB),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.14),
-                  blurRadius: 14,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+          Positioned.fill(
+              child: IgnorePointer(
+                  child: CustomPaint(
+                      painter:
+                          _StopLines(pins, Theme.of(context).colorScheme)))),
+          for (final pin in pins)
+            Positioned.fromRect(
+              key: ValueKey(pin.location.first.number),
+              rect: pin.target,
+              child: _ReplayStopPin(
+                  location: pin.location,
+                  history: history,
+                  selected: pin.location.first.number == selectedNumber,
+                  onTap: () => onTap(pin.location)),
             ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 30, 9),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.mobileText('Stoppage'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: scheme.onSurface,
-                      height: 1.1,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  _ReplayStopPopupRow(
-                    label: context.mobileText('Duration'),
-                    value: _formatReplayStopDuration(stop.duration),
-                  ),
-                  const SizedBox(height: 3),
-                  _ReplayStopPopupRow(
-                    label: context.mobileText('Start'),
-                    value: _formatReplayControlTime(stop.startTime),
-                  ),
-                  const SizedBox(height: 3),
-                  _ReplayStopPopupRow(
-                    label: context.mobileText('End'),
-                    value: _formatReplayControlTime(stop.endTime),
-                  ),
-                  const SizedBox(height: 3),
-                  _ReplayStopPopupRow(
-                    label: context.mobileText('Lat/Lng'),
-                    value: latLngText,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            top: 3,
-            right: 3,
-            child: SizedBox(
-              width: 24,
-              height: 24,
-              child: IconButton(
-                onPressed: onClose,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 24,
-                  height: 24,
-                ),
-                icon: Icon(
-                  Icons.close_rounded,
-                  size: 15,
-                  color: scheme.onSurfaceVariant,
-                ),
-                tooltip: context.mobileText('Close'),
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
 }
 
-class _ReplayStopPopupRow extends StatelessWidget {
-  const _ReplayStopPopupRow({required this.label, required this.value});
+class _StopLines extends CustomPainter {
+  const _StopLines(this.pins, this.scheme);
+  final List<_StopLayout> pins;
+  final ColorScheme scheme;
 
-  final String label;
-  final String value;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()..strokeCap = StrokeCap.round;
+    for (final pin in pins) {
+      canvas.drawLine(
+          pin.anchor,
+          pin.target.center,
+          line
+            ..color = scheme.surface
+            ..strokeWidth = 5);
+      canvas.drawLine(
+          pin.anchor,
+          pin.target.center,
+          line
+            ..color = scheme.onSurface
+            ..strokeWidth = 2.5);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StopLines previous) =>
+      previous.pins != pins || previous.scheme != scheme;
+}
+
+class _ReplayStopPin extends StatelessWidget {
+  const _ReplayStopPin(
+      {required this.location,
+      required this.onTap,
+      required this.history,
+      required this.selected});
+  final bool history;
+  final bool selected;
+
+  final ReplayStopLocation location;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final extra = location.visits.length - 1;
+    return Semantics(
+      button: true,
+      label:
+          '${_stopTitle(context, location.first)}${extra > 0 ? ' +$extra' : ''}',
+      child: GestureDetector(
+        key: ValueKey(
+            '${history ? 'history' : 'replay'}-stop-${location.first.number}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ExcludeSemantics(
+          child: Center(
+            child: Container(
+              height: 32,
+              constraints: const BoxConstraints(minWidth: 32),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: selected ? scheme.surface : scheme.onSurface,
+                border: Border.all(
+                    color: selected ? scheme.onSurface : scheme.surface,
+                    width: selected ? 3 : 2),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                      color: scheme.shadow.withValues(alpha: .2),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2))
+                ],
+              ),
+              child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(location.label,
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                          color: selected ? scheme.onSurface : scheme.surface,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800))),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 52,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurfaceVariant,
-              height: 1.15,
+class _ReplayStopDetails extends ConsumerWidget {
+  const _ReplayStopDetails({required this.location, required this.imei});
+
+  final ReplayStopLocation location;
+  final String imei;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final visits = location.visits;
+    final lat = location.first.latitude, lng = location.first.longitude;
+    final address =
+        ref.watch(replayStopAddressProvider(imei, lat, lng)).valueOrNull;
+    final dates = ref.watch(appDateFormatterProvider);
+    final multiple = visits.length > 1;
+    return SafeArea(
+      top: false,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 6, 4),
+          child: Row(children: [
+            Expanded(
+                child: Text(
+                    multiple
+                        ? '${context.mobileText('Stops')} · ${visits.length}'
+                        : _stopTitle(context, location.first),
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700))),
+            IconButton(
+              key: const ValueKey('replay-stop-close'),
+              tooltip: context.widgetL10n.close,
+              icon: const Icon(Icons.close_rounded, size: 20),
+              style: IconButton.styleFrom(minimumSize: const Size.square(48)),
+              onPressed: () => Navigator.of(context).pop(),
             ),
+          ]),
+        ),
+        const Divider(height: 1),
+        Flexible(
+          child: ListView.builder(
+            shrinkWrap: true,
+            primary: false,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+            itemCount: visits.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Row(children: [
+                  Expanded(
+                      child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (address != null && address.trim().isNotEmpty)
+                        Text(address,
+                            style: theme.textTheme.bodyMedium
+                                ?.copyWith(fontWeight: FontWeight.w600)),
+                      Text(
+                          '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}',
+                          textDirection: TextDirection.ltr,
+                          style: theme.textTheme.bodySmall),
+                    ],
+                  )),
+                  IconButton(
+                      tooltip:
+                          '${context.mobileText('Navigate')} · Google Maps',
+                      onPressed: () =>
+                          _openVehicleNavigation(context, lat, lng),
+                      icon: const Icon(Icons.near_me_outlined, size: 21)),
+                ]);
+              }
+              final visit = visits[index - 1];
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Divider(height: 18),
+                    Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                              multiple
+                                  ? _stopTitle(context, visit)
+                                  : context.mobileText('Duration'),
+                              style: theme.textTheme.titleSmall),
+                          Text(_formatReplayStopDuration(visit.duration),
+                              style: theme.textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700)),
+                        ]),
+                    for (final pair in [
+                      (context.mobileText('From'), visit.startTime),
+                      (context.mobileText('To'), visit.endTime)
+                    ])
+                      Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              spacing: 12,
+                              children: [
+                                Text(pair.$1, style: theme.textTheme.bodySmall),
+                                Text(
+                                    pair.$2 == null
+                                        ? '—'
+                                        : dates.formatDateTimeWithSeconds(
+                                            pair.$2!),
+                                    style: theme.textTheme.bodyMedium),
+                              ])),
+                  ]);
+            },
           ),
         ),
-        const SizedBox(width: 5),
-        Expanded(
-          child: Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              color: scheme.onSurface,
-              height: 1.15,
-            ),
-          ),
-        ),
-      ],
+      ]),
     );
   }
 }
@@ -662,6 +801,7 @@ class _ReplayMiniSpeedometerPainter extends CustomPainter {
 
 class _ReplayControlDrawer extends StatelessWidget {
   const _ReplayControlDrawer({
+    required this.surfaceKey,
     required this.points,
     required this.index,
     required this.isPlaying,
@@ -674,6 +814,7 @@ class _ReplayControlDrawer extends StatelessWidget {
     required this.onClear,
   });
 
+  final GlobalKey surfaceKey;
   final List<SuperadminReplayPoint> points;
   final int index;
   final bool isPlaying;
@@ -705,6 +846,7 @@ class _ReplayControlDrawer extends StatelessWidget {
         child: Align(
           alignment: Alignment.bottomCenter,
           child: DecoratedBox(
+            key: surfaceKey,
             decoration: BoxDecoration(
               color: isDark ? scheme.surface : Colors.white,
               borderRadius: const BorderRadius.vertical(

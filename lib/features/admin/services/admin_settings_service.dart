@@ -6,6 +6,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/api_options.dart';
+import '../../../shared/utils/localization_patch.dart';
 import '../models/admin_settings_model.dart';
 
 class AdminSettingsService {
@@ -325,10 +326,16 @@ class AdminSettingsService {
     return AdminLocalizationSettings.fromJson(response.data);
   }
 
-  Future<void> updateLocalization(AdminLocalizationSettings request) async {
+  Future<void> updateLocalization(
+    AdminLocalizationSettings request, {
+    AdminLocalizationSettings? previous,
+  }) async {
+    final patch =
+        changedLocalizationFields(request.toJson(), previous?.toJson());
+    if (patch.isEmpty) return;
     await _apiClient.patch<void>(
       ApiEndpoints.admin.localization,
-      data: request.toJson(),
+      data: patch,
       options: _mutationOptions,
       parser: (_) {},
     );

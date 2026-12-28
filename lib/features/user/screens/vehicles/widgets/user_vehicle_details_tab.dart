@@ -7,9 +7,11 @@ import '../../../../../core/theme/open_vts_spacing.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
 import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
+import '../../../../../shared/models/vehicle_camera.dart';
 import '../../../../../shared/widgets/open_vts_bottom_sheet.dart';
 import '../../../../../shared/widgets/open_vts_button.dart';
 import '../../../../../shared/widgets/open_vts_card.dart';
+import '../../../../live_map/screens/live_video_screen.dart';
 import '../../../controllers/user_vehicle_details_controller.dart';
 import '../../../models/user_vehicle_model.dart';
 import '../../../models/user_vehicle_state.dart';
@@ -18,11 +20,8 @@ import 'user_vehicle_edit_sheet.dart';
 class UserVehicleDetailsTabView extends ConsumerWidget {
   const UserVehicleDetailsTabView({required this.provider, super.key});
 
-  final AutoDisposeStateNotifierProvider<
-    UserVehicleDetailsController,
-    UserVehicleDetailsState
-  >
-  provider;
+  final AutoDisposeStateNotifierProvider<UserVehicleDetailsController,
+      UserVehicleDetailsState> provider;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,6 +41,10 @@ class UserVehicleDetailsTabView extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!vehicle.isLicenseBlocked)
+          VehicleCameras(
+              vehicleId: vehicle.id,
+              channels: VehicleCamera.parse(vehicle.vehicleMeta, vehicle.imei)),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: _CompactActionButton(
@@ -125,7 +128,9 @@ class UserVehicleDetailsTabView extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: OpenVtsSpacing.sm),
-        _MetadataCard(meta: vehicle.vehicleMeta),
+        _MetadataCard(
+            meta: Map<String, dynamic>.from(vehicle.vehicleMeta)
+              ..removeWhere((k, _) => isCameraField(k))),
         const SizedBox(height: OpenVtsSpacing.sm),
         _InfoCard(
           title: context.mobileText('Device Summary'),

@@ -100,7 +100,7 @@ void main() {
       expect(service.savedFeatures, contains('workflow'));
       expect(service.savedFeatures, contains('maps'));
       expect(service.savedFeatures, contains('dashboard'));
-      expect(service.savedReports, ['logs']);
+      expect(service.savedReports, ['r08']);
       expect(tester.takeException(), isNull);
     },
   );
@@ -188,10 +188,10 @@ class _Permissions extends UserSubUserService {
       for (final key in MobileAccess.userFeatures) key: key != 'maps',
     },
     'availableReports': {
-      for (final key in MobileAccess.userReports) key: key != 'logs',
+      for (final key in MobileAccess.userReports) key: key != 'r08',
     },
     'disabledFeatures': ['maps', 'workflow'],
-    'disabledReports': ['logs'],
+    'disabledReports': ['r08'],
   };
   @override
   Future<Map<String, dynamic>> fetchPermissions(String id) async => payload;
@@ -213,17 +213,17 @@ class _Permissions extends UserSubUserService {
 
 class _Auth extends StateNotifier<AuthState> implements AuthController {
   _Auth()
-    : super(
-        const AuthState.authenticated(
-          CurrentUser(
-            id: '11',
-            name: 'User manager',
-            email: '',
-            role: UserRole.user,
-            access: MobileAccess(loaded: true, features: {'accounts': true}),
+      : super(
+          const AuthState.authenticated(
+            CurrentUser(
+              id: '11',
+              name: 'User manager',
+              email: '',
+              role: UserRole.user,
+              access: MobileAccess(loaded: true, features: {'accounts': true}),
+            ),
           ),
-        ),
-      );
+        );
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

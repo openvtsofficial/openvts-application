@@ -80,6 +80,7 @@ class UserDashboardService {
     return _getWithCacheAndDedup<UserDashboardUsageLast7Days>(
       cacheKey: _cacheKey(_overviewCachePrefix, <String, dynamic>{
         'resource': 'usage_last_7_days',
+        'tzOffset': _dashboardOffset(),
         'vehicleId': normalizedVehicleId ?? 'all',
       }),
       ttl: _overviewCacheTtl,
@@ -87,7 +88,10 @@ class UserDashboardService {
       request: () async {
         final response = await _apiClient.get<UserDashboardUsageLast7Days>(
           ApiEndpoints.user.dashboardUsageLast7Days,
-          queryParameters: _query({'vehicleId': normalizedVehicleId}),
+          queryParameters: _query({
+            'vehicleId': normalizedVehicleId,
+            'tzOffset': _dashboardOffset()
+          }),
           parser: UserDashboardUsageLast7Days.fromJson,
         );
         return response.data;
@@ -107,6 +111,7 @@ class UserDashboardService {
     return _getWithCacheAndDedup<UserDashboardWeeklyComparison>(
       cacheKey: _cacheKey(_overviewCachePrefix, <String, dynamic>{
         'resource': 'weekly_comparison',
+        'tzOffset': _dashboardOffset(),
         'vehicleId': normalizedVehicleId ?? 'all',
       }),
       ttl: _overviewCacheTtl,
@@ -114,7 +119,10 @@ class UserDashboardService {
       request: () async {
         final response = await _apiClient.get<UserDashboardWeeklyComparison>(
           ApiEndpoints.user.dashboardWeeklyComparison,
-          queryParameters: _query({'vehicleId': normalizedVehicleId}),
+          queryParameters: _query({
+            'vehicleId': normalizedVehicleId,
+            'tzOffset': _dashboardOffset()
+          }),
           parser: UserDashboardWeeklyComparison.fromJson,
         );
         return response.data;
@@ -198,8 +206,8 @@ class UserDashboardService {
       return _mockTopPerformingAssets(from: from, to: to, limit: limit);
     }
 
-    final normalizedFrom = from.toIso8601String();
-    final normalizedTo = to.toIso8601String();
+    final normalizedFrom = from.toUtc().toIso8601String();
+    final normalizedTo = to.toUtc().toIso8601String();
     return _getWithCacheAndDedup<UserDashboardTopAssets>(
       cacheKey: _cacheKey(_overviewCachePrefix, <String, dynamic>{
         'resource': 'top_assets',
@@ -240,9 +248,10 @@ class UserDashboardService {
     final response = await _apiClient.get<UserDashboardDayNightComparison>(
       ApiEndpoints.user.dashboardDayNightComparison,
       queryParameters: _query({
+        'tzOffset': _dashboardOffset(),
         'vehicleId': vehicleId,
-        'from': from.toIso8601String(),
-        'to': to.toIso8601String(),
+        'from': from.toUtc().toIso8601String(),
+        'to': to.toUtc().toIso8601String(),
       }),
       parser: UserDashboardDayNightComparison.fromJson,
     );
@@ -307,8 +316,8 @@ class UserDashboardService {
         sensorId: sensorId,
       ),
       queryParameters: _query({
-        'from': from.toIso8601String(),
-        'to': to.toIso8601String(),
+        'from': from.toUtc().toIso8601String(),
+        'to': to.toUtc().toIso8601String(),
         'maxPoints': maxPoints,
       }),
       parser: UserDashboardSensorHistory.fromJson,
@@ -370,6 +379,14 @@ class UserDashboardService {
       parser: UserDashboardSendCommandResult.fromJson,
     );
     return response.data;
+  }
+
+  // Use the same local day boundaries as the handheld dashboard.
+  String _dashboardOffset() {
+    final offset = DateTime.now().timeZoneOffset.inMinutes;
+    final hours = (offset.abs() ~/ 60).toString().padLeft(2, '0');
+    final minutes = (offset.abs() % 60).toString().padLeft(2, '0');
+    return "${offset < 0 ? '-' : '+'}$hours:$minutes";
   }
 
   Map<String, dynamic> _query(Map<String, dynamic> values) {

@@ -10,11 +10,13 @@ class RoutePaths {
   static const superadminHome = '/superadmin';
   static const superadminDashboard = '/superadmin/dashboard';
   static const superadminMap = '/superadmin/map';
+  static const superadminList = '/superadmin/list';
   static const superadminVehicleTracking = '/superadmin/map/vehicle/:vehicleId';
   static String superadminVehicleTrackingPath(
     String vehicleId, {
     String? imei,
-  }) => _vehicleTrackingPath('superadmin', vehicleId, imei: imei);
+  }) =>
+      _vehicleTrackingPath('superadmin', vehicleId, imei: imei);
   static const superadminVehicles = '/superadmin/vehicles';
   static const superadminAdministrators = '/superadmin/administrators';
   static const superadminAdministratorCreate = '/superadmin/create-admin';
@@ -30,7 +32,6 @@ class RoutePaths {
   static const superadminPayments = '/superadmin/payments';
   static const superadminDevices = '/superadmin/devices';
   static const superadminNotifications = '/superadmin/notifications';
-  static const superadminReports = '/superadmin/reports';
   static const superadminProfile = '/superadmin/profile';
   static const superadminSettings = '/superadmin/settings';
   static const superadminSecurity = '/superadmin/security';
@@ -38,6 +39,7 @@ class RoutePaths {
   static const adminHome = '/admin';
   static const adminDashboard = '/admin/dashboard';
   static const adminMap = '/admin/map';
+  static const adminList = '/admin/list';
   static const adminVehicleTracking = '/admin/map/vehicle/:vehicleId';
   static String adminVehicleTrackingPath(String vehicleId, {String? imei}) =>
       _vehicleTrackingPath('admin', vehicleId, imei: imei);
@@ -66,7 +68,6 @@ class RoutePaths {
   static const adminCalendar = '/admin/calendar';
   static const adminLogs = '/admin/logs';
   static const adminPlans = '/admin/plans';
-  static const adminReports = '/admin/reports';
   static const adminProfile = '/admin/profile';
   static const adminSettings = '/admin/settings';
   static const adminTransactions = '/admin/transactions';
@@ -75,6 +76,7 @@ class RoutePaths {
   static const userHome = '/user';
   static const userDashboard = '/user/dashboard';
   static const userMap = '/user/map';
+  static const userList = '/user/list';
   static const userVehicleTracking = '/user/map/vehicle/:vehicleId';
   static String userVehicleTrackingPath(String vehicleId, {String? imei}) =>
       _vehicleTrackingPath('user', vehicleId, imei: imei);
@@ -142,10 +144,10 @@ class RoutePaths {
     String role,
     String vehicleId, {
     String? imei,
-  }) => Uri(
-    pathSegments: ['', role, 'map', 'vehicle', vehicleId.trim()],
-    queryParameters: imei?.trim().isNotEmpty == true
-        ? {'imei': imei!.trim()}
-        : null,
-  ).toString();
+  }) =>
+      Uri(
+        pathSegments: ['', role, 'map', 'vehicle', vehicleId.trim()],
+        queryParameters:
+            imei?.trim().isNotEmpty == true ? {'imei': imei!.trim()} : null,
+      ).toString();
 }

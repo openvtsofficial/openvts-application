@@ -191,9 +191,9 @@ class _AdminVehicleLogsTabState extends ConsumerState<AdminVehicleLogsTab> {
   }
 
   Widget _line(String label, String value) => Padding(
-    padding: const EdgeInsets.only(bottom: 4),
-    child: Text('$label: $value'),
-  );
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text('$label: $value'),
+      );
 
   String _json(Object? value) {
     if (value == null) return '{}';
@@ -214,11 +214,11 @@ class _AdminVehicleLogsTabState extends ConsumerState<AdminVehicleLogsTab> {
   String _bool(bool? value) => value == null ? '-' : (value ? 'ON' : 'OFF');
 
   String _fmtDate(DateTime value) =>
-      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+      const DateTimeFormatter().formatDate(value);
 
   String _fmtDateTime(DateTime? value) {
     if (value == null) return '-';
-    return value.toIso8601String();
+    return const DateTimeFormatter().formatDateTimeWithSeconds(value);
   }
 }
 
@@ -254,9 +254,9 @@ class _LogCard extends ConsumerWidget {
                     Text(
                       context.mobileText('Telemetry Log'),
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
-                      ),
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                          ),
                     ),
                     if (log.packetType.trim().isNotEmpty) ...[
                       const SizedBox(height: 2),
@@ -428,17 +428,15 @@ class _StatusChip extends StatelessWidget {
           Icon(
             isActive ? Icons.check_circle_rounded : Icons.cancel_rounded,
             size: 12,
-            color: isActive
-                ? OpenVtsColors.success
-                : OpenVtsColors.textTertiary,
+            color:
+                isActive ? OpenVtsColors.success : OpenVtsColors.textTertiary,
           ),
           const SizedBox(width: 4),
           Text(
             label,
             style: OpenVtsTypography.meta.copyWith(
-              color: isActive
-                  ? OpenVtsColors.success
-                  : OpenVtsColors.textTertiary,
+              color:
+                  isActive ? OpenVtsColors.success : OpenVtsColors.textTertiary,
               fontSize: 10,
               fontWeight: FontWeight.w600,
             ),

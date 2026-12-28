@@ -34,16 +34,6 @@ const _reviewed = <String, Map<String, int>>{
       {'preset.label': 1},
   'lib/features/user/screens/dashboard/widgets/user_recent_alerts_widget.dart':
       {'severity.label': 2},
-  // KPI labels and catalog fields are static UI descriptors. Their values stay raw.
-  'lib/features/user/screens/reports/widgets/user_report_kpi_row.dart': {
-    'kpi.label': 1,
-  },
-  'lib/features/user/screens/reports/user_reports_catalog_screen.dart': {
-    'e.title': 1,
-    'e.description': 1,
-    'entry.title': 1,
-    'entry.description': 1,
-  },
   'lib/features/user/screens/operations/user_operations_screen.dart': {
     "switch (_tab) {'recurring' => 'Recurring', 'drivers' => 'Drivers', _ => 'Trips'}":
         1,
@@ -64,24 +54,6 @@ const _reviewed = <String, Map<String, int>>{
   'lib/features/user/screens/dashboard/widgets/user_dashboard_widget_card.dart':
       {
     'failure.message': 1,
-  },
-  // Report errors are fixed app messages selected by ErrorMapper. The timezone
-  // failure is also authored by the app; API free text never enters this path.
-  'lib/features/user/screens/reports/widgets/user_report_state_views.dart': {
-    'message': 1,
-  },
-  'lib/features/user/screens/reports/widgets/user_report_result_toolbar.dart': {
-    'message': 1,
-  },
-  'lib/features/user/screens/reports/user_report_workspace_screen.dart': {
-    'state.optionsError!': 1,
-  },
-  'lib/features/user/screens/reports/widgets/filters/user_report_filters.dart':
-      {
-    'sensorLoadError!': 1,
-  },
-  'lib/features/user/screens/reports/user_reports_screen.dart': {
-    'ErrorMapper.from(error).message': 1,
   },
   // Only predefined categories enter the adapter; custom category text stays raw.
   'lib/features/user/screens/landmarks/pois/user_poi_constants.dart': {

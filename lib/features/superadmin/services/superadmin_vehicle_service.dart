@@ -9,6 +9,7 @@ import '../../../core/api/api_endpoints.dart';
 import '../../../core/api/api_options.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/utils/telemetry_timestamp.dart';
+import '../../../shared/models/vehicle_camera.dart';
 import '../../../shared/models/vehicle_summary.dart';
 import '../../../shared/utils/live_vehicle_presentation.dart';
 import '../../notifications/models/app_notification.dart';
@@ -607,6 +608,55 @@ class SuperadminVehicleService {
     return _parseVehicleDetails(json);
   }
 
+  /// Older map deployments attach DeviceStatus to the authorized details
+  /// response, outside the GPS payload.
+  VehicleSummary? _parseMapMotionSnapshot(Map<String, dynamic> source) {
+    final record = _asMap(source['vehicle']);
+    final row = record.isEmpty ? source : record;
+    final id = (row['vehicleId'] ?? row['id'])?.toString().trim() ?? '';
+    final imei = row['imei']?.toString().trim() ?? '';
+    if (id.isEmpty ||
+        imei.isEmpty ||
+        row['isActive'] == false ||
+        row['canViewLive'] == false ||
+        row['licenseBlocked'] == true ||
+        row['isLicenseBlocked'] == true ||
+        row['serviceBlocked'] == true ||
+        _asMap(row['service'])['liveAllowed'] == false) {
+      return null;
+    }
+    final telemetry = _asMap(source['telemetry']);
+    final device = _asMap(source['deviceStatus'] ?? source['_deviceStatus']);
+    for (final item in [device, telemetry]) {
+      if (item['imei'] != null && item['imei'].toString().trim() != imei ||
+          item['vehicleId'] != null && item['vehicleId'].toString() != id) {
+        return null;
+      }
+    }
+    final evidence = device['motionStateSince'] != null ||
+            device['pendingMotionStateSince'] != null
+        ? device
+        : telemetry;
+    if (evidence['motionStateSince'] == null &&
+        evidence['pendingMotionStateSince'] == null) {
+      return null;
+    }
+    final result = _vehicleSummaryFromJson({
+      'id': id,
+      'imei': imei,
+      'bindingVersion': row['bindingVersion'] ?? row['deviceBindingVersion'],
+      'serverTime': telemetry['serverTime'] ?? source['lastUpdatedAt'],
+      '_deviceStatus': evidence,
+    }, requireCoordinates: false);
+    final earliest = _firstDate(row, const ['deviceBoundAt', 'createdAt']);
+    if (earliest != null &&
+        (result?.motionStateSince?.isBefore(earliest) == true ||
+            result?.pendingMotionStateSince?.isBefore(earliest) == true)) {
+      return null;
+    }
+    return result;
+  }
+
   SuperadminVehicleLogPage parseVehicleLogsPayload(dynamic json) {
     return SuperadminVehicleLogPage.fromJson(json);
   }
@@ -925,6 +975,13 @@ class SuperadminVehicleService {
     List<Map<String, dynamic>> summaryMaps,
   ) {
     return SuperadminVehicleHistoryAnalytics(
+      source: summaryMaps
+          .map((m) => _asMap(m["analytics"]))
+          .firstWhere((m) => m.isNotEmpty, orElse: () => const {}),
+      provisional: summaryMaps
+          .any((m) => _asMap(m['qualification'])['status'] == 'PROVISIONAL'),
+      sampledDuration:
+          summaryMaps.any((m) => m['durationSource'] == 'sampled_estimate'),
       totalDistanceKm: _firstDoubleByKeyPriority(summaryMaps, const [
         'totalDistanceKm',
         'total_distance_km',
@@ -1357,6 +1414,7 @@ class SuperadminVehicleService {
     }
 
     return SuperadminVehicleHistorySegment(
+      breakBefore: source['breakBefore'] == true,
       id: id,
       type: type,
       rawType: rawType,
@@ -1966,6 +2024,12 @@ class SuperadminVehicleService {
     }
 
     return SuperadminVehicleHistoryPoint(
+      eventTime: _firstDateInMaps(candidateMaps, const ['eventTime']),
+      protocol: source['protocol']?.toString(),
+      packetType: source['packetType']?.toString(),
+      valid: source['valid'] is bool ? source['valid'] as bool : null,
+      satellites: _firstIntByKeyPriority(candidateMaps, const ['satellites']),
+      breakBefore: source['breakBefore'] == true,
       serverTime: serverTime,
       deviceTime: deviceTime,
       latitude: coordinates?.latitude,
@@ -2391,7 +2455,7 @@ class SuperadminVehicleService {
       _asMap(json['_deviceStatus']),
       _asMap(json['deviceStatus']),
       _asMap(json['device_status']),
-      ...candidateMaps,
+      ...telemetryMaps,
     ];
     final coordinates = _firstCoordinatesInMaps(telemetryMaps);
     final gpsValid = _firstBoolByKeyPriority(telemetryMaps, const [
@@ -2524,6 +2588,21 @@ class SuperadminVehicleService {
       hasValidLocation:
           hasUsableFix && licenseBlocked != true && !serviceBlocked,
       locationServerTime: hasUsableFix ? receiveTime : null,
+      positionDeviceTime: hasUsableFix
+          ? _firstDateByKeyPriority(telemetryMaps, const [
+              'positionDeviceTime',
+              'deviceTime',
+              'device_time',
+              'gpsTime',
+            ])
+          : null,
+      positionBreakBefore: _firstBoolByKeyPriority(telemetryMaps, const [
+            'positionBreakBefore',
+            'breakBefore',
+          ]) ==
+          true,
+      bindingVersion:
+          _firstIntByKeyPriority(candidateMaps, const ['bindingVersion']),
       // Only server receive time drives live freshness. A GPS time or heartbeat
       // must not keep an otherwise silent vehicle moving on the map.
       updatedAt: _firstDateByKeyPriority(telemetryMaps, const [
@@ -2558,6 +2637,18 @@ class SuperadminVehicleService {
       motionStateSince: _firstDateInMaps(deviceStatusMaps, const [
         'motionStateSince',
         'motion_state_since',
+      ]),
+      motionStateSinceIsMinimum: _firstBoolByKeyPriority(
+            deviceStatusMaps,
+            const [
+              'motionStateSinceIsMinimum',
+              'motion_state_since_is_minimum'
+            ],
+          ) ??
+          false,
+      motionStateObservedThrough: _firstDateInMaps(deviceStatusMaps, const [
+        'motionStateObservedThrough',
+        'motion_state_observed_through',
       ]),
       pendingMotionState: _firstStringInMaps(deviceStatusMaps, const [
             'pendingMotionState',
@@ -2906,7 +2997,12 @@ class SuperadminVehicleService {
     final candidateMaps = _candidateVehicleMaps(source);
     final coordinates = _extractCoordinates(source);
 
+    final record = _asMap(source['vehicle']);
+    final cameraRecord = record.isEmpty ? source : record;
     return SuperadminVehicleDetails(
+      motionSnapshot: _parseMapMotionSnapshot(source),
+      cameras: VehicleCamera.parse(
+          cameraRecord['vehicleMeta'], cameraRecord['imei']?.toString() ?? ''),
       imei: _firstStringInMaps(candidateMaps, const [
             'imei',
             'deviceImei',
@@ -3673,7 +3769,9 @@ class SuperadminVehicleDetails {
     required this.latitude,
     required this.longitude,
     required this.sections,
+    this.cameras = const [],
     this.deviceTypeId,
+    this.motionSnapshot,
   });
 
   const SuperadminVehicleDetails.empty({this.imei = ''})
@@ -3686,6 +3784,8 @@ class SuperadminVehicleDetails {
         latitude = null,
         longitude = null,
         sections = const <SuperadminVehicleDetailsSection>[],
+        cameras = const [],
+        motionSnapshot = null,
         deviceTypeId = null;
 
   final String imei;
@@ -3698,6 +3798,8 @@ class SuperadminVehicleDetails {
   final double? latitude;
   final double? longitude;
   final List<SuperadminVehicleDetailsSection> sections;
+  final List<VehicleCamera> cameras;
+  final VehicleSummary? motionSnapshot;
   final int? deviceTypeId;
 
   bool get hasCoordinates => latitude != null && longitude != null;

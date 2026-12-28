@@ -47,161 +47,67 @@ class LoginScreen extends ConsumerWidget {
 
     final authState = ref.watch(authControllerProvider);
     final isLoading = authState.status == AuthStatus.loading;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          color:
-              isDark ? OpenVtsColors.darkBackground : OpenVtsColors.background,
-        ),
-        child: Stack(
-          children: [
-            if (!isDark)
-              Positioned.fill(
-                child: OpenVtsMonochromeImage(
-                    child: Image.asset(
-                  'assets/images/background-full.png',
-                  fit: BoxFit.cover,
-                  alignment: Alignment.topCenter,
-                  opacity: const AlwaysStoppedAnimation<double>(0.75),
-                )),
-              ),
-            if (!isDark)
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: OpenVtsColors.white.withValues(alpha: 0.75),
-                  ),
-                ),
-              ),
-            SafeArea(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(
-                    OpenVtsSpacing.lg,
-                    OpenVtsSpacing.xxl,
-                    OpenVtsSpacing.lg,
-                    OpenVtsSpacing.xxl,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 380),
-                    child: _LoginPanel(
-                      isLoading: isLoading,
-                      errorMessage: authState.errorMessage,
-                      mfaForm: authState.mfaChallenge == null
-                          ? null
-                          : MfaLoginForm(
-                              isLoading: authState.isVerifyingMfa,
-                              onSubmit: ref
-                                  .read(authControllerProvider.notifier)
-                                  .verifyMfa,
-                              onCancel: ref
-                                  .read(authControllerProvider.notifier)
-                                  .cancelMfa,
-                            ),
-                      onSubmit: (identifier, password) {
-                        ref
-                            .read(authControllerProvider.notifier)
-                            .login(identifier: identifier, password: password);
-                      },
-                      onDemo: () {
-                        ref.read(authControllerProvider.notifier).enterDemo();
-                      },
+      backgroundColor: scheme.surface,
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        actions: [
+          IconButton(
+            onPressed: () async {
+              await ref.read(themeModeProvider.notifier).toggle();
+              if (context.mounted) {
+                ref.invalidate(appLocalizationPreferencesProvider);
+              }
+            },
+            tooltip: dark
+                ? context.mobileText('Switch to light mode')
+                : context.mobileText('Switch to dark mode'),
+            icon: Icon(
+                dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+          ),
+          IconButton(
+            tooltip: context.mobileText('Scan server QR code'),
+            onPressed: () => context.push(RoutePaths.apiBaseUrlScanner),
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+          ),
+          const SizedBox(width: 12),
+        ],
+      ),
+      body: SafeArea(
+          child: Center(
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.symmetric(
+              horizontal: MediaQuery.sizeOf(context).width < 360 ? 20 : 28,
+              vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: _LoginPanel(
+              isLoading: isLoading,
+              errorMessage: authState.errorMessage,
+              mfaForm: authState.mfaChallenge == null
+                  ? null
+                  : MfaLoginForm(
+                      isLoading: authState.isVerifyingMfa,
+                      onSubmit:
+                          ref.read(authControllerProvider.notifier).verifyMfa,
+                      onCancel:
+                          ref.read(authControllerProvider.notifier).cancelMfa,
                     ),
-                  ),
-                ),
-              ),
+              onSubmit: (identifier, password) {
+                ref
+                    .read(authControllerProvider.notifier)
+                    .login(identifier: identifier, password: password);
+              },
+              onDemo: () {
+                ref.read(authControllerProvider.notifier).enterDemo();
+              },
             ),
-            SafeArea(
-              child: Align(
-                alignment: Alignment.topRight,
-                child: Padding(
-                  padding: const EdgeInsets.all(OpenVtsSpacing.md),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _ThemeToggleButton(
-                        onPressed: () async {
-                          await ref.read(themeModeProvider.notifier).toggle();
-                          ref.invalidate(appLocalizationPreferencesProvider);
-                        },
-                      ),
-                      const SizedBox(width: OpenVtsSpacing.xs),
-                      _LoginScannerButton(
-                        onPressed: () =>
-                            context.push(RoutePaths.apiBaseUrlScanner),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ThemeToggleButton extends StatelessWidget {
-  const _ThemeToggleButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return IconButton(
-      onPressed: onPressed,
-      tooltip: isDark
-          ? context.mobileText('Switch to light mode')
-          : context.mobileText('Switch to dark mode'),
-      icon: Icon(isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
-      color: isDark ? OpenVtsColors.white : OpenVtsColors.brandInk,
-      style: IconButton.styleFrom(
-        backgroundColor: isDark
-            ? OpenVtsColors.darkSurfaceElevated
-            : OpenVtsColors.white.withValues(alpha: 0.92),
-        fixedSize: const Size(44, 44),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-          side: BorderSide(
-            color: isDark ? OpenVtsColors.darkBorder : OpenVtsColors.border,
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _LoginScannerButton extends StatelessWidget {
-  const _LoginScannerButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return IconButton(
-      onPressed: onPressed,
-      tooltip: context.mobileText('Scan server QR code'),
-      icon: const Icon(Icons.qr_code_scanner_rounded),
-      color: isDark ? OpenVtsColors.white : OpenVtsColors.brandInk,
-      style: IconButton.styleFrom(
-        backgroundColor: isDark
-            ? OpenVtsColors.darkSurfaceElevated
-            : OpenVtsColors.white.withValues(alpha: 0.92),
-        fixedSize: const Size(44, 44),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-          side: BorderSide(
-            color: isDark ? OpenVtsColors.darkBorder : OpenVtsColors.border,
-          ),
-        ),
-      ),
+      )),
     );
   }
 }
@@ -225,72 +131,52 @@ class _LoginPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
-      padding: const EdgeInsets.all(OpenVtsSpacing.xl),
-      decoration: BoxDecoration(
-        color: isDark
-            ? OpenVtsColors.darkSurfaceElevated
-            : OpenVtsColors.white.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(OpenVtsRadius.lg),
-        border: Border.all(
-          color: isDark ? OpenVtsColors.darkBorder : OpenVtsColors.border,
-        ),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: OpenVtsColors.brandInk.withValues(alpha: 0.06),
-                  blurRadius: 28,
-                  offset: const Offset(0, 16),
-                ),
-              ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          OpenVtsMonochromeImage(
-              child: Image.asset(
-            isDark ? 'assets/brand/dark-logo.png' : 'assets/brand/logo.png',
-            height: 52,
-            errorBuilder: (_, __, ___) {
-              return Text(
-                context.mobileText('Open VTS'),
-                style: OpenVtsTypography.titleMedium.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: isDark ? OpenVtsColors.white : null,
-                ),
-              );
-            },
-          )),
-          const SizedBox(height: OpenVtsSpacing.xl),
-          mfaForm ??
-              LoginForm(
-                isLoading: isLoading,
-                onSubmit: onSubmit,
-                onDemo: onDemo,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        OpenVtsMonochromeImage(
+            child: Image.asset(
+          isDark ? 'assets/brand/dark-logo.png' : 'assets/brand/logo.png',
+          height: 62,
+          cacheHeight: 190,
+          errorBuilder: (_, __, ___) {
+            return Text(
+              context.mobileText('Open VTS'),
+              style: OpenVtsTypography.titleMedium.copyWith(
+                fontWeight: FontWeight.w700,
+                color: isDark ? OpenVtsColors.white : null,
               ),
-          if (errorMessage != null) ...[
-            const SizedBox(height: OpenVtsSpacing.md),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(OpenVtsSpacing.sm),
-              decoration: BoxDecoration(
-                color: OpenVtsColors.error.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(OpenVtsRadius.md),
-                border: Border.all(
-                  color: OpenVtsColors.error.withValues(alpha: 0.16),
-                ),
-              ),
-              child: Text(
-                errorMessage!,
-                style: OpenVtsTypography.body.copyWith(
-                  color: OpenVtsColors.error,
-                ),
+            );
+          },
+        )),
+        const SizedBox(height: OpenVtsSpacing.xxl),
+        mfaForm ??
+            LoginForm(
+              isLoading: isLoading,
+              onSubmit: onSubmit,
+              onDemo: onDemo,
+            ),
+        if (errorMessage != null) ...[
+          const SizedBox(height: OpenVtsSpacing.md),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(OpenVtsSpacing.sm),
+            decoration: BoxDecoration(
+              color: OpenVtsColors.error.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(OpenVtsRadius.md),
+              border: Border.all(
+                color: OpenVtsColors.error.withValues(alpha: 0.16),
               ),
             ),
-          ],
+            child: Text(
+              errorMessage!,
+              style: OpenVtsTypography.body.copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          ),
         ],
-      ),
+      ],
     );
   }
 }

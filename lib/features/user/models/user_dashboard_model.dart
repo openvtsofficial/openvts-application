@@ -36,6 +36,8 @@ const Map<String, String> userDashboardWidgetTitles = {
   'send_command': 'Send Command',
   'component_9': 'Day / Night Comparison',
   'day_night_comparison': 'Day / Night Comparison',
+  'component_10': 'Vehicles List',
+  'vehicles_list': 'Vehicles List',
 };
 
 class UserDashboardListItem {
@@ -210,6 +212,7 @@ class UserDashboardLayoutItem {
 
 class UserDashboardFleetStatus {
   const UserDashboardFleetStatus({
+    this.serviceRestricted = 0,
     required this.totalVehicles,
     required this.withDevice,
     required this.noDevice,
@@ -218,6 +221,7 @@ class UserDashboardFleetStatus {
     this.updatedAt,
   });
 
+  final int serviceRestricted;
   final int totalVehicles;
   final int withDevice;
   final int noDevice;
@@ -228,6 +232,9 @@ class UserDashboardFleetStatus {
   factory UserDashboardFleetStatus.fromJson(dynamic json) {
     final source = _asMap(_unwrapResponse(json));
     return UserDashboardFleetStatus(
+      serviceRestricted: _firstInt(source, const ["serviceRestricted"]) ??
+          _firstInt(_asMap(source["buckets"]), const ["serviceRestricted"]) ??
+          0,
       totalVehicles:
           _firstInt(source, const ['totalVehicles', 'total_vehicles']) ?? 0,
       withDevice: _firstInt(source, const ['withDevice', 'with_device']) ?? 0,
@@ -308,7 +315,9 @@ class UserDashboardFleetStatusPercentages {
 }
 
 class UserDashboardUsageLast7Days {
+  final DashboardSample? sample;
   const UserDashboardUsageLast7Days({
+    this.sample,
     required this.range,
     required this.filter,
     required this.points,
@@ -325,6 +334,7 @@ class UserDashboardUsageLast7Days {
   factory UserDashboardUsageLast7Days.fromJson(dynamic json) {
     final source = _asMap(_unwrapResponse(json));
     return UserDashboardUsageLast7Days(
+      sample: DashboardSample.parse(source['scope']),
       range: UserDashboardDateRange.fromJson(source['range']),
       filter: UserDashboardVehicleFilter.fromJson(source['filter']),
       points: _asList(source['points'])
@@ -362,7 +372,9 @@ class UserDashboardUsagePoint {
 }
 
 class UserDashboardWeeklyComparison {
+  final DashboardSample? sample;
   const UserDashboardWeeklyComparison({
+    this.sample,
     required this.timezoneOffsetMin,
     required this.filter,
     required this.week,
@@ -381,6 +393,7 @@ class UserDashboardWeeklyComparison {
   factory UserDashboardWeeklyComparison.fromJson(dynamic json) {
     final source = _asMap(_unwrapResponse(json));
     return UserDashboardWeeklyComparison(
+      sample: DashboardSample.parse(source['scope']),
       timezoneOffsetMin: _firstInt(
               source, const ['timezoneOffsetMin', 'timezone_offset_min']) ??
           0,
@@ -459,7 +472,9 @@ class UserDashboardWeekRange {
 }
 
 class UserDashboardRecentAlertsPage {
+  final DashboardSample? sample;
   const UserDashboardRecentAlertsPage({
+    this.sample,
     required this.filter,
     required this.limit,
     this.nextCursor,
@@ -474,6 +489,7 @@ class UserDashboardRecentAlertsPage {
   factory UserDashboardRecentAlertsPage.fromJson(dynamic json) {
     final source = _asMap(_unwrapResponse(json));
     return UserDashboardRecentAlertsPage(
+      sample: DashboardSample.parse(source['scope']),
       filter: UserDashboardVehicleFilter.fromJson(source['filter']),
       limit: _firstInt(source, const ['limit']) ?? 0,
       nextCursor: _firstInt(source, const ['nextCursor', 'next_cursor']),
@@ -610,7 +626,9 @@ class UserDashboardAlertDelivery {
 }
 
 class UserDashboardTopAssets {
+  final DashboardSample? sample;
   const UserDashboardTopAssets({
+    this.sample,
     required this.range,
     required this.limit,
     required this.items,
@@ -625,6 +643,7 @@ class UserDashboardTopAssets {
   factory UserDashboardTopAssets.fromJson(dynamic json) {
     final source = _asMap(_unwrapResponse(json));
     return UserDashboardTopAssets(
+      sample: DashboardSample.parse(source['scope']),
       range: UserDashboardDateRange.fromJson(source['range']),
       limit: _firstInt(source, const ['limit']) ?? 0,
       items: _asList(source['items'])
@@ -664,7 +683,9 @@ class UserDashboardTopAssetItem {
 }
 
 class UserDashboardDayNightComparison {
+  final DashboardSample? sample;
   const UserDashboardDayNightComparison({
+    this.sample,
     required this.timezoneOffsetMin,
     required this.filter,
     required this.range,
@@ -687,6 +708,7 @@ class UserDashboardDayNightComparison {
   factory UserDashboardDayNightComparison.fromJson(dynamic json) {
     final source = _asMap(_unwrapResponse(json));
     return UserDashboardDayNightComparison(
+      sample: DashboardSample.parse(source['scope']),
       timezoneOffsetMin: _firstInt(
               source, const ['timezoneOffsetMin', 'timezone_offset_min']) ??
           0,
@@ -1136,6 +1158,25 @@ class UserDashboardDateRange {
       timezoneSource:
           _firstString(source, const ['timezoneSource', 'timezone_source']),
     );
+  }
+}
+
+/// The server may sample aggregate analytics while returning exact fleet status.
+class DashboardSample {
+  const DashboardSample(this.selected, this.available);
+  final int selected, available;
+  static DashboardSample? parse(dynamic raw) {
+    final source = _asMap(raw);
+    final selected = _firstInt(source, const ['selected']);
+    final available = _firstInt(source, const ['available']);
+    if (source['sampled'] != true ||
+        selected == null ||
+        available == null ||
+        selected < 0 ||
+        selected >= available) {
+      return null;
+    }
+    return DashboardSample(selected, available);
   }
 }
 

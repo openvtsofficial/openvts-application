@@ -1,25 +1,197 @@
 part of '../live_map_screen.dart';
 
-class _PersistentMapBottomDrawer extends StatefulWidget {
-  const _PersistentMapBottomDrawer({
-    required this.isOpen,
-    required this.vehicles,
-    required this.alerts,
-    required this.isAlertsLoading,
-    required this.onClose,
-    required this.onVehicleSelected,
-    required this.selectedHistorySegmentId,
-    required this.onHistoryEntrySelected,
+/// Both drawers resize from the header only. Body swipes stay in the active
+/// list or tab, even when it reaches the end of its scroll range.
+class _MapDrawerSheet extends StatefulWidget {
+  const _MapDrawerSheet({
+    this.surfaceKey,
+    required this.minimum,
+    required this.initial,
+    required this.maximum,
+    required this.header,
+    required this.body,
   });
 
+  final GlobalKey? surfaceKey;
+  final double minimum;
+  final double initial;
+  final double maximum;
+  final Widget header;
+  final Widget body;
+
+  @override
+  State<_MapDrawerSheet> createState() => _MapDrawerSheetState();
+}
+
+class _MapDrawerSheetState extends State<_MapDrawerSheet>
+    with SingleTickerProviderStateMixin {
+  late final _extent = AnimationController(
+    vsync: this,
+    value: widget.initial,
+    duration: const Duration(milliseconds: 160),
+  );
+  bool _manuallySized = false;
+  double? _beforeExpand;
+
+  // Temporary keyboard and rotation limits should not overwrite a chosen height.
+  double _bounded(double value) =>
+      value.clamp(widget.minimum, widget.maximum).toDouble();
+  double get _height => _bounded(_extent.value);
+  bool get _expanded => _height >= widget.maximum - .001;
+
+  @override
+  void didUpdateWidget(covariant _MapDrawerSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_manuallySized && widget.initial != oldWidget.initial) {
+      _extent.value = widget.initial;
+    }
+  }
+
+  @override
+  void dispose() {
+    _extent.dispose();
+    super.dispose();
+  }
+
+  void _toggleHeight() {
+    _manuallySized = true;
+    final expand = !_expanded;
+    if (expand) _beforeExpand = _height;
+    final compact =
+        widget.initial < widget.maximum ? widget.initial : widget.minimum;
+    unawaited(_extent.animateTo(
+      expand ? widget.maximum : _bounded(_beforeExpand ?? compact),
+      curve: Curves.easeOutCubic,
+    ));
+  }
+
+  void _resize(DragUpdateDetails details, double availableHeight) {
+    if (availableHeight <= 0) return;
+    _manuallySized = true;
+    _beforeExpand = null;
+    // Apply only the finger movement. There is no fling or snap on release.
+    _extent.value = _bounded(_height - details.delta.dy / availableHeight);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final resizable = widget.minimum < widget.maximum;
+    return LayoutBuilder(builder: (context, constraints) {
+      final availableHeight = constraints.maxHeight;
+      return AnimatedBuilder(
+        animation: _extent,
+        builder: (context, child) => SizedBox(
+          height: _height * availableHeight,
+          child: child,
+        ),
+        child: SizeChangedLayoutNotifier(
+          key: widget.surfaceKey,
+          child: Material(
+            elevation: 4,
+            shadowColor: scheme.shadow.withValues(alpha: .15),
+            color: scheme.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  dragStartBehavior: DragStartBehavior.down,
+                  onVerticalDragStart: resizable ? (_) => _extent.stop() : null,
+                  onVerticalDragUpdate: resizable
+                      ? (details) => _resize(details, availableHeight)
+                      : null,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                    child: Row(
+                      children: [
+                        if (resizable)
+                          ListenableBuilder(
+                            listenable: _extent,
+                            builder: (context, child) {
+                              final labels = MaterialLocalizations.of(context);
+                              return Semantics(
+                                button: true,
+                                expanded: _expanded,
+                                label: _expanded
+                                    ? labels.expandedIconTapHint
+                                    : labels.collapsedIconTapHint,
+                                child: GestureDetector(
+                                  key: const ValueKey('map-drag-handle'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: _toggleHeight,
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: const _MapDragHandle(),
+                          )
+                        else
+                          const SizedBox(width: 12),
+                        Expanded(child: widget.header),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(child: widget.body),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _MapDragHandle extends StatelessWidget {
+  const _MapDragHandle();
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = BoxDecoration(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      shape: BoxShape.circle,
+    );
+    return SizedBox.square(
+      dimension: 48,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 3,
+        children: [
+          for (var row = 0; row < 2; row++)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 3,
+              children: [
+                for (var column = 0; column < 3; column++)
+                  DecoratedBox(
+                    decoration: dot,
+                    child: const SizedBox.square(dimension: 3.5),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PersistentMapBottomDrawer extends StatefulWidget {
+  const _PersistentMapBottomDrawer({
+    required this.surfaceKey,
+    required this.isOpen,
+    required this.vehicles,
+    required this.onClose,
+    required this.onVehicleSelected,
+  });
+
+  final GlobalKey surfaceKey;
   final bool isOpen;
   final List<VehicleSummary> vehicles;
-  final List<AppNotification> alerts;
-  final bool isAlertsLoading;
   final VoidCallback onClose;
   final ValueChanged<VehicleSummary> onVehicleSelected;
-  final String? selectedHistorySegmentId;
-  final ValueChanged<_HistoryTimelineEntry> onHistoryEntrySelected;
 
   @override
   State<_PersistentMapBottomDrawer> createState() =>
@@ -28,14 +200,12 @@ class _PersistentMapBottomDrawer extends StatefulWidget {
 
 class _PersistentMapBottomDrawerState
     extends State<_PersistentMapBottomDrawer> {
-  late final DraggableScrollableController _sheetController;
   late bool _keepDrawerMounted;
   List<VehicleSummary> _drawerVehicles = const [];
 
   @override
   void initState() {
     super.initState();
-    _sheetController = DraggableScrollableController();
     _keepDrawerMounted = widget.isOpen;
     _drawerVehicles = widget.vehicles;
   }
@@ -47,12 +217,6 @@ class _PersistentMapBottomDrawerState
       _keepDrawerMounted = true;
       _drawerVehicles = widget.vehicles;
     }
-  }
-
-  @override
-  void dispose() {
-    _sheetController.dispose();
-    super.dispose();
   }
 
   @override
@@ -75,271 +239,222 @@ class _PersistentMapBottomDrawerState
             ? const SizedBox.shrink()
             : SafeArea(
                 top: false,
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: DraggableScrollableSheet(
-                    controller: _sheetController,
-                    expand: false,
-                    initialChildSize: _mapDrawerInitialChildSize,
-                    minChildSize: _mapDrawerMinChildSize,
-                    maxChildSize: _mapDrawerMaxChildSize,
-                    snap: true,
-                    snapSizes: const [
-                      _mapDrawerMinChildSize,
-                      _mapDrawerInitialChildSize,
-                      _mapDrawerMaxChildSize,
-                    ],
-                    builder: (context, scrollController) {
-                      return _MapBottomDrawer(
-                        vehicles: _drawerVehicles,
-                        alerts: widget.alerts,
-                        isAlertsLoading: widget.isAlertsLoading,
-                        onClose: widget.onClose,
-                        onVehicleSelected: widget.onVehicleSelected,
-                        selectedHistorySegmentId:
-                            widget.selectedHistorySegmentId,
-                        onHistoryEntrySelected: widget.onHistoryEntrySelected,
-                        sheetController: _sheetController,
-                        minChildSize: _mapDrawerMinChildSize,
-                        initialChildSize: _mapDrawerInitialChildSize,
-                        maxChildSize: _mapDrawerMaxChildSize,
-                        scrollController: scrollController,
-                      );
-                    },
-                  ),
-                ),
+                child: LayoutBuilder(builder: (context, constraints) {
+                  // The scaffold already consumed the IME inset. Keep the search
+                  // field and a usable first result together above the keyboard.
+                  final height = math.max(1.0, constraints.maxHeight);
+                  final smallList =
+                      _drawerVehicles.isNotEmpty && _drawerVehicles.length <= 3;
+                  final largeText =
+                      MediaQuery.textScalerOf(context).scale(14) > 19;
+                  final rowHeight = largeText ? 126.0 : 53.0;
+                  final toolbar = largeText ? 68.0 : 52.0;
+                  final minimumPixels =
+                      toolbar + rowHeight + (smallList ? 0 : 48);
+                  // Leave room above a raised list for the selected marker.
+                  // A temporary keyboard can still use the full search area.
+                  final maximum = MediaQuery.viewInsetsOf(context).bottom > 0
+                      ? .96
+                      : math.max(
+                          math.min(.96, minimumPixels / height),
+                          math.min(
+                              _mapDrawerMaxChildSize,
+                              1 -
+                                  (MediaQuery.paddingOf(context).top + 144) /
+                                      height));
+                  final minimum = math.min(
+                      maximum,
+                      math.max(smallList ? 0.0 : _mapDrawerMinChildSize,
+                          minimumPixels / height));
+                  final preferred = smallList
+                      ? (toolbar + _drawerVehicles.length * rowHeight + 8) /
+                          height
+                      : _mapDrawerInitialChildSize;
+                  final initial = preferred.clamp(minimum, maximum).toDouble();
+                  return Align(
+                    alignment: Alignment.bottomCenter,
+                    child: _MapBottomDrawer(
+                      isOpen: widget.isOpen,
+                      vehicles: _drawerVehicles,
+                      onClose: widget.onClose,
+                      onVehicleSelected: widget.onVehicleSelected,
+                      surfaceKey: widget.surfaceKey,
+                      minimum: minimum,
+                      initial: initial,
+                      maximum: maximum,
+                    ),
+                  );
+                }),
               ),
       ),
     );
   }
 }
 
-class _DraggableSheetDragRegion extends StatefulWidget {
-  const _DraggableSheetDragRegion({
-    required this.controller,
-    required this.minChildSize,
-    required this.initialChildSize,
-    required this.maxChildSize,
-    required this.child,
-  });
+/// Playback markers and the toolbar share this geometry so moving a numbered
+/// head away from a button never changes its recorded GPS anchor.
+class _MapToolLayout {
+  _MapToolLayout(this.availableHeight,
+      {required bool replay, required bool history, bool follow = false})
+      : topRow = history || (replay && availableHeight < 340),
+        bottom = replay ? 168 : 12,
+        hasFollow = follow;
 
-  final DraggableScrollableController controller;
-  final double minChildSize;
-  final double initialChildSize;
-  final double maxChildSize;
-  final Widget child;
+  static const double button = 48;
+  static const double gap = 2;
+  final double availableHeight, bottom;
+  final bool topRow, hasFollow;
+  EdgeInsets get insets => topRow
+      ? const EdgeInsets.only(top: 16, right: 76)
+      : EdgeInsets.only(top: 72, right: 16, bottom: bottom);
+  Alignment get alignment =>
+      topRow ? Alignment.topRight : Alignment.centerRight;
+  bool get inline => topRow || availableHeight - insets.vertical < button * 2;
+  bool get stacked =>
+      !inline && availableHeight - insets.vertical >= (hasFollow ? 246 : 200);
 
-  @override
-  State<_DraggableSheetDragRegion> createState() =>
-      _DraggableSheetDragRegionState();
-}
+  // Four tools in two pairs, optionally preceded by the recenter button.
+  double get splitStackHeight =>
+      button * 4 + gap + (hasFollow ? button + gap : 0);
 
-class _DraggableSheetDragRegionState extends State<_DraggableSheetDragRegion> {
-  bool _didDrag = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onVerticalDragStart: (_) {
-        _didDrag = false;
-      },
-      onVerticalDragUpdate: _handleVerticalDragUpdate,
-      onVerticalDragEnd: (_) => _snapToNearestSize(),
-      onVerticalDragCancel: _snapToNearestSize,
-      child: widget.child,
-    );
-  }
-
-  void _handleVerticalDragUpdate(DragUpdateDetails details) {
-    final primaryDelta = details.primaryDelta;
-    if (primaryDelta == null ||
-        primaryDelta == 0 ||
-        !widget.controller.isAttached) {
-      return;
-    }
-
-    final height = MediaQuery.sizeOf(context).height;
-    if (height <= 0) {
-      return;
-    }
-
-    final nextSize = widget.controller.size - primaryDelta / height;
-    widget.controller.jumpTo(
-      nextSize.clamp(widget.minChildSize, widget.maxChildSize).toDouble(),
-    );
-    _didDrag = true;
-  }
-
-  void _snapToNearestSize() {
-    if (!_didDrag || !widget.controller.isAttached) {
-      _didDrag = false;
-      return;
-    }
-
-    _didDrag = false;
-    unawaited(
-      widget.controller.animateTo(
-        _nearestSnapSize(widget.controller.size),
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOutCubic,
-      ),
-    );
-  }
-
-  double _nearestSnapSize(double size) {
-    final snapSizes = <double>[
-      widget.minChildSize,
-      widget.initialChildSize,
-      widget.maxChildSize,
-    ];
-    var nearest = snapSizes.first;
-    var nearestDistance = (size - nearest).abs();
-
-    for (final snapSize in snapSizes.skip(1)) {
-      final distance = (size - snapSize).abs();
-      if (distance < nearestDistance) {
-        nearest = snapSize;
-        nearestDistance = distance;
-      }
-    }
-
-    return nearest;
+  // The follow control is absent during Replay and History.
+  Rect playbackBounds(Rect safeArea) {
+    assert(!hasFollow);
+    const total = button * 4 + gap;
+    final size = stacked
+        ? const Size(button, total)
+        : inline
+            ? const Size(total, button)
+            : const Size(button * 2 + gap, button * 2);
+    return alignment.inscribe(size, insets.deflateRect(safeArea));
   }
 }
 
 class _MapSideActionButtons extends StatelessWidget {
   const _MapSideActionButtons({
-    required this.showNorthReset,
-    required this.onNorthResetTap,
+    required this.onZoomIn,
+    required this.onZoomOut,
     required this.onLayerTap,
     required this.onSettingsTap,
-    this.followEnabled,
-    this.onFollowTap,
+    required this.replayActive,
+    required this.historyActive,
+    required this.following,
+    this.onRecenterTap,
+    this.split = false,
   });
 
-  final bool showNorthReset;
-  final VoidCallback onNorthResetTap;
+  final VoidCallback? onZoomIn;
+  final VoidCallback? onZoomOut;
   final VoidCallback onLayerTap;
   final VoidCallback onSettingsTap;
-  final bool? followEnabled;
-  final VoidCallback? onFollowTap;
+  final bool replayActive;
+  final bool historyActive;
+  final bool following;
+  final VoidCallback? onRecenterTap;
+  final bool split;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final drawer =
+        context.dependOnInheritedWidgetOfExactType<_VehicleDrawerLayout>()!;
+    return LayoutBuilder(builder: (context, box) {
+      final layout = _MapToolLayout(box.maxHeight,
+          history: historyActive,
+          replay: replayActive,
+          follow: onRecenterTap != null);
+      // Allow 8dp at each end of the stack. Keep the controls available on
+      // short landscape screens until the user enlarges the details drawer.
+      if (drawer.enlarged && box.maxHeight < layout.splitStackHeight + 16) {
+        return const SizedBox.shrink();
+      }
+      final stacked =
+          split ? box.maxHeight >= layout.splitStackHeight : layout.stacked;
+      final tools = [
+        if (onRecenterTap != null)
+          _MapControlSurface(
+            emphasized: following,
+            child: SizedBox.square(
+              dimension: _MapToolLayout.button,
+              child: IconButton(
+                key: const ValueKey('vehicle-recenter'),
+                tooltip: context.mobileText('Recenter'),
+                onPressed: onRecenterTap,
+                color: following
+                    ? Theme.of(context).colorScheme.onPrimary
+                    : Theme.of(context).colorScheme.onSurface,
+                icon: const Icon(Icons.my_location_rounded, size: 19),
+              ),
+            ),
+          ),
+        _MapControlPair(
+          horizontal: !split && layout.inline,
+          first: IconButton(
+            tooltip: context.mobileText('Zoom in'),
+            icon: const Icon(Icons.add_rounded, size: 19),
+            onPressed: onZoomIn,
+          ),
+          second: IconButton(
+            tooltip: context.mobileText('Zoom out'),
+            icon: const Icon(Icons.remove_rounded, size: 19),
+            onPressed: onZoomOut,
+          ),
+        ),
+        _MapControlPair(
+          horizontal: !split && layout.inline,
+          first: IconButton(
+            tooltip: context.mobileText('Map type'),
+            icon: const Icon(Icons.layers_rounded, size: 18),
+            onPressed: onLayerTap,
+          ),
+          second: IconButton(
+            tooltip: context.mobileText('Map details'),
+            icon: const Icon(Icons.settings_rounded, size: 18),
+            onPressed: onSettingsTap,
+          ),
+        ),
+      ];
+      return Padding(
+        padding: split ? const EdgeInsets.only(right: 12) : layout.insets,
+        child: Align(
+          alignment: split ? Alignment.centerRight : layout.alignment,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Flex(
+              direction: stacked ? Axis.vertical : Axis.horizontal,
+              mainAxisSize: MainAxisSize.min,
+              spacing: _MapToolLayout.gap,
+              children: tools,
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _MapControlPair extends StatelessWidget {
+  const _MapControlPair({
+    required this.horizontal,
+    required this.first,
+    required this.second,
+  });
+
+  final bool horizontal;
+  final Widget first;
+  final Widget second;
+
+  @override
+  Widget build(BuildContext context) {
+    return Flex(
+      direction: horizontal ? Axis.horizontal : Axis.vertical,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (followEnabled != null) ...[
-          Tooltip(
-            message: followEnabled!
-                ? context.mobileText('Pause following vehicle')
-                : context.mobileText('Follow vehicle'),
-            child: IconButton.filledTonal(
-              key: const ValueKey('single-vehicle-follow-control'),
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              onPressed: onFollowTap,
-              isSelected: followEnabled,
-              icon: const Icon(Icons.my_location_rounded),
-              selectedIcon: const Icon(Icons.gps_fixed_rounded),
-            ),
+        for (final button in [first, second])
+          _MapControlSurface(
+            child: SizedBox.square(
+                dimension: _MapToolLayout.button, child: button),
           ),
-          const SizedBox(height: 10),
-        ],
-        if (showNorthReset) ...[
-          _MapNorthResetButton(onTap: onNorthResetTap),
-          const SizedBox(height: 10),
-        ],
-        _MapSideIconButton(icon: Icons.layers_rounded, onTap: onLayerTap),
-        const SizedBox(height: 10),
-        _MapSideIconButton(icon: Icons.settings_rounded, onTap: onSettingsTap),
       ],
-    );
-  }
-}
-
-class _MapNorthResetButton extends StatelessWidget {
-  const _MapNorthResetButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Tooltip(
-      message: context.mobileText('Reset north'),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: Ink(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: isDark ? scheme.surface : const Color(0xFF141118),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: isDark
-                    ? scheme.outline
-                    : Colors.white.withValues(alpha: 0.16),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.24),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Icon(
-              Icons.navigation_rounded,
-              size: 20,
-              color: isDark ? scheme.onSurface : Colors.white,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MapSideIconButton extends StatelessWidget {
-  const _MapSideIconButton({required this.icon, required this.onTap});
-
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: Ink(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            shape: BoxShape.circle,
-            border: Border.all(color: scheme.outlineVariant),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Icon(icon, size: 22, color: scheme.onSurface),
-        ),
-      ),
     );
   }
 }
@@ -443,15 +558,15 @@ class _MapLayerDrawerState extends State<_MapLayerDrawer> {
         children: [
           Row(
             children: [
-              Text(
+              Expanded(
+                  child: Text(
                 context.mobileText('Map type'),
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: scheme.onSurface,
                 ),
-              ),
-              const Spacer(),
+              )),
               IconButton(
                 onPressed: () => Navigator.of(context).pop(),
                 visualDensity: VisualDensity.compact,
@@ -530,7 +645,7 @@ class _MapLayerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final labelColor = isSelected ? const Color(0xFF1293A6) : scheme.onSurface;
+    final labelColor = scheme.onSurface;
 
     return InkWell(
       onTap: onTap,
@@ -547,9 +662,7 @@ class _MapLayerCard extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: isSelected
-                      ? const Color(0xFF1293A6)
-                      : scheme.outlineVariant,
+                  color: isSelected ? scheme.primary : scheme.outlineVariant,
                   width: isSelected ? 2 : 1,
                 ),
               ),
@@ -569,14 +682,14 @@ class _MapLayerCard extends StatelessWidget {
                           child: Container(
                             width: 18,
                             height: 18,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF1293A6),
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.check_rounded,
                               size: 13,
-                              color: Colors.white,
+                              color: scheme.onPrimary,
                             ),
                           ),
                         ),
@@ -1083,20 +1196,16 @@ class _MapSettingTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    // In dark mode use black background, in light mode use onSurface (dark)
-    final iconBgColor = isDark ? const Color(0xFF1A1A1A) : scheme.onSurface;
-
     return Row(
       children: [
         Container(
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            color: iconBgColor,
-            borderRadius: BorderRadius.circular(10),
+            color: scheme.surfaceContainerHigh,
+            shape: BoxShape.circle,
           ),
-          child: Icon(data.icon, size: 18, color: Colors.white),
+          child: Icon(data.icon, size: 18, color: scheme.onSurface),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -1160,194 +1269,127 @@ class _SettingTileData {
 
 class _MapBottomDrawer extends ConsumerStatefulWidget {
   const _MapBottomDrawer({
+    required this.isOpen,
     required this.vehicles,
-    required this.alerts,
-    required this.isAlertsLoading,
     required this.onVehicleSelected,
-    required this.selectedHistorySegmentId,
-    required this.onHistoryEntrySelected,
     required this.onClose,
-    required this.sheetController,
-    required this.minChildSize,
-    required this.initialChildSize,
-    required this.maxChildSize,
-    required this.scrollController,
+    required this.surfaceKey,
+    required this.minimum,
+    required this.initial,
+    required this.maximum,
   });
 
+  final bool isOpen;
   final List<VehicleSummary> vehicles;
-  final List<AppNotification> alerts;
-  final bool isAlertsLoading;
   final ValueChanged<VehicleSummary> onVehicleSelected;
-  final String? selectedHistorySegmentId;
-  final ValueChanged<_HistoryTimelineEntry> onHistoryEntrySelected;
   final VoidCallback onClose;
-  final DraggableScrollableController sheetController;
-  final double minChildSize;
-  final double initialChildSize;
-  final double maxChildSize;
-  final ScrollController scrollController;
+  final GlobalKey surfaceKey;
+  final double minimum;
+  final double initial;
+  final double maximum;
 
   @override
   ConsumerState<_MapBottomDrawer> createState() => _MapBottomDrawerState();
 }
 
-class _MapBottomDrawerState extends ConsumerState<_MapBottomDrawer>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
-  late final TextEditingController _vehicleSearchController;
-  int _selectedTabIndex = 0;
-  late final LiveMapController _liveController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 3, vsync: this);
-    _liveController = ref.read(liveMapControllerProvider.notifier);
-    _vehicleSearchController = TextEditingController()
-      ..addListener(_handleVehicleSearchChanged);
-  }
+class _MapBottomDrawerState extends ConsumerState<_MapBottomDrawer> {
+  final _search = TextEditingController();
+  final _focus = FocusNode();
+  final _rowsController = ScrollController(keepScrollOffset: false);
 
   @override
   void dispose() {
-    _vehicleSearchController
-      ..removeListener(_handleVehicleSearchChanged)
-      ..dispose();
-    _tabController.dispose();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_liveController.mounted) _liveController.setAlertsVisible(false);
-    });
+    _rowsController.dispose();
+    _focus.dispose();
+    _search.dispose();
     super.dispose();
-  }
-
-  void _handleVehicleSearchChanged() {
-    if (!mounted || _selectedTabIndex != 0) {
-      return;
-    }
-
-    setState(() {});
-  }
-
-  void _selectTab(int index) {
-    if (_selectedTabIndex == index) {
-      return;
-    }
-
-    setState(() {
-      _selectedTabIndex = index;
-    });
-    ref.read(liveMapControllerProvider.notifier).setAlertsVisible(index == 2);
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.3)
-                : Colors.black.withValues(alpha: 0.08),
-            blurRadius: 18,
-            offset: const Offset(0, -4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _DraggableSheetDragRegion(
-            controller: widget.sheetController,
-            minChildSize: widget.minChildSize,
-            initialChildSize: widget.initialChildSize,
-            maxChildSize: widget.maxChildSize,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 8, 2),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: scheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: _MapDrawerCloseButton(onPressed: widget.onClose),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          _DraggableSheetDragRegion(
-            controller: widget.sheetController,
-            minChildSize: widget.minChildSize,
-            initialChildSize: widget.initialChildSize,
-            maxChildSize: widget.maxChildSize,
-            child: TabBar(
-              controller: _tabController,
-              onTap: _selectTab,
-              isScrollable: false,
-              labelColor: scheme.onSurface,
-              unselectedLabelColor: scheme.onSurfaceVariant,
-              indicatorColor: scheme.onSurface,
-              indicatorSize: TabBarIndicatorSize.tab,
-              indicatorWeight: 2,
-              dividerColor: scheme.outlineVariant,
-              labelPadding: EdgeInsets.zero,
-              labelStyle: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-              unselectedLabelStyle: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-              tabs: [
-                Tab(height: 40, text: context.mobileText('Vehicles')),
-                Tab(height: 40, text: context.mobileText('History')),
-                Tab(height: 40, text: context.mobileText('Alerts')),
-              ],
-            ),
-          ),
-          Expanded(child: _buildActiveTabBody()),
-        ],
-      ),
+    final directory =
+        ref.watch(liveMapControllerProvider.select((s) => s.fleet != null));
+    return _MapDrawerSheet(
+      surfaceKey: widget.surfaceKey,
+      minimum: widget.minimum,
+      initial: widget.initial,
+      maximum: widget.maximum,
+      header: Row(children: [
+        Expanded(child: _searchBox(context, directory)),
+        _MapDrawerCloseButton(onPressed: widget.onClose),
+      ]),
+      body: directory
+          ? _FleetVehiclesTab(
+              isOpen: widget.isOpen,
+              onVehicleSelected: widget.onVehicleSelected,
+              searchController: _search,
+              scrollController: _rowsController)
+          : ValueListenableBuilder(
+              valueListenable: _search,
+              builder: (context, _, __) => _VehiclesTab(
+                  vehicles: widget.vehicles,
+                  onVehicleSelected: widget.onVehicleSelected,
+                  searchController: _search,
+                  scrollController: _rowsController)),
     );
   }
 
-  Widget _buildActiveTabBody() {
-    return switch (_selectedTabIndex) {
-      0 => ref.watch(liveMapControllerProvider).fleet != null
-          ? _FleetVehiclesTab(
-              onVehicleSelected: widget.onVehicleSelected,
-              searchController: _vehicleSearchController,
-              scrollController: widget.scrollController,
-            )
-          : _VehiclesTab(
-              vehicles: widget.vehicles,
-              onVehicleSelected: widget.onVehicleSelected,
-              searchController: _vehicleSearchController,
-              scrollController: widget.scrollController,
-            ),
-      1 => _HistoryTab(
-          vehicles: widget.vehicles,
-          selectedHistorySegmentId: widget.selectedHistorySegmentId,
-          onEntrySelected: widget.onHistoryEntrySelected,
-          scrollController: widget.scrollController,
+  Widget _searchBox(BuildContext context, bool directory) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final style = theme.textTheme.bodySmall
+        ?.copyWith(fontSize: 13, height: 1.25, color: scheme.onSurface);
+    // The field retains a full touch target around a smaller visual surface.
+    return Stack(alignment: Alignment.center, children: [
+      Positioned.fill(
+          child: Center(
+        child: ListenableBuilder(
+            listenable: _focus,
+            builder: (context, _) => Container(
+                  key: const ValueKey('map-search-surface'),
+                  height: math.max(34.0,
+                      MediaQuery.textScalerOf(context).scale(13) * 1.25 + 12),
+                  decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(999),
+                      border: _focus.hasFocus
+                          ? Border.all(color: scheme.outline)
+                          : null),
+                )),
+      )),
+      TextField(
+        key: const ValueKey('fleet-directory-search'),
+        controller: _search,
+        focusNode: _focus,
+        maxLength: directory ? 120 : null,
+        textInputAction: TextInputAction.search,
+        textAlignVertical: TextAlignVertical.center,
+        onTapOutside: (_) => _focus.unfocus(),
+        style: style,
+        decoration: InputDecoration(
+          hintText: context.mobileText('Search vehicle'),
+          hintStyle: style?.copyWith(color: scheme.onSurfaceVariant),
+          hintMaxLines: 1,
+          filled: false,
+          counterText: '',
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 6),
+          isDense: true,
+          prefixIcon: const Icon(Icons.search_rounded, size: 18),
+          prefixIconConstraints:
+              const BoxConstraints.tightFor(width: 36, height: 48),
+          suffixIcon: ValueListenableBuilder(
+              valueListenable: _search,
+              builder: (context, value, _) => value.text.isEmpty
+                  ? const SizedBox.shrink()
+                  : IconButton(
+                      tooltip: context.widgetL10n.clearSearch,
+                      onPressed: _search.clear,
+                      icon: const Icon(Icons.cancel_rounded, size: 17))),
         ),
-      _ => _AlertsTab(
-          alerts: widget.alerts,
-          isLoading: widget.isAlertsLoading,
-          scrollController: widget.scrollController,
-        ),
-    };
+      ),
+    ]);
   }
 }

@@ -9,6 +9,7 @@ import 'user_sensor_history_widget.dart';
 import 'user_top_performing_assets_widget.dart';
 import 'user_unknown_dashboard_widget.dart';
 import 'user_usage_last_7_days_widget.dart';
+import 'user_vehicles_list_widget.dart';
 import 'user_weekly_comparison_widget.dart';
 
 class UserDashboardWidgetDefinition {
@@ -29,6 +30,14 @@ typedef UserDashboardWidgetBuilder = Widget Function(
 );
 
 final Map<String, UserDashboardWidgetDefinition> userDashboardWidgetRegistry = {
+  for (final type in ['component_10', 'vehicles_list'])
+    type: UserDashboardWidgetDefinition(
+      title: userDashboardWidgetTitles[type]!,
+      icon: Icons.format_list_bulleted_rounded,
+      builder: (config, refreshTick) => UserVehiclesListWidget(
+        refreshTick: refreshTick,
+      ),
+    ),
   'component_1': UserDashboardWidgetDefinition(
     title: 'Fleet Status',
     icon: Icons.directions_car_filled_outlined,

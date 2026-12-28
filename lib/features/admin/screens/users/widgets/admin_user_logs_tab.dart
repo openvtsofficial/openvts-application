@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
@@ -853,7 +852,7 @@ String _relativeTime(DateTime? value, {AppDateFormatter? formatter}) {
   if (formatter != null) {
     return formatter.formatDate(value.toLocal());
   }
-  return DateFormat('dd MMM yyyy').format(value.toLocal());
+  return const DateTimeFormatter().formatDate(value);
 }
 
 String _dateTimeText(DateTime? value) {

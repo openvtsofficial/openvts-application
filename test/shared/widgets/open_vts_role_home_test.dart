@@ -382,7 +382,10 @@ void main() {
           of: icon,
           matching: find.byType(AnimatedContainer),
         );
-        expect(tester.getSize(iconBox), const Size(54, 54));
+        expect(tester.getSize(iconBox), const Size(44, 44));
+        final button =
+            find.ancestor(of: iconBox, matching: find.byType(InkWell)).first;
+        expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(48));
         expect(find.byIcon(Icons.arrow_outward_rounded), findsNothing);
       },
     );
@@ -425,9 +428,8 @@ void main() {
       await _pumpRoleHome(tester, width: 1024);
 
       final footerTop = tester.getTopLeft(find.text(_footerText)).dy;
-      final lastGridLabelBottom = tester
-          .getBottomLeft(find.text('Settings'))
-          .dy;
+      final lastGridLabelBottom =
+          tester.getBottomLeft(find.text('Settings')).dy;
 
       expect(footerTop, greaterThan(lastGridLabelBottom));
       expect(tester.takeException(), isNull);

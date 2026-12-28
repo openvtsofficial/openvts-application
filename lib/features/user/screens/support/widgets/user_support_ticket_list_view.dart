@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:open_vts/core/theme/open_vts_colors.dart';
 import 'package:open_vts/core/theme/open_vts_radius.dart';
 import 'package:open_vts/core/theme/open_vts_spacing.dart';
 import 'package:open_vts/core/theme/open_vts_typography.dart';
@@ -14,8 +13,8 @@ import 'package:open_vts/shared/widgets/open_vts_search_field.dart';
 
 import '../../../../../shared/helpers/mobile_text.dart';
 
-typedef UserSupportTicketPreviewBuilder =
-    String? Function(UserSupportTicketListItem ticket, UserSupportState state);
+typedef UserSupportTicketPreviewBuilder = String? Function(
+    UserSupportTicketListItem ticket, UserSupportState state);
 
 class UserSupportTicketListView extends StatelessWidget {
   const UserSupportTicketListView({
@@ -144,20 +143,14 @@ class _SupportHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final countLabel = _countLabel(
-          visibleCount: visibleCount,
-          totalCount: totalCount,
-          hasActiveFilters: hasActiveFilters,
-        );
+        final counts =
+            hasActiveFilters ? '$visibleCount / $totalCount' : '$totalCount';
+        final countLabel = '${context.mobileText('Tickets')} · $counts';
 
         final createButton = FilledButton.icon(
           onPressed: isCreating ? null : onCreatePressed,
           style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 34),
-            backgroundColor: OpenVtsColors.brandInk,
-            foregroundColor: OpenVtsColors.white,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            visualDensity: VisualDensity.compact,
+            minimumSize: const Size(48, 48),
             padding: const EdgeInsets.symmetric(horizontal: OpenVtsSpacing.sm),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(OpenVtsRadius.pill),
@@ -173,6 +166,16 @@ class _SupportHeader extends StatelessWidget {
         );
 
         final colorScheme = Theme.of(context).colorScheme;
+        if (constraints.maxWidth <
+            MediaQuery.textScalerOf(context).scale(255)) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(countLabel, style: OpenVtsTypography.label),
+                const SizedBox(height: 8),
+                createButton,
+              ]);
+        }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -193,21 +196,6 @@ class _SupportHeader extends StatelessWidget {
         );
       },
     );
-  }
-
-  String _countLabel({
-    required int visibleCount,
-    required int totalCount,
-    required bool hasActiveFilters,
-  }) {
-    if (hasActiveFilters) {
-      if (visibleCount == totalCount) {
-        return '$visibleCount ${visibleCount == 1 ? 'result' : 'results'}';
-      }
-      return '$visibleCount of $totalCount tickets';
-    }
-
-    return '$totalCount ${totalCount == 1 ? 'ticket' : 'tickets'}';
   }
 }
 
@@ -282,12 +270,11 @@ class _SupportEmptyState extends StatelessWidget {
             if (!hasActiveFilters) ...[
               const SizedBox(height: OpenVtsSpacing.md),
               SizedBox(
-                width: 172,
+                width: double.infinity,
                 child: OpenVtsButton(
                   label: context.mobileText('Create ticket'),
                   onPressed: onCreatePressed,
                   trailingIcon: Icons.add_rounded,
-                  height: 40,
                 ),
               ),
             ],

@@ -9,6 +9,312 @@ class AppLocalizationsHi extends AppLocalizations {
   AppLocalizationsHi([String locale = 'hi']) : super(locale);
 
   @override
+  String get networkOffline => 'इंटरनेट कनेक्शन नहीं है';
+
+  @override
+  String get shareTrackAction => 'शेयर करें';
+
+  @override
+  String get shareTrackFailure => 'लिंक शेयर नहीं हो सका।';
+
+  @override
+  String get fleetRunningFor => 'चलने का समय';
+
+  @override
+  String get fleetStoppedFor => 'रुकने का समय';
+
+  @override
+  String get fleetHistoryChooseDay =>
+      'रूट, ठहराव और समयरेखा देखने के लिए दिन चुनें।';
+
+  @override
+  String get fleetHistorySelectDate => 'तारीख चुनें';
+
+  @override
+  String get fleetHistoryEmptyDay => 'इस दिन का कोई रिकॉर्ड नहीं है।';
+
+  @override
+  String get fleetHistoryRouteSaved => 'रूट सेव हो गया';
+
+  @override
+  String get fleetHistoryOptions => 'इतिहास के विकल्प';
+
+  @override
+  String get fleetHistoryFilters => 'ठहराव और तेज़ गति';
+
+  @override
+  String get fleetHistorySaveRoute => 'रूट के रूप में सेव करें';
+
+  @override
+  String get fleetHistoryExports => 'पूरे इतिहास के एक्सपोर्ट';
+
+  @override
+  String get fleetHistoryExportRequestFailed =>
+      'एक्सपोर्ट पूरा नहीं हुआ। फिर से कोशिश करें।';
+
+  @override
+  String get fleetHistoryCancelExport => 'एक्सपोर्ट रद्द करें';
+
+  @override
+  String get fleetHistoryDownload => 'डाउनलोड करें';
+
+  @override
+  String get fleetHistoryRows => 'पंक्तियाँ';
+
+  @override
+  String get fleetHistorySaveFailed => 'रूट सेव नहीं हो सका।';
+
+  @override
+  String get fleetHistoryExportFailed => 'इतिहास एक्सपोर्ट नहीं हो सका।';
+
+  @override
+  String get fleetHistoryStartPoint => 'शुरुआती स्थान';
+
+  @override
+  String get fleetHistoryEndPoint => 'अंतिम स्थान';
+
+  @override
+  String get fleetHistoryMinimum => 'न्यूनतम ठहराव (मिनट)';
+
+  @override
+  String get fleetHistoryData => 'डेटा';
+
+  @override
+  String get fleetHistoryProvisional => 'अस्थायी';
+
+  @override
+  String get fleetHistoryEstimated => 'अनुमानित';
+
+  @override
+  String get fleetHistoryAverage => 'औसत गति';
+
+  @override
+  String get fleetHistoryMaximum => 'अधिकतम गति';
+
+  @override
+  String get fleetHistoryDurations => 'समयावधि';
+
+  @override
+  String get fleetHistoryMinStop => 'न्यूनतम ठहराव';
+
+  @override
+  String get fleetVehicleDetails => 'वाहन का विवरण';
+
+  @override
+  String get fleetSpeed => 'गति';
+
+  @override
+  String get fleetFrom => 'से';
+
+  @override
+  String get fleetTo => 'तक';
+
+  @override
+  String get fleetEventDetails => 'घटना का विवरण';
+
+  @override
+  String get jobR01 => 'वाहन गतिविधि और उपयोग';
+
+  @override
+  String get jobR02 => 'यात्राएँ';
+
+  @override
+  String get jobR03 => 'लैंडमार्क';
+
+  @override
+  String get jobR04 => 'गति सीमा का उल्लंघन';
+
+  @override
+  String get jobR05 => 'समयरेखा';
+
+  @override
+  String get jobR06 => 'सेंसर';
+
+  @override
+  String get jobR07 => 'अलर्ट';
+
+  @override
+  String get jobR08 => 'डिवाइस लॉग';
+
+  @override
+  String get jobR09 => 'ट्रैकिंग और GPS की गुणवत्ता';
+
+  @override
+  String get jobR10 => 'ड्राइवर का व्यवहार और सुरक्षा';
+
+  @override
+  String get jobR11 => 'उपयोगकर्ता गतिविधि';
+
+  @override
+  String get jobR12 => 'नियोजित और वास्तविक यात्राएँ';
+
+  @override
+  String get jobR13 => 'फ़्लीट का सारांश';
+
+  @override
+  String get jobSaved => 'सहेजी गई रिपोर्ट्स';
+
+  @override
+  String get jobAvailable => 'उपलब्ध रिपोर्ट्स';
+
+  @override
+  String get jobNoSaved => 'अभी कोई रिपोर्ट नहीं है';
+
+  @override
+  String get jobQueued => 'कतार में';
+
+  @override
+  String get jobRunning => 'बन रही है';
+
+  @override
+  String get jobCancelling => 'रद्द हो रही है';
+
+  @override
+  String get jobCancelled => 'रद्द';
+
+  @override
+  String get jobFailed => 'विफल';
+
+  @override
+  String get jobComplete => 'पूरी हुई';
+
+  @override
+  String get jobDaily => 'रोज़ का समय';
+
+  @override
+  String get jobAdvanced => 'रिपोर्ट सेटिंग्स';
+
+  @override
+  String get jobMine => 'मेरी गतिविधि';
+
+  @override
+  String get jobEveryone => 'सभी अनुमत उपयोगकर्ता';
+
+  @override
+  String get jobPlaces => 'जियोफ़ेंस और स्थान';
+
+  @override
+  String get jobRadius => 'स्थान की त्रिज्या (मी)';
+
+  @override
+  String get jobSensor => 'सेंसर';
+
+  @override
+  String get jobMin => 'न्यूनतम';
+
+  @override
+  String get jobMax => 'अधिकतम';
+
+  @override
+  String get jobGap => 'डेटा अंतराल (मिनट)';
+
+  @override
+  String get jobDelay => 'देरी (मिनट)';
+
+  @override
+  String get jobQuiet => 'डेटा नहीं (घंटे)';
+
+  @override
+  String get jobJump => 'स्थिति में बदलाव (किमी/घं)';
+
+  @override
+  String get jobDrift => 'GPS विचलन (मी)';
+
+  @override
+  String get jobReview => 'चयन, तारीख और सीमाएँ जाँचें।';
+
+  @override
+  String get jobNarrow => 'अन्य परिणामों के लिए खोज बदलें।';
+
+  @override
+  String get jobJourney => 'यात्रा देखें';
+
+  @override
+  String get jobRoute => 'यात्रा';
+
+  @override
+  String get jobDelete => 'यह रिपोर्ट हटाएँ?';
+
+  @override
+  String get jobCancel => 'रिपोर्ट बनाना रद्द करें?';
+
+  @override
+  String get jobCheck => 'दोबारा बनाने से पहले सहेजी गई रिपोर्ट्स देखें।';
+
+  @override
+  String get jobFull => 'पूरी रिपोर्ट डाउनलोड करें';
+
+  @override
+  String get jobResults => 'परिणाम';
+
+  @override
+  String get jobRecords => 'रिकॉर्ड';
+
+  @override
+  String get jobSpeed => 'गति सीमा (किमी/घं)';
+
+  @override
+  String get jobDeviceTime => 'डिवाइस का समय क्षेत्र';
+
+  @override
+  String get jobPrevious => 'पिछला पेज';
+
+  @override
+  String get jobNext => 'अगला पेज';
+
+  @override
+  String get jobActive =>
+      'रिपोर्ट बन रही है। इसे सहेजी गई रिपोर्ट्स में देख सकते हैं।';
+
+  @override
+  String get fleetHourUnit => 'घं';
+
+  @override
+  String get fleetSecondUnit => 'से';
+
+  @override
+  String get fleetList => 'सूची';
+
+  @override
+  String get fleetIdle => 'इंजन चालू';
+
+  @override
+  String get fleetNoData => 'डेटा नहीं';
+
+  @override
+  String get fleetSearch => 'नाम या नंबर खोजें';
+
+  @override
+  String get fleetRestricted => 'पहुँच सीमित';
+
+  @override
+  String get fleetNotReported => 'अभी कोई अपडेट नहीं';
+
+  @override
+  String get fleetSpeedUnit => 'किमी/घं';
+
+  @override
+  String get fleetDistanceToday => 'आज की दूरी';
+
+  @override
+  String get fleetEngineOn => 'इग्निशन चालू';
+
+  @override
+  String get fleetEngineOff => 'इग्निशन बंद';
+
+  @override
+  String get fleetUpdated => 'पिछला अपडेट';
+
+  @override
+  String get fleetAllApps => 'सभी ऐप';
+
+  @override
+  String get fleetOpenMap => 'मैप खोलें';
+
+  @override
+  String get fleetResetFilters => 'फ़िल्टर हटाएँ';
+
+  @override
   String get date => 'दिनांक';
 
   @override
@@ -230,48 +536,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get reportsReset => 'रीसेट';
 
   @override
-  String get reportsConfigureHint =>
-      'उपर रिपोर्ट कॉन्फ़िगर करें और जनरेट दबाएं।';
-
-  @override
   String get reportsNoResults => 'चुने गए फ़िल्टर के लिए कोई परिणाम नहीं मिला।';
-
-  @override
-  String get reportsErrorRetry => 'पुनः प्रयास';
-
-  @override
-  String reportsRowCount(Object count) {
-    return '$count पंक्ति लोड की गई';
-  }
-
-  @override
-  String get reportsLoadMore => 'और लोड करें';
-
-  @override
-  String get reportsLoadingMore => 'और लोड हो रहा है…';
-
-  @override
-  String reportsGeneratedAt(Object time) {
-    return '$time को बनाया गया';
-  }
-
-  @override
-  String get reportsExportTitle => 'रिपोर्ट एक्सपोर्ट';
-
-  @override
-  String get reportsExportCsv => 'CSV';
-
-  @override
-  String get reportsExportXlsx => 'Excel (XLSX)';
-
-  @override
-  String get reportsExportJson => 'JSON';
-
-  @override
-  String get reportsExportPdf => 'PDF';
-
-  @override
-  String get reportsExportHtml => 'HTML';
 
   @override
   String get reportsScopeAll => 'सभी वाहन';
@@ -298,9 +563,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get reportsScopeSearchHint => 'नाम, नंबर प्लेट या IMEI से खोजें…';
 
   @override
-  String get reportsScopeSelectAll => 'सभी दिखाई देने वाले चुनें';
-
-  @override
   String get reportsScopeDone => 'हो गया';
 
   @override
@@ -309,275 +571,10 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get reportsDateStart => 'आरंभ की तारीख';
-
-  @override
-  String get reportsDateEnd => 'समाप्ति की तारीख';
-
-  @override
   String get reportsDateFrom => 'आरंभ';
 
   @override
   String get reportsDateTo => 'समाप्ति';
-
-  @override
-  String reportsDateMaxDays(Object days) {
-    return 'इस रिपोर्ट के लिए अधिकतम $days दिन';
-  }
-
-  @override
-  String get reportsValidationScopeRequired => 'कृपया कम से कम एक वाहन चुनें।';
-
-  @override
-  String get reportsValidationStartRequired => 'आरंभ की तारीख ज़रूरी है।';
-
-  @override
-  String get reportsValidationEndRequired => 'समाप्ति की तारीख ज़रूरी है।';
-
-  @override
-  String get reportsValidationStartBeforeEnd =>
-      'आरंभ का समय समाप्ति से पहले होना चाहिए।';
-
-  @override
-  String reportsValidationMaxDays(Object days) {
-    return 'तारीख की सीमा इस रिपोर्ट की $days दिन की सीमा से अधिक है।';
-  }
-
-  @override
-  String get reportsValidationSensorVehicleRequired =>
-      'सेंसर रिपोर्ट के लिए वाहन चुनें।';
-
-  @override
-  String get reportsValidationSensorRequired => 'कृपया सेंसर चुनें।';
-
-  @override
-  String get reportsValidationTimelineStateRequired =>
-      'कम से कम एक स्थिति (चल रहा या रुका हुआ) चुनें।';
-
-  @override
-  String get reportsFilterSpeedLimit => 'गति सीमा (किमी/घंटा)';
-
-  @override
-  String get reportsFilterSpeedCustom => 'कस्टम सीमा…';
-
-  @override
-  String get reportsFilterGeofenceHint => 'जियोफ़ेंस खोजें…';
-
-  @override
-  String get reportsFilterGeofenceAllNote =>
-      'कुछ नहीं चुनने पर सभी जियोफ़ेंस शामिल होंगे।';
-
-  @override
-  String get reportsFilterAlertType => 'अलर्ट का प्रकार';
-
-  @override
-  String get reportsFilterAlertSeverity => 'गंभीरता';
-
-  @override
-  String get reportsFilterAlertAck => 'पुष्टि';
-
-  @override
-  String get reportsFilterAlertAckAll => 'सभी';
-
-  @override
-  String get reportsFilterAlertAckAcknowledged => 'पुष्टि की गई';
-
-  @override
-  String get reportsFilterAlertAckUnacknowledged => 'पुष्टि नहीं की गई';
-
-  @override
-  String get reportsFilterLogsVehicle => 'वाहन';
-
-  @override
-  String get reportsFilterLogsCategory => 'श्रेणी';
-
-  @override
-  String get reportsFilterLogsLevel => 'स्तर';
-
-  @override
-  String get reportsFilterTimelineRunning => 'चल रहा है';
-
-  @override
-  String get reportsFilterTimelineStopped => 'रुका हुआ';
-
-  @override
-  String get reportsFilterSensorVehicle => 'वाहन';
-
-  @override
-  String get reportsFilterSensorSensor => 'सेंसर';
-
-  @override
-  String get reportsCatalogDistanceTitle => 'दूरी';
-
-  @override
-  String get reportsCatalogDistanceDesc =>
-      'हर वाहन की दैनिक कुल दूरी, इंजन घंटे और ओडोमीटर रीडिंग।';
-
-  @override
-  String get reportsCatalogDrivenTitle => 'चलाए गए दिन';
-
-  @override
-  String get reportsCatalogDrivenDesc =>
-      'दैनिक दूरी तालिका — कौन से वाहन किन दिनों कितनी दूर चले।';
-
-  @override
-  String get reportsCatalogDetailsTitle => 'वाहन विवरण';
-
-  @override
-  String get reportsCatalogDetailsDesc =>
-      'बेड़े का सारांश: हर वाहन की कुल दूरी, इंजन घंटे, सक्रिय दिन और अंतिम ज्ञात स्थान।';
-
-  @override
-  String get reportsCatalogOverspeedTitle => 'ओवरस्पीड';
-
-  @override
-  String get reportsCatalogOverspeedDesc =>
-      'तेज़ गति की घटनाएँ: दर्ज गति, निर्धारित सीमा, अतिरिक्त गति, अवधि और स्थान।';
-
-  @override
-  String get reportsCatalogGeofenceTitle => 'जियोफेंस';
-
-  @override
-  String get reportsCatalogGeofenceDesc =>
-      'चुने गए जियोफ़ेंस में प्रवेश और निकास, समय और रुकने की अवधि के साथ।';
-
-  @override
-  String get reportsCatalogAlertsTitle => 'अलर्ट';
-
-  @override
-  String get reportsCatalogAlertsDesc =>
-      'प्रकार और गंभीरता के अनुसार अलर्ट, पुष्टि की स्थिति के साथ।';
-
-  @override
-  String get reportsCatalogSensorTitle => 'सेंसर';
-
-  @override
-  String get reportsCatalogSensorDesc =>
-      'एक वाहन के विशिष्ट सेंसर की समयानुसार रीडिंग और चार्ट।';
-
-  @override
-  String get reportsCatalogLogsTitle => 'डिवाइस लॉग';
-
-  @override
-  String get reportsCatalogLogsDesc =>
-      'वाहन उपकरणों के मूल संचार लॉग, श्रेणी और स्तर के अनुसार।';
-
-  @override
-  String get reportsCatalogTimelineTitle => 'समयरेखा';
-
-  @override
-  String get reportsCatalogTimelineDesc =>
-      'चलने और रुकने के खंड, हर खंड की अवधि, दूरी और GPS पथ के साथ।';
-
-  @override
-  String get reportsKpiTotalDistance => 'कुल दूरी';
-
-  @override
-  String get reportsKpiEngineHours => 'इंजन घंटे';
-
-  @override
-  String get reportsKpiActiveVehicles => 'सक्रिय वाहन';
-
-  @override
-  String get reportsKpiAvgDistance => 'औसत दूरी';
-
-  @override
-  String get reportsKpiVehiclesDriven => 'चलाए गए वाहन';
-
-  @override
-  String get reportsKpiAvgDaily => 'दैनिक औसत';
-
-  @override
-  String get reportsKpiPeakDay => 'सर्वाधिक गतिविधि वाला दिन';
-
-  @override
-  String get reportsKpiViolations => 'उल्लंघन';
-
-  @override
-  String get reportsKpiAffectedVehicles => 'प्रभावित वाहन';
-
-  @override
-  String get reportsKpiHighestSpeed => 'अधिकतम गति';
-
-  @override
-  String get reportsKpiTotalDuration => 'कुल अवधि';
-
-  @override
-  String get reportsKpiTotalEvents => 'कुल घटनाएँ';
-
-  @override
-  String get reportsKpiEntries => 'प्रवेश';
-
-  @override
-  String get reportsKpiExits => 'निकास';
-
-  @override
-  String get reportsKpiTotalAlerts => 'कुल अलर्ट';
-
-  @override
-  String get reportsKpiCritical => 'अति गंभीर';
-
-  @override
-  String get reportsKpiAcknowledged => 'पुष्टि की गई';
-
-  @override
-  String get reportsKpiReadings => 'रीडिंग';
-
-  @override
-  String get reportsKpiOnEvents => 'चालू होने की घटनाएँ';
-
-  @override
-  String get reportsKpiOffEvents => 'बंद होने की घटनाएँ';
-
-  @override
-  String get reportsKpiTotalLogs => 'कुल लॉग';
-
-  @override
-  String get reportsKpiRunningDuration => 'चलने की अवधि';
-
-  @override
-  String get reportsKpiStoppedDuration => 'रुकने की अवधि';
-
-  @override
-  String get reportsKpiMovementDistance => 'चली गई दूरी';
-
-  @override
-  String get reportsKpiStopCount => 'रुकने की संख्या';
-
-  @override
-  String get reportsDetailTitle => 'पंक्ति का विवरण';
-
-  @override
-  String get reportsDetailRawPayload => 'मूल डेटा';
-
-  @override
-  String get reportsDetailCopied => 'कॉपी किया गया';
-
-  @override
-  String get reportsDetailCopy => 'कॉपी करें';
-
-  @override
-  String get reportsDetailTruncated =>
-      'दिखाने के लिए डेटा छोटा किया गया है। पूरे डेटा के लिए निर्यात करें।';
-
-  @override
-  String get reportsRowDetailsViewMap => 'नक्शा देखें';
-
-  @override
-  String get reportsRowDetailsHideMap => 'नक्शा छिपाएँ';
-
-  @override
-  String get reportsRowDetailsNoGps => 'इस खंड के लिए GPS डेटा उपलब्ध नहीं है।';
-
-  @override
-  String reportsWarningBanner(Object message) {
-    return 'चेतावनी: $message';
-  }
-
-  @override
-  String reportsSourceLabel(Object source) {
-    return 'स्रोत: $source';
-  }
 
   @override
   String get adminRole => 'प्रशासक';
@@ -9276,4 +9273,219 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get mobileCreateSubuserError => 'उप उपयोगकर्ता नहीं बनाया जा सका।';
+
+  @override
+  String get mobileLabelErrorRetry => 'पुनः प्रयास';
+
+  @override
+  String get mobileLabelLoadMore => 'और लोड करें';
+
+  @override
+  String get mobileLabelDateEnd => 'समाप्ति की तारीख';
+
+  @override
+  String get mobileLabelValidationScopeRequired =>
+      'कृपया कम से कम एक वाहन चुनें।';
+
+  @override
+  String get mobileLabelFilterAlertSeverity => 'गंभीरता';
+
+  @override
+  String get mobileLabelFilterAlertAckAcknowledged => 'पुष्टि की गई';
+
+  @override
+  String get mobileLabelFilterLogsCategory => 'श्रेणी';
+
+  @override
+  String get mobileLabelFilterSensorSensor => 'सेंसर';
+
+  @override
+  String get mobileLabelCatalogDetailsTitle => 'वाहन विवरण';
+
+  @override
+  String get mobileLabelCatalogOverspeedTitle => 'ओवरस्पीड';
+
+  @override
+  String get mobileLabelCatalogGeofenceTitle => 'जियोफेंस';
+
+  @override
+  String get mobileLabelCatalogSensorTitle => 'सेंसर';
+
+  @override
+  String get mobileLabelKpiEngineHours => 'इंजन घंटे';
+
+  @override
+  String get mobileLabelKpiCritical => 'अति गंभीर';
+
+  @override
+  String get mobileLabelKpiAcknowledged => 'पुष्टि की गई';
+
+  @override
+  String get mobileLabelDetailCopied => 'कॉपी किया गया';
+
+  @override
+  String get mobileLabelDetailCopy => 'कॉपी करें';
+
+  @override
+  String get mobileConfigureSensor => 'सेंसर सेट करें';
+
+  @override
+  String get mobileCommandType => 'कमांड का प्रकार';
+
+  @override
+  String get mobileCommandFields => 'भेजने से पहले कमांड के खाली मान भरें';
+
+  @override
+  String get backendDiskPool => 'बैकएंड डिस्क पूल';
+
+  @override
+  String get listenerDiskPool => 'लिसनर डिस्क पूल';
+
+  @override
+  String get diskPoolData => 'डिस्क पूल डेटा';
+
+  @override
+  String get poolUnavailable => 'गिनती उपलब्ध नहीं है';
+
+  @override
+  String get poolPending => 'प्रोसेसिंग के लिए लंबित अनुमानित रिकॉर्ड';
+
+  @override
+  String get jobVehicleId => 'वाहन आईडी';
+
+  @override
+  String get jobDistance => 'दूरी';
+
+  @override
+  String get jobMoving => 'चलने का समय';
+
+  @override
+  String get jobTrips => 'यात्राएँ';
+
+  @override
+  String get jobStatus => 'स्थिति';
+
+  @override
+  String get jobVehicle => 'वाहन';
+
+  @override
+  String get jobVelocity => 'गति';
+
+  @override
+  String get jobEngine => 'इंजन';
+
+  @override
+  String get jobIdle => 'आइडल';
+
+  @override
+  String get jobStopped => 'रुका हुआ';
+
+  @override
+  String get jobAlerts => 'अलर्ट';
+
+  @override
+  String get jobType => 'प्रकार';
+
+  @override
+  String get jobTop => 'अधिकतम गति';
+
+  @override
+  String get jobAverage => 'औसत गति';
+
+  @override
+  String get jobStart => 'शुरुआत';
+
+  @override
+  String get jobEnd => 'समाप्ति';
+
+  @override
+  String get jobLocation => 'स्थान';
+
+  @override
+  String get jobDriver => 'ड्राइवर';
+
+  @override
+  String get jobTimestamp => 'तारीख और समय';
+
+  @override
+  String get jobCreateError => 'रिपोर्ट नहीं बन सकी।';
+
+  @override
+  String get jobSeeSaved => 'सहेजी गई रिपोर्ट देखें';
+
+  @override
+  String get jobSpeedLimit => 'गति सीमा';
+
+  @override
+  String get jobUnavailable => 'चयन अब उपलब्ध नहीं है।';
+
+  @override
+  String get mobileAcknowledgement => 'पुष्टि';
+
+  @override
+  String get fleetAllLabel => 'सभी';
+
+  @override
+  String get fleetTimeline => 'समयरेखा';
+
+  @override
+  String get homeVersion => 'संस्करण';
+
+  @override
+  String get jobEmptyPlan => 'इस अवधि में कोई असाइनमेंट नहीं है';
+
+  @override
+  String get jobEventTime => 'घटना का समय';
+
+  @override
+  String get jobLast => 'अंतिम अपडेट';
+
+  @override
+  String get jobGaps => 'डेटा में अंतराल';
+
+  @override
+  String get jobIgnition => 'इग्निशन';
+
+  @override
+  String get jobPacketType => 'पैकेट का प्रकार';
+
+  @override
+  String get jobNotes => 'नोट';
+
+  @override
+  String get jobLocalTime => 'समय आपके फ़ोन के अनुसार है';
+
+  @override
+  String get jobZone => 'समय क्षेत्र';
+
+  @override
+  String get jobYes => 'हाँ';
+
+  @override
+  String get jobNo => 'नहीं';
+
+  @override
+  String get jobLoadError => 'रिपोर्ट लोड नहीं हो सकी।';
+
+  @override
+  String get cameraLive => 'लाइव वीडियो';
+
+  @override
+  String get cameraChannel => 'चैनल';
+
+  @override
+  String get cameraWait => 'कैमरे से कनेक्ट हो रहा है…';
+
+  @override
+  String get cameraPaused => 'ऐप बैकग्राउंड में जाने पर वीडियो रोक दिया गया।';
+
+  @override
+  String get cameraFailed =>
+      'लाइव वीडियो उपलब्ध नहीं है। कैमरा और अपनी अनुमति जाँचें।';
+
+  @override
+  String get mapReplayLabel => 'रीप्ले';
+
+  @override
+  String get mapEventsLabel => 'घटनाएँ';
 }

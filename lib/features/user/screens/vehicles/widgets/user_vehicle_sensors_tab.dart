@@ -24,11 +24,8 @@ import 'user_vehicle_sensor_sheet.dart';
 class UserVehicleSensorsTabView extends ConsumerStatefulWidget {
   const UserVehicleSensorsTabView({required this.provider, super.key});
 
-  final AutoDisposeStateNotifierProvider<
-    UserVehicleDetailsController,
-    UserVehicleDetailsState
-  >
-  provider;
+  final AutoDisposeStateNotifierProvider<UserVehicleDetailsController,
+      UserVehicleDetailsState> provider;
 
   @override
   ConsumerState<UserVehicleSensorsTabView> createState() =>
@@ -83,8 +80,7 @@ class _UserVehicleSensorsTabViewState
             _SensorCard(
               sensor: sensor,
               formatter: ref.watch(appDateFormatterProvider),
-              isBusy:
-                  state.isUpdatingSensor ||
+              isBusy: state.isUpdatingSensor ||
                   state.isDeletingSensor ||
                   state.isLoadingSensorHistory,
               onEdit: () => _showSensorSheet(context, sensor),
@@ -213,13 +209,14 @@ class _HeaderCard extends StatelessWidget {
                   children: [
                     const Icon(Icons.sensors_outlined, size: 17),
                     const SizedBox(width: OpenVtsSpacing.xs),
-                    Text(
+                    Flexible(
+                        child: Text(
                       context.mobileText('Sensors'),
                       style: OpenVtsTypography.label.copyWith(
                         color: Theme.of(context).colorScheme.onSurface,
                         fontWeight: FontWeight.w800,
                       ),
-                    ),
+                    )),
                     const SizedBox(width: OpenVtsSpacing.xs),
                     Text(
                       '$count',

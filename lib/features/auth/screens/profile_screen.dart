@@ -422,13 +422,14 @@ class _ProfileHeader extends StatelessWidget {
           icon: const Icon(Icons.arrow_back_rounded, size: 20),
         ),
         const SizedBox(width: OpenVtsSpacing.sm),
-        Text(
+        Flexible(
+            child: Text(
           context.mobileText('Profile'),
           style: OpenVtsTypography.titleSmall.copyWith(
             color: theme.colorScheme.onSurface,
             fontWeight: FontWeight.w700,
           ),
-        ),
+        )),
       ],
     );
   }

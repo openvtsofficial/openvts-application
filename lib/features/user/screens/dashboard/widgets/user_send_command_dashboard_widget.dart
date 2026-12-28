@@ -240,8 +240,7 @@ class _UserSendCommandDashboardWidgetState
       );
     }
     return UserDashboardWidgetCard(
-      title: widget.config.title,
-      icon: Icons.terminal_rounded,
+      title: context.mobileText('Send Command'),
       isLoading: state.isLoading || _isSending,
       onRefresh: _reload,
       child: _buildBody(state),

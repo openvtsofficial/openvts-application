@@ -17,6 +17,8 @@ import 'package:open_vts/features/live_map/services/live_map_vehicle_service.dar
 import 'package:open_vts/features/notifications/models/app_notification.dart';
 import 'package:open_vts/features/notifications/models/notification_page.dart';
 import 'package:open_vts/shared/models/user_role.dart';
+import 'package:open_vts/shared/models/vehicle_summary.dart';
+import 'package:open_vts/shared/utils/live_vehicle_presentation.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -1078,6 +1080,63 @@ void main() {
   }
 
   _testMapWidgets(
+    'single target refreshes motion detail and never reuses a previous transition',
+    (tester) async {
+      final h = _Harness(
+        LiveMapRoleConfig.user(),
+        target: const LiveMapVehicleTarget(vehicleId: '1'),
+      );
+      final since = h.clock.subtract(const Duration(minutes: 6));
+      h.service.motionDetail = {
+        'motionState': 'running',
+        'motionStateSince': since.toIso8601String(),
+      };
+      h.initialize();
+      await _flush(tester);
+      final socket = h.socket.telemetry.single..connect();
+      VehicleSummary selected() => h.controller.state.telemetry.vehicles.single;
+      expect(liveMotionDuration(selected(), now: h.clock),
+          const Duration(minutes: 6));
+
+      h.clock = h.clock.add(const Duration(seconds: 29));
+      socket.event('telemetry:update', _packet(h.clock));
+      await _flush(tester);
+      expect(selected().motionStateSince?.toUtc(), since);
+      h.clock = h.clock.add(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 5));
+      await _flush(tester);
+      expect(h.service.metricCalls, 2);
+      expect(h.service.calls, 1);
+
+      h.clock = h.clock.add(const Duration(seconds: 1));
+      socket.event('devicestatus:update', {
+        'imei': 'imei-1',
+        'motionState': 'stop',
+        'updatedAt': h.clock.toIso8601String(),
+      });
+      await _flush(tester);
+      expect(selected().motionState, 'stop');
+      expect(selected().motionStateSince, isNull);
+      socket.event('telemetry:update', {
+        ..._packet(h.clock, speed: 0),
+        'motionState': 'stop',
+        'motionStateSince': h.clock.toIso8601String(),
+      });
+      await _flush(tester);
+      expect(liveMotionDuration(selected(), now: h.clock), Duration.zero);
+
+      h.clock = h.clock.add(const Duration(seconds: 1));
+      socket.event('telemetry:update', {
+        ..._packet(h.clock),
+        'motionState': 'running',
+      });
+      await _flush(tester);
+      expect(selected().motionState, 'running');
+      expect(selected().motionStateSince, isNull);
+    },
+  );
+
+  _testMapWidgets(
     'missing target never falls back to the fleet or socket scopes',
     (tester) async {
       final h = _Harness(
@@ -1420,6 +1479,21 @@ class _FleetService extends LiveMapVehicleService {
   List<AppNotification> events = [];
   final eventImeis = <String>[];
   final tokens = <CancelToken?>[];
+  Map<String, dynamic>? motionDetail;
+  int metricCalls = 0;
+
+  @override
+  Future<VehicleSummary?> getTargetMetrics(VehicleSummary vehicle,
+      {CancelToken? cancelToken}) async {
+    metricCalls++;
+    if (motionDetail == null) return null;
+    return parseTelemetryVehiclePayload({
+      'id': vehicle.id,
+      'imei': vehicle.imei,
+      '_deviceStatus': motionDetail,
+    });
+  }
+
   @override
   Future<LiveMapVehicleEventPage> getVehicleEventsByImei(
     String imei, {

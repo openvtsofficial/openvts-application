@@ -97,7 +97,8 @@ class _FakeService implements UserSettingsService {
 
   @override
   Future<UserLocalizationSettings> updateLocalization(
-          UserLocalizationSettings settings) async =>
+          UserLocalizationSettings settings,
+          {UserLocalizationSettings? previous}) async =>
       settings;
 
   @override

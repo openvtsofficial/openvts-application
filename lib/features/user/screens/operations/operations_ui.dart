@@ -2,11 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/api/api_exception.dart';
+import '../../../../core/utils/date_time_formatter.dart';
 import '../../models/user_operation_schedule.dart';
 import 'operations_localizations.dart';
 
 String operationDateKey(DateTime value) =>
     DateFormat('yyyy-MM-dd').format(value);
+String operationDisplayDay(Object? value) {
+  final day = value is DateTime ? value : DateTime.tryParse('$value');
+  return day == null
+      ? '—'
+      : const DateTimeFormatter()
+          .formatDate(DateTime(day.year, day.month, day.day));
+}
+
 String operationClock(TimeOfDay value) =>
     '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
 String operationDate(
@@ -24,7 +33,7 @@ String operationDate(
   final suffix = accountZone.isEmpty
       ? (context?.operationText('Device time') ?? 'device time')
       : accountZone;
-  return '${DateFormat('d MMM y, HH:mm', locale ?? (context == null ? null : Localizations.localeOf(context).toLanguageTag())).format(date)} ($suffix)';
+  return '${const DateTimeFormatter().formatWallDateTime(date, locale: locale ?? (context == null ? null : Localizations.localeOf(context).toLanguageTag()))} ($suffix)';
 }
 
 String operationLabel(BuildContext context, String value) {
@@ -107,7 +116,7 @@ String operationLabel(BuildContext context, String value) {
 
 String operationError(BuildContext context, Object error) =>
     error is ApiException
-    ? error.message
-    : context.operationText(
-        'The request could not be completed. Please refresh and try again.',
-      );
+        ? error.message
+        : context.operationText(
+            'The request could not be completed. Please refresh and try again.',
+          );
