@@ -11,6 +11,8 @@ class ApiEndpoints {
       '${videoViewer(viewerId, replay: true)}/seek';
   static String videoControl(String viewerId) =>
       '${videoViewer(viewerId, replay: true)}/control';
+  static String videoTalk(String viewerId, [String? talkId]) =>
+      '${videoViewer(viewerId)}/talk${talkId == null ? '' : '/${Uri.encodeComponent(talkId)}'}';
   static const auth = _AuthEndpoints();
   static const public = _PublicEndpoints();
   static const superadmin = _SuperadminEndpoints();

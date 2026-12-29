@@ -9478,10 +9478,80 @@ class AppLocalizationsHi extends AppLocalizations {
   String get cameraLive => 'लाइव वीडियो';
 
   @override
+  String get cameraLiveBadge => 'लाइव';
+
+  @override
+  String get cameraOffline =>
+      'डैशकैम ऑफ़लाइन है। लाइव वीडियो या रिकॉर्डिंग देखने के लिए इसे फिर से कनेक्ट करें।';
+
+  @override
+  String get cameraReplayFailed =>
+      'रिकॉर्डिंग लोड नहीं हुई। कनेक्शन जाँचकर फिर कोशिश करें।';
+
+  @override
+  String get cameraMute => 'आवाज़ बंद करें';
+
+  @override
+  String get cameraUnmute => 'आवाज़ चालू करें';
+
+  @override
+  String get cameraVolume => 'वीडियो की आवाज़';
+
+  @override
+  String get cameraTalk => 'ड्राइवर से बात करें';
+
+  @override
+  String get cameraStopTalk => 'माइक बंद करें';
+
+  @override
+  String get cameraMicPermission =>
+      'ड्राइवर से बात करने के लिए सेटिंग में माइक की अनुमति दें।';
+
+  @override
+  String get cameraTalkFailed => 'इंटरकॉम उपलब्ध नहीं है। माइक बंद है।';
+
+  @override
+  String get cameraResize => 'आकार बदलने के लिए खींचें';
+
+  @override
+  String get cameraMove => 'वीडियो खिसकाने के लिए खींचें';
+
+  @override
+  String get cameraSpeed => 'प्लेबैक गति';
+
+  @override
+  String get cameraReconnect => 'फिर से कनेक्ट हो रहा है…';
+
+  @override
   String get cameraChannel => 'चैनल';
 
   @override
+  String get cameraAddWindow => 'नई विंडो में चैनल खोलें';
+
+  @override
+  String get cameraFloat => 'वीडियो पिक्चर-इन-पिक्चर में खोलें';
+
+  @override
+  String get cameraFloatError =>
+      'फ़्लोटिंग वीडियो नहीं खुल सका। Android सेटिंग में OpenVTS की पिक्चर-इन-पिक्चर अनुमति जाँचें।';
+
+  @override
+  String get cameraShowWindow => 'विंडो सामने लाएँ';
+
+  @override
+  String cameraWindowLimit(int count) {
+    return 'एक साथ अधिकतम $count वीडियो विंडो खुल सकती हैं। दूसरा चैनल खोलने के लिए एक विंडो बंद करें।';
+  }
+
+  @override
   String get cameraWait => 'कैमरे से कनेक्ट हो रहा है…';
+
+  @override
+  String get cameraRecordingWait => 'रिकॉर्डिंग लोड हो रही है…';
+
+  @override
+  String get cameraNoFrames =>
+      'डैशकैम से वीडियो नहीं आया। कनेक्शन जाँचकर फिर कोशिश करें।';
 
   @override
   String get cameraPaused => 'ऐप बैकग्राउंड में जाने पर वीडियो रोक दिया गया।';
@@ -9498,7 +9568,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get cameraNoVideo =>
-      'वीडियो नहीं मिला। समय, रिकॉर्डिंग की गुणवत्ता और कैमरे का स्टोरेज जाँचें।';
+      'इस समय और क्वालिटी में रिकॉर्डिंग नहीं मिली। समय या क्वालिटी बदलें।';
 
   @override
   String get cameraBusy =>

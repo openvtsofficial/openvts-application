@@ -65,6 +65,7 @@ import '../models/live_map_vehicle_target.dart';
 import '../models/map_history_export.dart';
 import '../models/map_history_timeline.dart';
 import '../models/replay_stops.dart';
+import '../models/video_replay.dart';
 import '../rendering/fleet_marker_layout.dart';
 import '../rendering/live_marker_motion.dart';
 import 'live_video_screen.dart';
@@ -72,15 +73,15 @@ import 'live_video_screen.dart';
 part 'markers/map_markers.dart';
 part 'panels/fleet_vehicles_tab.dart';
 part 'panels/map_drawers.dart';
-part 'panels/vehicle_split_view.dart';
 part 'panels/map_history.dart';
 part 'panels/map_history_actions.dart';
 part 'panels/map_history_exports.dart';
 part 'panels/vehicle_overview.dart';
+part 'panels/vehicle_split_view.dart';
 part 'replay/replay_widgets.dart';
-part 'widgets/map_controls.dart';
 part 'widgets/floating_map.dart';
 part 'widgets/landmark_layers.dart';
+part 'widgets/map_controls.dart';
 
 const DateTimeFormatter _mapFmt = DateTimeFormatter();
 const double _mapDrawerMinChildSize = 0.28;
@@ -115,6 +116,8 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
   // Android owns the window beyond the lifetime of any one permission
   // snapshot. Keep the window separate from all scoped telemetry providers.
   final _pip = _MapPip();
+  (String, LiveMapRoleConfig)? _configSource;
+  late LiveMapRoleConfig _scopedConfig;
 
   @override
   void dispose() {
@@ -128,7 +131,14 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
     // equivalent permission object every minute must not reset live telemetry.
     final workspaceScope = ref.watch(workspaceDataScopeProvider);
     final user = ref.read(authControllerProvider).user;
-    final scopedConfig = widget.config.forSession(user);
+    // Replacing the override creates a new telemetry controller. In PiP it
+    // would start inactive and lose the current screen's visibility opt-in.
+    final source = (workspaceScope, widget.config);
+    if (_configSource != source) {
+      _scopedConfig = widget.config.forSession(user);
+      _configSource = source;
+    }
+    final scopedConfig = _scopedConfig;
     final vehicleTarget = widget.vehicleTarget;
     final scope = (workspaceScope, scopedConfig.role, vehicleTarget?.identity);
     final scopedMap = ProviderScope(
@@ -360,7 +370,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   final MapController _mapController = MapController();
   _MapPip get _pip => widget.pip;
-  bool _pipSupported = false, _floating = false;
+  bool _pipSupported = false, _floating = false, _videoPip = false;
   int? _restoringSelection;
   MapCamera? _overviewBeforePip;
   final _tileReset = StreamController<void>.broadcast();
@@ -402,6 +412,12 @@ class _LiveMapState extends ConsumerState<_LiveMap>
       : _animatedVehicleKey(_selectedLiveVehicle ?? _selection!);
   Timer? _viewportResize;
   bool _replayOpen = false;
+  final _cameraKey = GlobalKey<MapCameraWindowsState>();
+  bool _cameraOpen = false;
+  VideoRouteTimeline? _cameraTimeline;
+  VehicleSummary? _replayVehicle;
+  ({DateTime from, DateTime to})? _replayInterval;
+  bool get _linkedVideo => _replayOpen && _cameraOpen;
   String? _replayVehicleName;
   List<SuperadminReplayPoint> _replayPoints = const <SuperadminReplayPoint>[];
   int _replayIndex = 0;
@@ -454,9 +470,10 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     _loadPersistedMapSettings();
     _syncAnimatedVehicles(widget.vehicles, animateChanges: false);
     _pip.addListener(_exitFloating);
-    _floating = _pip.active;
+    _videoPip = _pip.video;
+    _floating = _pip.active && !_videoPip;
     final selection = _pip.selection;
-    if (_floating && selection != null) {
+    if (_pip.active && selection != null) {
       _restoringSelection = selection.id;
       ref
           .read(liveMapControllerProvider.notifier)
@@ -469,6 +486,8 @@ class _LiveMapState extends ConsumerState<_LiveMap>
 
   Future<void> _floatMap() async {
     if (_floating ||
+        _videoPip ||
+        _cameraOpen ||
         !_mapReady ||
         _historyOpen ||
         _replayOpen ||
@@ -481,29 +500,41 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     } else if (_didFitBounds) {
       _overviewBeforePip = _mapController.camera;
     }
-    // Opt into the visible, unfocused lifecycle before Android calls onPause.
-    _setFloating(true);
+    await _enterPip();
+  }
+
+  Future<bool> _enterPip({bool video = false}) async {
+    if (_floating || _videoPip || _pip.active) return false;
+    // Paint the selected content before Android captures the transition.
+    _setFloating(true, video: video);
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
-    if (ModalRoute.of(context)?.isCurrent == false) {
+    if (!mounted) return false;
+    if (ModalRoute.of(context)?.isCurrent == false ||
+        (video && _cameraKey.currentState?.hasPipTarget != true)) {
       _setFloating(false);
-      return;
+      return false;
     }
     final opened = await _pip.enter(widget.scope,
-        ref.read(liveMapControllerProvider.notifier).fleetSelection);
+        ref.read(liveMapControllerProvider.notifier).fleetSelection,
+        video: video);
     if (mounted && !opened) {
       _setFloating(false);
-      ToastHelper.show(context, context.widgetL10n.mapFloatError);
+      final l = context.widgetL10n;
+      ToastHelper.show(context, video ? l.cameraFloatError : l.mapFloatError);
     }
+    return opened;
   }
 
   void _exitFloating() {
     if (mounted) _setFloating(false);
   }
 
-  void _setFloating(bool floating) {
-    if (_floating == floating) return;
-    setState(() => _floating = floating);
+  void _setFloating(bool floating, {bool video = false}) {
+    if ((_floating || _videoPip) == floating) return;
+    setState(() {
+      _floating = floating && !video;
+      _videoPip = floating && video;
+    });
     ref.read(liveMapControllerProvider.notifier).setScreenVisible(
         TickerMode.valuesOf(context).enabled,
         pictureInPicture: floating);
@@ -587,10 +618,12 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     final visible = TickerMode.valuesOf(context).enabled;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        ref
-            .read(liveMapControllerProvider.notifier)
-            .setScreenVisible(visible, pictureInPicture: _floating);
-        if (!visible) _pauseReplayPlayback();
+        ref.read(liveMapControllerProvider.notifier).setScreenVisible(visible,
+            pictureInPicture: _floating || _videoPip);
+        if (!visible) {
+          _pauseReplayPlayback();
+          _cameraKey.currentState?.closeAll();
+        }
       }
     });
     _scheduleFitVehicles();
@@ -641,6 +674,12 @@ class _LiveMapState extends ConsumerState<_LiveMap>
         selectedVehicle: selected,
         liveVehicles: widget.vehicles,
       );
+    }
+    if (_cameraOpen) {
+      _cameraKey.currentState?.closeBlocked({
+        for (final vehicle in widget.vehicles)
+          if (vehicle.licenseBlocked || vehicle.serviceBlocked) vehicle.id,
+      });
     }
     final current = _trackingVehicle;
     if (!_followVehicle &&
@@ -981,9 +1020,68 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     }
   }
 
-  void _openReplay(VehicleSummary vehicle, List<SuperadminReplayPoint> points) {
+  void _openLive(CameraChoice choice) {
+    if (_floating ||
+        _replayOpen ||
+        _selection?.id != choice.vehicle.toString()) {
+      return;
+    }
+    _cameraKey.currentState?.open(choice);
+  }
+
+  void _cameraVisibilityChanged(bool open) {
+    setState(() {
+      _cameraOpen = open;
+      if (_replayOpen) {
+        _replayTimer?.cancel();
+        _replayPlaying = false;
+        _cameraTimeline = open
+            ? VideoRouteTimeline(_replayPoints.map((p) => p.effectiveTime))
+            : null;
+      }
+    });
+  }
+
+  void _linkRecording(CameraChoice choice) {
+    if (!_replayOpen || _replayVehicle?.id != choice.vehicle.toString()) return;
+    final range = _replayInterval;
+    final point = _replayPoints[_replayIndex].effectiveTime;
+    if (range == null ||
+        point == null ||
+        range.to.difference(range.from) < const Duration(seconds: 1)) {
+      return;
+    }
+    final selection = VideoReplay.forMap(range.from, range.to, point,
+        speed: _replaySpeed.toInt(), hd: choice.initial.isTeltonika);
+    if (!_linkedVideo) _replaySpeed = selection.speed.toDouble();
+    _cameraKey.currentState
+        ?.open(choice, replay: selection, autoplay: _replayPlaying);
+  }
+
+  // GPS-only playback compresses long gaps. When footage is attached, the
+  // rendered recording is the clock, including buffering and manual pauses.
+  void _syncRecording(VideoReplay selection, bool playing) {
+    if (!_linkedVideo) return;
+    final index = _cameraTimeline?.indexAt(selection.cursor) ?? _replayIndex;
+    final moved = index != _replayIndex;
+    if (!moved &&
+        _replayPlaying == playing &&
+        _replaySpeed == selection.speed) {
+      return;
+    }
+    setState(() {
+      _replayIndex = index;
+      _replayPlaying = playing;
+      _replaySpeed = selection.speed.toDouble();
+    });
+    if (moved) _focusReplayPointAtIndex(index);
+  }
+
+  void _openReplay(VehicleSummary vehicle, List<SuperadminReplayPoint> points,
+      ({DateTime from, DateTime to}) interval) {
     // Ignore a request that finishes during the panel's exit animation.
-    if (!mounted || _selection == null || points.isEmpty) return;
+    if (!mounted || _selection?.id != vehicle.id || points.isEmpty) return;
+    _cameraKey.currentState?.closeAll();
     _closeVehicleDrawer();
     final cameraGeneration = _cameraGeneration;
     final imei = vehicle.imei.trim();
@@ -1000,6 +1098,8 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     setState(() {
       _isDrawerOpen = false;
       _replayOpen = true;
+      _replayInterval = interval;
+      _replayVehicle = vehicle;
       _replayVehicleName = _vehicleDisplayName(vehicle);
       _replayPoints = points;
       _replayIndex = 0;
@@ -1111,6 +1211,10 @@ class _LiveMapState extends ConsumerState<_LiveMap>
   }
 
   void _toggleReplayPlayback() {
+    if (_linkedVideo) {
+      _cameraKey.currentState?.togglePlayback();
+      return;
+    }
     if (_replayPlaying) {
       _pauseReplayPlayback();
       return;
@@ -1207,10 +1311,18 @@ class _LiveMapState extends ConsumerState<_LiveMap>
       _replayPlaying = false;
       _replayIndex = index.clamp(0, _replayPoints.length - 1);
     });
+    final time = _replayPoints[_replayIndex].effectiveTime;
+    if (_linkedVideo && time != null) {
+      _cameraKey.currentState?.seekToPoint(time);
+    }
     _focusReplayPointAtIndex(_replayIndex);
   }
 
   void _setReplaySpeed(double speed) {
+    if (_linkedVideo) {
+      _cameraKey.currentState?.changeSpeed(speed.toInt());
+      return;
+    }
     setState(() {
       _replaySpeed = speed;
     });
@@ -1220,6 +1332,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
   }
 
   void _clearReplay() {
+    _cameraKey.currentState?.closeAll();
     _replayTimer?.cancel();
     _historyCameraAnimationController.stop();
     _cameraGeneration++;
@@ -1229,6 +1342,8 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     _preReplayHistory = null;
     setState(() {
       _replayOpen = false;
+      _replayVehicle = null;
+      _replayInterval = null;
       _replayVehicleName = null;
       _replayPoints = const <SuperadminReplayPoint>[];
       _replayIndex = 0;
@@ -2004,6 +2119,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
 
   void _showHistory(VehicleSummary vehicle, DateTime day) {
     if (!mounted) return;
+    _cameraKey.currentState?.closeAll();
     _closeVehicleDrawer();
     final range = historyDay(day, DateTime.now());
     final options = _historyOpen
@@ -2107,6 +2223,17 @@ class _LiveMapState extends ConsumerState<_LiveMap>
           ]
         : _visibleMapVehicles();
     final replayActive = _replayOpen && _replayPoints.isNotEmpty;
+    // Resolve the video action only for a successfully loaded route.
+    final replayVehicle = _replayVehicle;
+    final replayDetails = replayVehicle != null &&
+            !replayVehicle.licenseBlocked &&
+            !replayVehicle.serviceBlocked &&
+            replayVehicle.imei.trim().isNotEmpty
+        ? ref
+            .watch(liveMapVehicleDetailsProvider(replayVehicle.imei.trim()))
+            .asData
+            ?.value
+        : null;
     final replayRoadPolylines =
         replayActive ? _replayRoads : const <Polyline>[];
     final replayVisitedRoadPolylines = replayActive
@@ -2462,6 +2589,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                 replayActive: replayActive,
                 historyActive: _historyOpen,
                 onFloat: _pipSupported &&
+                        !_cameraOpen &&
                         !_historyOpen &&
                         history == null &&
                         !replayActive
@@ -2575,6 +2703,21 @@ class _LiveMapState extends ConsumerState<_LiveMap>
               onTogglePlayback: _toggleReplayPlayback,
               onSkipEnd: () => _seekReplayIndex(_replayPoints.length - 1),
               onSpeedChanged: _setReplaySpeed,
+              linked: _linkedVideo,
+              camera: replayVehicle == null ||
+                      replayDetails == null ||
+                      replayDetails.imei.trim() != replayVehicle.imei.trim() ||
+                      replayDetails.cameras.isEmpty ||
+                      replayCurrentPoint?.effectiveTime == null
+                  ? null
+                  : VehicleCameras(
+                      vehicleId: replayVehicle.id,
+                      label: _vehicleDisplayName(replayVehicle),
+                      channels: replayDetails.cameras,
+                      iconOnly: true,
+                      replay: true,
+                      onSelected: _linkRecording,
+                    ),
               onClear: _clearReplay,
             ),
           ),
@@ -2592,8 +2735,9 @@ class _LiveMapState extends ConsumerState<_LiveMap>
         FleetSelectionStatus.unavailable,
       _ => FleetSelectionStatus.failed,
     };
-    return _VehicleSplitView(
+    final split = _VehicleSplitView(
       map: map,
+      cameraOpen: _cameraOpen,
       floating: _floating,
       onClose: _closeVehicleDrawer,
       resetExtent: replayActive || _historyOpen || _isDrawerOpen,
@@ -2620,14 +2764,25 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                     .retrySelectedVehicle(),
                 onHistoryRequested: _showHistory,
                 onReplayReady: _openReplay,
+                onLive: _openLive,
               ),
             ),
+    );
+    return MapCameraWindows(
+      key: _cameraKey,
+      videoPip: _videoPip,
+      onEnterPip: _pipSupported ? () => _enterPip(video: true) : null,
+      onVisibilityChanged: _cameraVisibilityChanged,
+      onProgress: _syncRecording,
+      child: split,
     );
   }
 }
 
 typedef _ReplayReady = void Function(
-    VehicleSummary vehicle, List<SuperadminReplayPoint> points);
+    VehicleSummary vehicle,
+    List<SuperadminReplayPoint> points,
+    ({DateTime from, DateTime to}) interval);
 
 class _VehicleBottomDrawer extends StatefulWidget {
   const _VehicleBottomDrawer({
@@ -2639,6 +2794,7 @@ class _VehicleBottomDrawer extends StatefulWidget {
     required this.onRetry,
     required this.onHistoryRequested,
     required this.onReplayReady,
+    required this.onLive,
   });
 
   final String selectedImei;
@@ -2648,6 +2804,7 @@ class _VehicleBottomDrawer extends StatefulWidget {
   final VoidCallback onRetry;
   final void Function(VehicleSummary, DateTime) onHistoryRequested;
   final _ReplayReady onReplayReady;
+  final ValueChanged<CameraChoice> onLive;
 
   @override
   State<_VehicleBottomDrawer> createState() => _VehicleBottomDrawerState();
@@ -2759,6 +2916,7 @@ class _VehicleBottomDrawerState extends State<_VehicleBottomDrawer>
               children: [
                 _VehicleDetailsTab(
                   vehicle: liveVehicle,
+                  onLive: widget.onLive,
                   scrollController: _detailsScroll,
                 ),
                 _VehicleLogsTab(
@@ -6923,30 +7081,13 @@ class _VehicleReplaySetupTabState
       return;
     }
     _pending = null;
-    widget.onReady(widget.vehicle, replay.points);
+    widget.onReady(widget.vehicle, replay.points, range);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final status = _pending != null ? context.mobileText('Loading…') : _message;
-    final vehicle = widget.vehicle;
-    final imei = vehicle.imei.trim();
-    final details = widget.isActive &&
-            imei.isNotEmpty &&
-            !vehicle.licenseBlocked &&
-            !vehicle.serviceBlocked
-        ? ref.watch(liveMapVehicleDetailsProvider(imei)).asData?.value
-        : null;
-    final video = details != null &&
-        details.imei.trim() == imei &&
-        details.cameras.isNotEmpty;
-    final dates = _MapDayPicker(
-      forReplay: true,
-      selected: _selected,
-      onDate: _selectDay,
-      onOpenCalendar: _openingCalendar,
-    );
     return PopScope(
       onPopInvokedWithResult: (popped, _) {
         if (popped) _cancelPending();
@@ -6955,19 +7096,12 @@ class _VehicleReplaySetupTabState
         padding: const EdgeInsets.only(top: 10, bottom: 8),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (video)
-            Row(children: [
-              VehicleCameras(
-                vehicleId: vehicle.id,
-                channels: details.cameras,
-                iconOnly: true,
-                replay: true,
-                onOpening: _openingCalendar,
-              ),
-              Expanded(child: dates),
-            ])
-          else
-            dates,
+          _MapDayPicker(
+            forReplay: true,
+            selected: _selected,
+            onDate: _selectDay,
+            onOpenCalendar: _openingCalendar,
+          ),
           if (status != null)
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 0),
@@ -6999,9 +7133,11 @@ class _VehicleReplaySetupTabState
 }
 
 class _VehicleDetailsTab extends ConsumerWidget {
-  const _VehicleDetailsTab({required this.vehicle, this.scrollController});
+  const _VehicleDetailsTab(
+      {required this.vehicle, required this.onLive, this.scrollController});
 
   final VehicleSummary vehicle;
+  final ValueChanged<CameraChoice> onLive;
   final ScrollController? scrollController;
 
   @override
@@ -7010,6 +7146,7 @@ class _VehicleDetailsTab extends ConsumerWidget {
     if (imei.isEmpty) {
       return _VehicleDetailsContent(
         vehicle: vehicle,
+        onLive: onLive,
         scrollController: scrollController,
         notice: _VehicleDetailsNotice(
           message: context.mobileText(
@@ -7024,6 +7161,7 @@ class _VehicleDetailsTab extends ConsumerWidget {
 
     return _VehicleDetailsContent(
       vehicle: vehicle,
+      onLive: onLive,
       scrollController: scrollController,
       details: detailsAsync.asData?.value,
       notice: detailsAsync.hasError

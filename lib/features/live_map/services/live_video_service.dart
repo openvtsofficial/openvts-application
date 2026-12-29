@@ -26,12 +26,76 @@ class LiveVideoSession {
   }
 }
 
+class CameraTalkSession {
+  const CameraTalkSession._(this.viewerId, this.id, this.answer);
+  final String viewerId, id, answer;
+  String get path => ApiEndpoints.videoTalk(viewerId, id);
+}
+
 class LiveVideoService {
   const LiveVideoService(this.client);
   final ApiClient client;
 
   bool emptyRecording(Object error) => client.matchesError(
       error, 404, RegExp('no recorded footage', caseSensitive: false));
+
+  // A device can acknowledge the window without sending media, including
+  // while its GPS connection is going away. This is not an empty archive.
+  bool mediaTimeout(Object error) => client.matchesError(error, 503,
+      RegExp('Replay device acknowledged no media', caseSensitive: false));
+
+  bool terminalOffline(Object error) => client.matchesError(
+      error,
+      409,
+      RegExp('terminal (is offline|disconnected)|device is offline',
+          caseSensitive: false));
+
+  bool stillClosing(Object error) => client.matchesError(
+      error,
+      409,
+      RegExp('previous dashcam session is still closing',
+          caseSensitive: false));
+
+  Future<CameraTalkSession> openTalk(
+      LiveVideoSession viewer, String offer) async {
+    if (viewer.isReplay || !offer.startsWith('v=0') || offer.length > 64000) {
+      throw const FormatException('Invalid live microphone request');
+    }
+    final response = await client.post<dynamic>(
+        ApiEndpoints.videoTalk(viewer.id),
+        data: {'sdp': offer},
+        options: normalWriteOptions(),
+        parser: (data) => data);
+    final data = response.data;
+    final id = data is Map ? data['talkId'] : null;
+    final answer = data is Map ? data['answerSdp'] : null;
+    if (id is! String || !LiveVideoSession.validId(id)) {
+      throw const FormatException('Invalid talk session');
+    }
+    if (answer is! String ||
+        !answer.startsWith('v=0') ||
+        answer.length > 131072) {
+      await stopTalk(CameraTalkSession._(viewer.id, id, ''));
+      throw const FormatException('Invalid talk answer');
+    }
+    return CameraTalkSession._(viewer.id, id, answer);
+  }
+
+  Future<void> renewTalk(CameraTalkSession session) async {
+    await client.post<bool>('${session.path}/renew',
+        data: const <String, dynamic>{},
+        options: normalWriteOptions(),
+        parser: (_) => true);
+  }
+
+  Future<void> stopTalk(CameraTalkSession session) async {
+    try {
+      await client.delete<bool>(session.path,
+          options: normalWriteOptions(), parser: (_) => true);
+    } catch (_) {
+      // The local microphone is already off. The server expires lost leases.
+    }
+  }
 
   Future<LiveVideoSession> open(int vehicleId, int channel, String offer,
       {VideoReplay? replay}) async {
@@ -124,9 +188,10 @@ class LiveVideoService {
 /// Serialize terminal handoffs. If the user leaves during negotiation, close
 /// the late viewer before a replacement can try to open on the same terminal.
 class VideoViewerLease {
-  VideoViewerLease(this.service);
+  VideoViewerLease(this.service, {Future<void>? after})
+      : _pending = after ?? Future.value();
   final LiveVideoService service;
-  Future<void> _pending = Future.value();
+  Future<void> _pending;
   LiveVideoSession? _active;
   int _generation = 0;
 

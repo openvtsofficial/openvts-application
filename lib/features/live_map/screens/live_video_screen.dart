@@ -3,8 +3,11 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../../../core/access/workspace_scope_provider.dart';
 import '../../../core/errors/error_mapper.dart';
@@ -16,7 +19,45 @@ import '../../../shared/widgets/open_vts_date_time_range_selector.dart';
 import '../../../shared/widgets/open_vts_page_scaffold.dart';
 import '../models/video_replay.dart';
 import '../services/live_video_service.dart';
+import 'floating_camera_frame.dart';
 import 'live_video_document.dart';
+
+part 'camera_controls.dart';
+part 'camera_talk.dart';
+part 'map_camera_windows.dart';
+
+class CameraChoice {
+  const CameraChoice(this.vehicle, this.initial, this.channels, this.label,
+      {this.pictureInPicture = false});
+  final int vehicle;
+  final VehicleCamera initial;
+  final List<VehicleCamera> channels;
+  final String label;
+  final bool pictureInPicture;
+}
+
+Future<VideoReplay?> _chooseVideoRange(
+    BuildContext context, VideoReplay range) async {
+  final l = context.widgetL10n;
+  final now = DateTime.now();
+  final result = await OpenVtsDateTimeRangeSelector.show(
+    context: context,
+    title: l.cameraReplay,
+    dateTimeEnabled: true,
+    lastDate: now,
+    now: now,
+    initialValue: OpenVtsDateTimeRange(
+        start: range.from.toLocal(), end: range.to.toLocal()),
+    rangeValidator: (value) => value.isComplete &&
+            !value.end!.isAfter(now) &&
+            VideoReplay.validRange(value.start!, value.end!)
+        ? null
+        : l.cameraRange,
+  );
+  if (result == null || !result.isComplete) return null;
+  return VideoReplay(result.start!, result.end!,
+      speed: range.speed, hd: range.hd);
+}
 
 /// No viewer or camera traffic is created while scrolling a vehicle list.
 class VehicleCameras extends StatelessWidget {
@@ -25,11 +66,13 @@ class VehicleCameras extends StatelessWidget {
       required this.channels,
       this.iconOnly = false,
       this.replay = false,
-      this.onOpening,
+      this.onSelected,
+      this.label = '',
       super.key});
   final bool iconOnly;
   final bool replay;
-  final VoidCallback? onOpening;
+  final ValueChanged<CameraChoice>? onSelected;
+  final String label;
   final String vehicleId;
   final List<VehicleCamera> channels;
   @override
@@ -47,10 +90,14 @@ class VehicleCameras extends StatelessWidget {
     Future<void> open() async {
       final container = ProviderScope.containerOf(context, listen: false);
       final scope = container.read(workspaceDataScopeProvider);
-      onOpening?.call();
-      final channel = channels.length == 1
-          ? channels.first
-          : await showModalBottomSheet<VehicleCamera>(
+      final windows = context.findAncestorStateOfType<MapCameraWindowsState>();
+      final canFloat = windows?.widget.onEnterPip != null;
+      CameraChoice select(VehicleCamera channel, {bool pip = false}) =>
+          CameraChoice(id, channel, channels, label, pictureInPicture: pip);
+      Future<dynamic>? dismissed;
+      final choice = channels.length == 1
+          ? select(channels.first)
+          : await showModalBottomSheet<CameraChoice>(
               context: context,
               useSafeArea: true,
               builder: (ctx) => SafeArea(
@@ -59,18 +106,55 @@ class VehicleCameras extends StatelessWidget {
                       itemCount: channels.length,
                       itemBuilder: (ctx, i) {
                         final item = channels[i];
+                        final opened = windows?._find(id, item.number) != null;
+                        void choose({bool pip = false}) {
+                          // A shrinking bottom sheet must not appear over the
+                          // video during the system PiP transition.
+                          if (pip) dismissed = ModalRoute.of(ctx)?.completed;
+                          Navigator.pop(ctx, select(item, pip: pip));
+                        }
+
                         return ListTile(
                             leading: const Icon(Icons.videocam_outlined),
+                            trailing: windows == null
+                                ? null
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                        if (canFloat)
+                                          IconButton(
+                                              key: ValueKey(
+                                                  'camera-pip-${item.number}'),
+                                              tooltip: l.cameraFloat,
+                                              icon: const Icon(Icons
+                                                  .picture_in_picture_alt_rounded),
+                                              onPressed: () =>
+                                                  choose(pip: true)),
+                                        IconButton(
+                                            tooltip: opened
+                                                ? l.cameraShowWindow
+                                                : l.cameraAddWindow,
+                                            icon: Icon(opened
+                                                ? Icons.flip_to_front
+                                                : Icons.add_rounded),
+                                            onPressed: choose),
+                                      ]),
                             title: Text(item.name.isEmpty
                                 ? '${l.cameraChannel} ${item.number}'
                                 : item.name),
-                            onTap: () => Navigator.pop(ctx, item));
+                            onTap: choose);
                       })));
+      if (dismissed != null) await dismissed;
       if (!context.mounted ||
-          channel == null ||
+          choice == null ||
           scope != container.read(workspaceDataScopeProvider)) {
         return;
       }
+      if (onSelected != null) {
+        onSelected!(choice);
+        return;
+      }
+      // Vehicle administration pages do not own a map layer.
       await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (ctx) => Consumer(builder: (ctx, ref, _) {
                 final same = ref.watch(workspaceDataScopeProvider) == scope;
@@ -80,9 +164,15 @@ class VehicleCameras extends StatelessWidget {
                       body: Center(child: Text(l.cameraFailed)));
                 }
                 final client = ref.watch(apiClientProvider);
-                return _Viewer(
-                    id, channel, channels, replay, LiveVideoService(client),
-                    key: ObjectKey(client));
+                return Scaffold(
+                    backgroundColor: Colors.black,
+                    body: CameraWindow(
+                      key: ObjectKey(client),
+                      choice: choice,
+                      standalone: true,
+                      lease: VideoViewerLease(LiveVideoService(client)),
+                      onClose: () => Navigator.of(ctx).pop(),
+                    ));
               })));
     }
 
@@ -92,7 +182,8 @@ class VehicleCameras extends StatelessWidget {
         style: IconButton.styleFrom(minimumSize: const Size.square(48)),
         tooltip: replay ? l.cameraReplay : l.cameraLive,
         icon: Icon(
-            replay ? Icons.video_library_outlined : Icons.videocam_outlined),
+            replay ? Icons.video_library_outlined : Icons.videocam_outlined,
+            size: replay ? null : 22),
         onPressed: open,
       );
     }
@@ -105,17 +196,33 @@ class VehicleCameras extends StatelessWidget {
   }
 }
 
-class _Viewer extends ConsumerStatefulWidget {
-  const _Viewer(
-      this.vehicle, this.initial, this.channels, this.replay, this.service,
-      {super.key});
-  final int vehicle;
-  final VehicleCamera initial;
-  final List<VehicleCamera> channels;
-  final bool replay;
-  final LiveVideoService service;
+class CameraWindow extends ConsumerStatefulWidget {
+  const CameraWindow({
+    super.key,
+    required this.choice,
+    required this.lease,
+    required this.onClose,
+    this.initialReplay,
+    this.onProgress,
+    this.autoplay = true,
+    this.standalone = false,
+    this.windows,
+    this.slot = 0,
+    this.pictureInPicture = false,
+  });
+  final CameraChoice choice;
+  final VideoViewerLease lease;
+  LiveVideoService get service => lease.service;
+  final VoidCallback onClose;
+  final VideoReplay? initialReplay;
+  final void Function(VideoReplay, bool playing)? onProgress;
+  final bool autoplay, standalone;
+  final bool pictureInPicture;
+  final MapCameraWindowsState? windows;
+  final int slot;
+
   @override
-  ConsumerState<_Viewer> createState() => _ViewerState();
+  CameraWindowState createState() => CameraWindowState();
 }
 
 enum _State {
@@ -126,35 +233,82 @@ enum _State {
   ended,
   failed,
   busy,
-  unavailable
+  offline,
+  unavailable,
+  noFrames,
+  reconnecting
 }
 
-class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
-  late final _lease = VideoViewerLease(widget.service);
-  late VehicleCamera _channel = widget.initial;
+class CameraWindowState extends ConsumerState<CameraWindow>
+    with WidgetsBindingObserver {
+  late final _lease = widget.lease;
+  late VehicleCamera _channel = widget.choice.initial;
   VideoReplay? _replay;
   VideoWindow? _window;
   WebViewController? _web;
   LiveVideoSession? _session;
-  Timer? _deadline, _renewal;
+  Timer? _deadline, _renewal, _seekDebounce, _hideTimer;
   final _clock = Stopwatch()..start();
-  int _generation = 0, _nextSeek = 0;
+  int _generation = 0, _nextSeek = 0, _retries = 0;
+  int _revision = 0;
+  bool _retryPaused = false;
   int? _lastFrame, _drag;
-  bool _sent = false, _working = false, _full = false;
+  bool _sent = false, _working = false, _full = false, _controlsVisible = true;
   bool _qualityPinned = false, _pauseOnFrame = false;
+  bool _initialQuality = true;
+  double _volume = 0, _audibleVolume = .8;
   _State _state = _State.connecting;
   bool _current(int version) => mounted && _generation == version;
+  bool get _expanded => widget.standalone || _full || widget.pictureInPicture;
+  bool get _playRequested =>
+      (_state == _State.playing ||
+          _state == _State.connecting ||
+          _state == _State.reconnecting) &&
+      !_pauseOnFrame;
+  late final _talk =
+      _CameraTalk(widget.service, () => _web, () => _session, () {
+    if (mounted) setState(() {});
+  });
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.replay) _replay = _recent();
-    unawaited(_start());
+    _loadChoice();
   }
 
-  VideoReplay _recent() =>
-      VideoReplay.recent(DateTime.now(), hd: _channel.isTeltonika);
+  @override
+  void didUpdateWidget(CameraWindow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pictureInPicture != widget.pictureInPicture) {
+      _controlsVisible = true;
+      _scheduleHide();
+    }
+    if (widget.choice != oldWidget.choice ||
+        widget.initialReplay != oldWidget.initialReplay) {
+      _loadChoice();
+    }
+  }
+
+  void _loadChoice() {
+    _channel = widget.choice.initial;
+    _replay = widget.initialReplay;
+    _initialQuality = true;
+    _qualityPinned = false;
+    _volume = 0;
+    _retryPaused = false;
+    unawaited(_start(pause: !widget.autoplay));
+  }
+
+  void _notifyMap() {
+    final selection = _replay;
+    if (selection == null || widget.onProgress == null) return;
+    scheduleMicrotask(() {
+      if (mounted && _replay == selection) {
+        widget.onProgress?.call(selection, _state == _State.playing);
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -165,18 +319,29 @@ class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive &&
+        _talk.state == _TalkState.active) {
+      _talk.stop();
+    }
     if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.hidden ||
             state == AppLifecycleState.detached) &&
-        (_web != null || _state == _State.connecting)) {
+        (_web != null ||
+            _state == _State.connecting ||
+            _state == _State.reconnecting)) {
       _stop(_State.background);
     }
   }
 
   void _release() {
     _generation++;
+    _revision = 0;
     _deadline?.cancel();
     _renewal?.cancel();
+    _seekDebounce?.cancel();
+    _hideTimer?.cancel();
+    _talk.stop(notify: false);
+    _controlsVisible = true;
     final old = _web;
     _session = null;
     _window = null;
@@ -190,31 +355,66 @@ class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
   }
 
   void _stop(_State state) {
+    _retryPaused = _pauseOnFrame || _state == _State.paused;
     _release();
     setState(() => _state = state);
+    _notifyMap();
   }
 
-  void _fail(int version, [Object? error]) {
+  void _fail(int version, [Object? error, bool noFrames = false]) {
     if (!_current(version)) return;
     final code = error == null ? null : ErrorMapper.from(error).code;
     if (kDebugMode) {
       debugPrint(
           '[dashcam] viewer stopped: ${code ?? error?.runtimeType ?? "media"}');
     }
-    _stop(code == '409'
-        ? _State.busy
-        : _replay != null && (error == null || code == '404' || code == '503')
-            ? _State.unavailable
+    if (error != null && widget.service.terminalOffline(error)) {
+      _stop(_State.offline);
+      return;
+    }
+    if (error != null && widget.service.emptyRecording(error)) {
+      _stop(_State.unavailable);
+      return;
+    }
+    if (error != null && widget.service.mediaTimeout(error)) {
+      _stop(_State.noFrames);
+      return;
+    }
+    final retryable = error == null ||
+        code == '502' ||
+        code == '503' ||
+        code == '504' ||
+        widget.service.stillClosing(error);
+    final limit = noFrames && _lastFrame == null ? 1 : 2;
+    if (retryable && _retries < limit && (_session != null || error != null)) {
+      final pause = _pauseOnFrame || _state == _State.paused;
+      _stop(_State.reconnecting);
+      _pauseOnFrame = pause;
+      final current = _generation;
+      _deadline = Timer(Duration(seconds: 2 << _retries++), () {
+        if (_current(current)) {
+          unawaited(_start(retry: true, pause: _pauseOnFrame));
+        }
+      });
+      return;
+    }
+    _stop(noFrames
+        ? _State.noFrames
+        : code == '409'
+            ? _State.busy
             : _State.failed);
   }
 
-  void _watch(int version, int seconds) {
+  void _watch(int version, int seconds, {bool frames = false}) {
     _deadline?.cancel();
-    _deadline = Timer(Duration(seconds: seconds), () => _fail(version));
+    _deadline =
+        Timer(Duration(seconds: seconds), () => _fail(version, null, frames));
   }
 
-  Future<void> _start() async {
+  Future<void> _start({bool pause = false, bool retry = false}) async {
     _release();
+    if (!retry) _retries = 0;
+    _pauseOnFrame = pause && _replay != null;
     final version = _generation;
     setState(() {
       _state = _State.connecting;
@@ -222,19 +422,35 @@ class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
     });
     _watch(version, 65);
     try {
-      final controller = WebViewController();
+      final params = WebViewPlatform.instance is WebKitWebViewPlatform
+          ? WebKitWebViewControllerCreationParams(
+              allowsInlineMediaPlayback: true,
+              mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{})
+          : const PlatformWebViewControllerCreationParams();
+      final controller = WebViewController.fromPlatformCreationParams(params,
+          onPermissionRequest: (request) {
+        final allowed = _current(version) &&
+            _talk.canCapture &&
+            request.types.length == 1 &&
+            request.types.contains(WebViewPermissionResourceType.microphone);
+        unawaited(allowed ? request.grant() : request.deny());
+      });
+      if (controller.platform case final AndroidWebViewController android) {
+        await android.setMediaPlaybackRequiresUserGesture(false);
+      }
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       await controller.setNavigationDelegate(NavigationDelegate(
-          onNavigationRequest: (request) => request.url == 'about:blank' ||
-                  request.url.startsWith('data:text/html')
-              ? NavigationDecision.navigate
-              : NavigationDecision.prevent));
+          onNavigationRequest: (request) =>
+              request.url == 'about:blank' || request.url == cameraOrigin
+                  ? NavigationDecision.navigate
+                  : NavigationDecision.prevent));
       await controller.addJavaScriptChannel('OpenVtsCamera',
           onMessageReceived: (message) =>
               unawaited(_handle(version, message.message)));
       if (!_current(version)) return;
       setState(() => _web = controller);
-      await controller.loadHtmlString(liveCameraDocument);
+      await controller.loadHtmlString(liveCameraDocument,
+          baseUrl: cameraOrigin);
     } catch (error) {
       _fail(version, error);
     }
@@ -245,24 +461,45 @@ class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
     try {
       final message = jsonDecode(text) as Map;
       switch (message['kind']) {
+        case 'talkOffer':
+        case 'talkActive':
+        case 'talkFailed':
+          await _talk.handle(message);
+          return;
+        case 'muted':
+          setState(() => _volume = 0);
+          return;
+        case 'blocked':
         case 'failed':
           _fail(version);
           return;
         case 'frames':
-          if (_session != null && !_working && _state != _State.paused) {
+          if (_session != null &&
+              !_working &&
+              _state != _State.paused &&
+              (message['revision'] ?? 0) == _revision) {
             _frames(version, message);
           }
           return;
         case 'offer':
           if (_sent) return;
           _sent = true;
+          final selection = _replay;
+          if (selection != null && _initialQuality && !_qualityPinned) {
+            _initialQuality = false;
+            if (!selection.hd && message['preferHd'] == true) {
+              setState(
+                  () => _replay = selection.at(selection.offset, hd: true));
+            }
+          }
           final opened = await _open(version, message['sdp'] as String);
           if (!_current(version) || opened == null) return;
           _session = opened;
           _window = opened.window;
           _nextSeek = _clock.elapsedMilliseconds + 2100;
-          _watch(version, 30);
-          await _web!.runJavaScript('answer(${jsonEncode(opened.answer)})');
+          _watch(version, 12, frames: true);
+          await _web!.runJavaScript(
+              'setVolume($_volume,$_pauseOnFrame);void answer(${jsonEncode(opened.answer)})');
           if (_current(version)) _renew(version, opened);
       }
     } catch (error) {
@@ -271,25 +508,40 @@ class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
   }
 
   Future<LiveVideoSession?> _open(int version, String offer) async {
+    if (_replay case final recording?) {
+      // An already playing channel may have moved during ICE negotiation.
+      _replay = _atClock(recording);
+    }
     final selection = _replay;
-    Future<LiveVideoSession?> request() =>
-        _lease.open(widget.vehicle, _channel.number, offer, replay: _replay);
+    Future<LiveVideoSession?> request() => _lease
+        .open(widget.choice.vehicle, _channel.number, offer, replay: _replay);
     try {
       return await request();
     } catch (error) {
       if (!_current(version)) return null;
-      // KeepCam and ProCam may store just one of the two encodings.
-      // Only retry an explicit empty recording. Never retry a permissions
-      // failure, a busy camera or a generic 404 as another quality.
+      // A recorder may store only the main stream or only the substream.
+      // Only try another quality for an explicit missing recording or an
+      // acknowledged window with no media. Preserve the preferred quality if
+      // both attempts fail, so Retry starts on the last working stream.
       if (selection == null ||
-          !_channel.isTeltonika ||
           _qualityPinned ||
-          !widget.service.emptyRecording(error)) {
+          !(widget.service.emptyRecording(error) ||
+              widget.service.mediaTimeout(error))) {
         rethrow;
       }
       setState(
           () => _replay = selection.at(selection.offset, hd: !selection.hd));
-      return request();
+      try {
+        return await request();
+      } catch (second) {
+        if (!_current(version)) return null;
+        setState(() => _replay = selection);
+        if (widget.service.mediaTimeout(error) &&
+            widget.service.emptyRecording(second)) {
+          throw error;
+        }
+        rethrow;
+      }
     }
   }
 
@@ -310,11 +562,17 @@ class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
 
   // Advance only while new frames are being rendered. Buffering, background
   // time and manual pauses must not consume the selected device recording.
+  bool get _rendering =>
+      _state == _State.playing &&
+      _lastFrame != null &&
+      _clock.elapsedMilliseconds - _lastFrame! <= 1500;
+
   void _frames(int version, Map message) {
     final now = _clock.elapsedMilliseconds;
     final elapsed = _lastFrame == null ? 0 : (now - _lastFrame!).clamp(0, 1100);
     _lastFrame = now;
-    _watch(version, 15);
+    _watch(version, 15, frames: true);
+    if (_state != _State.playing) _scheduleHide();
     if (_state != _State.playing && kDebugMode) {
       debugPrint(
           '[dashcam] ${_replay == null ? "live" : "replay"} ch=${_channel.number} '
@@ -326,17 +584,27 @@ class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
       return;
     }
     final advanced = replay.at(replay.offset + elapsed * replay.speed);
+    final windows = widget.windows;
+    if (windows != null && !_pauseOnFrame && _drag == null) {
+      windows._frame(this, advanced);
+    } else {
+      _renderPosition(advanced);
+    }
+  }
+
+  void _renderPosition(VideoReplay advanced, {bool follower = false}) {
     setState(() {
       _state = _State.playing;
       _replay = advanced;
     });
+    if (!follower && !_pauseOnFrame && _drag == null) _notifyMap();
     if (advanced.ended) {
       _stop(_State.ended);
     } else if (_pauseOnFrame) {
       _pauseOnFrame = false;
       unawaited(_pause());
     } else if (_drag == null &&
-        now >= _nextSeek &&
+        _clock.elapsedMilliseconds >= _nextSeek &&
         _window!.needsNext(advanced)) {
       unawaited(_seek(advanced, force: false));
     }
@@ -348,7 +616,11 @@ class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
     final version = _generation;
     _working = true;
     _deadline?.cancel();
-    setState(() => _state = _State.paused);
+    setState(() {
+      _state = _State.paused;
+      _controlsVisible = true;
+    });
+    _notifyMap();
     try {
       await _web!.runJavaScript('pauseVideo()');
       if (!_current(version)) return;
@@ -360,7 +632,7 @@ class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
   }
 
   Future<void> _seek(VideoReplay target,
-      {bool force = true, bool resume = false}) async {
+      {bool force = true, bool resume = false, bool preview = false}) async {
     if (_working) return;
     final session = _session;
     final version = _generation;
@@ -371,16 +643,22 @@ class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
       if (target.ended) {
         _stop(_State.ended);
       } else {
-        await _start();
+        await _start(pause: preview || _retryPaused);
       }
       return;
     }
+    _pauseOnFrame = preview || wasPaused && !resume;
     setState(() {
       _working = true;
       if (force) _state = _State.connecting;
     });
+    if (force) _notifyMap();
     _watch(version, 65);
     try {
+      if (force && !wasPaused) {
+        await _web!.runJavaScript('pauseVideo()');
+        if (!_current(version)) return;
+      }
       // V2 enforces a minimum interval between device window commands.
       final remaining = _nextSeek - _clock.elapsedMilliseconds;
       if (remaining > 0) {
@@ -398,270 +676,300 @@ class _ViewerState extends ConsumerState<_Viewer> with WidgetsBindingObserver {
         debugPrint(
             '[dashcam] replay window ready, speed=${target.speed}, manual=$force');
       }
-      _pauseOnFrame = wasPaused && !resume;
-      if (wasPaused) await _web!.runJavaScript('playVideo()');
+      if (force) {
+        // A queued callback from the old interval cannot acknowledge this seek.
+        _revision++;
+        await _web!
+            .runJavaScript('playWindow($_revision,$_pauseOnFrame,$_volume)');
+      }
       if (!_current(version)) return;
       setState(() => _working = false);
-      _watch(version, 20);
+      _watch(version, force ? 8 : 15, frames: true);
     } catch (error) {
       _fail(version, error);
     }
   }
 
+  void _scrub(double value) => setState(() => _drag = value.round());
+
+  VideoReplay _atClock(VideoReplay selection) {
+    final current = widget.windows?._position;
+    return current == null ? selection : selection.at(current.offset);
+  }
+
+  void _retry() {
+    final clock = widget.windows?._clock?.player;
+    final current = clock?._replay;
+    final recording = _replay;
+    if (clock != null &&
+        clock != this &&
+        current != null &&
+        recording != null) {
+      _replay = recording.at(current.offset, speed: current.speed);
+      unawaited(_start(pause: !clock._playRequested));
+    } else {
+      unawaited(_start(pause: _retryPaused));
+    }
+  }
+
+  void _setPlaying(bool play) {
+    if (_state == _State.connecting ||
+        _state == _State.reconnecting ||
+        (_state == _State.playing && _working)) {
+      _pauseOnFrame = !play;
+      // The map's Play button can change the requested state while a
+      // preview is buffering. Apply that intent to the pending audio too.
+      if (_session != null) {
+        unawaited(_web!
+            .runJavaScript('setVolume($_volume,$_pauseOnFrame)')
+            .catchError((Object _) {}));
+      }
+      return;
+    }
+    if (_working || (_state == _State.playing) == play) return;
+    if (!play) {
+      unawaited(_pause());
+    } else if (_state == _State.paused) {
+      unawaited(_seek(_atClock(_replay!), resume: true));
+    } else {
+      unawaited(_start());
+    }
+  }
+
+  void togglePlayback() {
+    if (widget.windows case final windows?) {
+      windows.togglePlayback();
+      return;
+    }
+    if (_working || _state == _State.connecting) return;
+    _setPlaying(_state != _State.playing);
+  }
+
+  void seekToPoint(DateTime point) {
+    final replay = _replay;
+    if (replay == null) return;
+    _seekDebounce?.cancel();
+    final target = replay.atFix(point);
+    if (_state == _State.offline || _state == _State.background) {
+      // No seek will run until Retry, so finish the slider gesture here.
+      setState(() {
+        _drag = null;
+        _replay = target;
+        _retryPaused = true;
+      });
+      _notifyMap();
+      return;
+    }
+    setState(() => _drag = target.offset);
+    // The GPS slider can cross hundreds of fixes in one swipe. Only the
+    // settled selection may issue a terminal command.
+    _seekDebounce = Timer(const Duration(milliseconds: 320), () {
+      if (_working || _state == _State.connecting) {
+        _replay = target;
+        unawaited(_start(pause: true));
+      } else {
+        unawaited(_seek(target, preview: true));
+      }
+    });
+  }
+
+  void changeSpeed(int speed) {
+    final replay = _replay;
+    if (replay == null || speed == replay.speed) return;
+    final target = replay.at(_atClock(replay).offset, speed: speed);
+    if (_state == _State.connecting || _working) {
+      // The other channel can still be negotiating at a different rate.
+      _replay = target;
+      unawaited(_start(pause: !_playRequested));
+    } else if (_session == null) {
+      setState(() => _replay = target);
+      _notifyMap();
+    } else {
+      unawaited(_seek(target));
+    }
+  }
+
   Future<void> _range() async {
+    if (_talk.running) _talk.stop();
     final version = _generation;
-    final l = context.widgetL10n;
-    final range = _replay!;
-    final now = DateTime.now();
-    final result = await OpenVtsDateTimeRangeSelector.show(
-      context: context,
-      title: l.cameraReplay,
-      dateTimeEnabled: true,
-      lastDate: now,
-      now: now,
-      initialValue: OpenVtsDateTimeRange(start: range.from, end: range.to),
-      rangeValidator: (value) => value.isComplete &&
-              !value.end!.isAfter(now) &&
-              VideoReplay.validRange(value.start!, value.end!)
-          ? null
-          : l.cameraRange,
-    );
+    final range =
+        _replay ?? VideoReplay.recent(DateTime.now(), hd: _channel.isTeltonika);
+    final next = await _chooseVideoRange(context, range);
     if (!mounted ||
-        result == null ||
-        !result.isComplete ||
-        _replay == null ||
+        next == null ||
         (version != _generation && _state == _State.background)) {
       return;
     }
-    _replay = VideoReplay(result.start!, result.end!,
-        speed: range.speed, hd: range.hd);
+    _replay = next;
     await _start();
+  }
+
+  Future<void> _jumpToTime() async {
+    final version = _generation;
+    final replay = _replay!;
+    final time = await showTimePicker(
+        context: context,
+        helpText: context.widgetL10n.cameraReplay,
+        initialTime: TimeOfDay.fromDateTime(replay.cursor.toLocal()));
+    if (!mounted || time == null || !_current(version)) return;
+    final from = replay.from.toLocal();
+    var point =
+        DateTime(from.year, from.month, from.day, time.hour, time.minute);
+    if (point.isBefore(from)) {
+      point = from.difference(point) < const Duration(minutes: 1)
+          ? from
+          : DateTime(
+              from.year, from.month, from.day + 1, time.hour, time.minute);
+    }
+    if (!replay.contains(point)) {
+      final fmt = ref.read(appDateFormatterProvider);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              '${fmt.formatDateTime(from)} – ${fmt.formatDateTime(replay.to)}')));
+      return;
+    }
+    (widget.windows?.seekToPoint ?? seekToPoint)(point);
+  }
+
+  void _switchCamera(VehicleCamera value) {
+    if (widget.windows case final windows?) {
+      final choice = widget.choice;
+      windows.open(
+          CameraChoice(choice.vehicle, value, choice.channels, choice.label),
+          replay: _replay,
+          autoplay: _state == _State.playing);
+      return;
+    }
+    if (_channel == value) return;
+    _channel = value;
+    _initialQuality = true;
+    final pause = _state == _State.paused || _pauseOnFrame;
+    _volume = 0;
+    _qualityPinned = false;
+    unawaited(_start(pause: pause));
+  }
+
+  void _setVolume(double value) {
+    if (value > 0) _audibleVolume = value;
+    setState(() => _volume = value);
+    final web = _web;
+    if (web != null) {
+      unawaited(
+          web.runJavaScript('setVolume($value)').catchError((Object _) {}));
+    }
+    _scheduleHide();
+  }
+
+  void _scheduleHide() {
+    _hideTimer?.cancel();
+    if (!_expanded || widget.pictureInPicture) return;
+    _hideTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted &&
+          _state == _State.playing &&
+          !_talk.running &&
+          _drag == null) {
+        setState(() => _controlsVisible = false);
+      }
+    });
+  }
+
+  void _toggleFull() {
+    setState(() {
+      _full = !_full;
+      _controlsVisible = true;
+    });
+    _scheduleHide();
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.widgetL10n;
-    final replay = _replay;
-    final scheme = Theme.of(context).colorScheme;
-    String label(VehicleCamera c) =>
-        c.name.isEmpty ? '${l.cameraChannel} ${c.number}' : c.name;
-    return PopScope(
-      canPop: !_full,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped && _full) setState(() => _full = false);
-      },
-      child: Scaffold(
-        backgroundColor: _full ? Colors.black : scheme.surface,
-        appBar: _full
-            ? null
-            : AppBar(
-                title: Text(label(_channel),
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
-                actions: [
-                  if (widget.channels.length > 1)
-                    PopupMenuButton<VehicleCamera>(
-                      tooltip: l.cameraChannel,
-                      icon: const Icon(Icons.cameraswitch_outlined),
-                      initialValue: _channel,
-                      onSelected: (value) {
-                        if (value == _channel) return;
-                        _channel = value;
-                        unawaited(_start());
-                      },
-                      itemBuilder: (_) => [
-                        for (final camera in widget.channels)
-                          PopupMenuItem(
-                              value: camera, child: Text(label(camera))),
-                      ],
-                    ),
-                ],
-              ),
-        body: SafeArea(child: LayoutBuilder(builder: (context, bounds) {
-          final compact = bounds.maxHeight < 390;
-          return Column(children: [
-            Offstage(
-                offstage: _full,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                      12, compact ? 0 : 8, 12, compact ? 4 : 12),
-                  child: SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<bool>(
-                        showSelectedIcon: false,
-                        segments: [
-                          ButtonSegment(
-                              value: false,
-                              icon: const Icon(Icons.videocam_outlined),
-                              label: Text(l.cameraLive,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis)),
-                          ButtonSegment(
-                              value: true,
-                              icon: const Icon(Icons.video_library_outlined),
-                              label: Text(l.cameraReplay,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis)),
-                        ],
-                        selected: {replay != null},
-                        onSelectionChanged: (choice) {
-                          _qualityPinned = false;
-                          _replay = choice.single ? _recent() : null;
-                          unawaited(_start());
-                        },
-                      )),
-                )),
-            Expanded(child: _surface()),
-            if (!_full && replay != null)
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: bounds.maxHeight * .47),
-                child: SingleChildScrollView(child: _controls(replay, compact)),
-              ),
-          ]);
-        })),
-      ),
-    );
-  }
-
-  Widget _surface() {
-    final l = context.widgetL10n;
     final message = switch (_state) {
       _State.background => l.cameraPaused,
-      _State.failed => _replay == null ? l.cameraFailed : l.cameraNoVideo,
+      _State.failed => _replay == null ? l.cameraFailed : l.cameraReplayFailed,
       _State.unavailable => l.cameraNoVideo,
+      _State.noFrames => l.cameraNoFrames,
+      _State.offline => l.cameraOffline,
       _State.busy => l.cameraBusy,
       _State.ended => l.cameraReplayEnd,
       _ => null,
     };
-    return ColoredBox(
-        color: Colors.black,
-        child: Stack(fit: StackFit.expand, children: [
-          if (_web != null)
-            WebViewWidget(key: ObjectKey(_web), controller: _web!),
-          if (_state == _State.connecting || message != null)
-            Center(
-                child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      if (message == null)
-                        const CircularProgressIndicator(color: Colors.white)
-                      else
-                        Icon(
-                            _state == _State.ended
-                                ? Icons.replay
-                                : Icons.videocam_off_outlined,
-                            color: Colors.white,
-                            size: 32),
-                      const SizedBox(height: 10),
-                      Text(message ?? l.cameraWait,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white)),
-                      if (message != null) ...[
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                            onPressed: _start,
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: Text(_state == _State.ended
-                                ? l.cameraPlay
-                                : l.retry)),
-                      ],
-                    ]))),
-          if (_working && _state == _State.playing)
-            const Align(
-                alignment: Alignment.topCenter,
-                child: LinearProgressIndicator(minHeight: 2)),
-          Align(
-              alignment: AlignmentDirectional.bottomEnd,
-              child: IconButton(
-                tooltip: _full ? l.cameraShrink : l.cameraExpand,
-                onPressed: () => setState(() => _full = !_full),
-                style: IconButton.styleFrom(
-                    backgroundColor: Colors.black54,
-                    foregroundColor: Colors.white),
-                icon: Icon(_full ? Icons.fullscreen_exit : Icons.fullscreen),
-              )),
-          if (_full && _replay != null && _session != null)
-            Align(
-                alignment: AlignmentDirectional.bottomStart,
-                child: _pauseButton(_replay!)),
-        ]));
-  }
-
-  Widget _pauseButton(VideoReplay replay) {
-    final l = context.widgetL10n;
-    final playing = _state == _State.playing;
-    return IconButton.filled(
-      tooltip: playing ? l.mobilePause : l.mobileResume,
-      onPressed: _working || !playing && _state != _State.paused
-          ? null
-          : playing
-              ? _pause
-              : () => _seek(replay, resume: true),
-      icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
-    );
-  }
-
-  Widget _controls(VideoReplay replay, bool compact) {
-    final l = context.widgetL10n;
+    final replay = _replay;
+    final visible = _controlsVisible ||
+        !_expanded ||
+        _talk.running ||
+        _state != _State.playing;
+    final showStatus = _drag != null ||
+        message != null ||
+        _state == _State.connecting ||
+        _state == _State.reconnecting;
+    final pip = widget.pictureInPicture;
+    final overlay = pip || _expanded && !showStatus;
     final fmt = ref.watch(appDateFormatterProvider);
-    final shown = _drag == null ? replay.cursor : replay.at(_drag!).cursor;
-    final canSeek = !_working && _state != _State.connecting;
-    final rangeLabel = '${fmt.formatDateTime(replay.from)} – '
-        '${DateUtils.isSameDay(replay.from, replay.to) ? fmt.formatTime(replay.to) : fmt.formatDateTime(replay.to)}';
-    return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            _pauseButton(replay),
-            Expanded(
-                child: Slider(
-              value: (_drag ?? replay.offset).toDouble(),
-              max: replay.length.toDouble(),
-              semanticFormatterCallback: (v) =>
-                  fmt.formatTimeWithSeconds(replay.at(v.round()).cursor),
-              onChanged:
-                  canSeek ? (v) => setState(() => _drag = v.round()) : null,
-              onChangeEnd: (v) => _seek(replay.at(v.round())),
-            )),
-            Text(fmt.formatTimeWithSeconds(shown),
-                style: Theme.of(context).textTheme.labelLarge),
-          ]),
-          Row(children: [
-            Expanded(
-                child: TextButton.icon(
-              onPressed: _range,
-              icon: const Icon(Icons.calendar_month_outlined),
-              label: Text(rangeLabel,
-                  maxLines: 2, overflow: TextOverflow.ellipsis),
-            )),
-            PopupMenuButton<int>(
-              enabled: canSeek,
-              initialValue: replay.speed,
-              onSelected: (v) => _seek(_replay!.at(_replay!.offset, speed: v)),
-              itemBuilder: (_) => [
-                for (final v in VideoReplay.speeds)
-                  PopupMenuItem(value: v, child: Text('$v×'))
-              ],
-              child: SizedBox.square(
-                  dimension: 48,
-                  child: Center(child: Text('${replay.speed}×'))),
+    final view = FloatingCameraFrame(
+      full: _expanded,
+      pictureInPicture: pip,
+      replay: replay != null,
+      slot: widget.slot,
+      slots: widget.windows?._slots ?? 1,
+      child: LayoutBuilder(builder: (context, box) {
+        final compact = box.maxWidth < FloatingCameraFrame.compactWidth;
+        final bottom = (replay == null ? 44.0 : 84.0) +
+            (compact ? FloatingCameraFrame.compactExtraHeight : 0.0);
+        return Stack(fit: StackFit.expand, children: [
+          Padding(
+            padding: overlay
+                ? EdgeInsets.zero
+                : EdgeInsets.only(top: 44, bottom: bottom),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: !_expanded || pip
+                  ? null
+                  : () {
+                      setState(() => _controlsVisible = !_controlsVisible);
+                      _scheduleHide();
+                    },
+              child: Stack(fit: StackFit.expand, children: [
+                if (_web != null)
+                  IgnorePointer(
+                      child: WebViewWidget(
+                          key: ObjectKey(_web), controller: _web!)),
+                if (showStatus) _status(message),
+                if (_working && _state == _State.playing)
+                  const Align(
+                      alignment: Alignment.topCenter,
+                      child: LinearProgressIndicator(minHeight: 2)),
+                if (_talk.state == _TalkState.denied ||
+                    _talk.state == _TalkState.failed)
+                  Center(
+                      child: ColoredBox(
+                          color: Colors.black87,
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Text(
+                                _talk.state == _TalkState.denied
+                                    ? l.cameraMicPermission
+                                    : l.cameraTalkFailed,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white)),
+                          ))),
+              ]),
             ),
-            PopupMenuButton<bool>(
-              tooltip: l.cameraQuality,
-              enabled: canSeek,
-              initialValue: replay.hd,
-              icon: Icon(replay.hd ? Icons.hd_rounded : Icons.sd_outlined),
-              onSelected: (value) {
-                _qualityPinned = true;
-                final position = _replay!;
-                unawaited(_seek(position.at(position.offset, hd: value)));
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(value: false, child: Text(l.cameraOptimized)),
-                const PopupMenuItem(value: true, child: Text('HD')),
-              ],
-            ),
-          ]),
-          if (!compact) const SizedBox(height: 8),
-        ]));
+          ),
+          if (!pip && visible) ...[
+            Align(
+                alignment: Alignment.topCenter,
+                child: _header(box.maxWidth, fmt)),
+            Align(
+                alignment: Alignment.bottomCenter,
+                child: _controls(replay, compact, fmt)),
+          ],
+        ]);
+      }),
+    );
+    return Listener(
+      onPointerDown: (_) => widget.windows?._focusPlayer(this),
+      child: view,
+    );
   }
 }

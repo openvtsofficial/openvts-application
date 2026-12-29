@@ -148,12 +148,14 @@ void main() {
     final lease = VideoViewerLease(service);
     final first = lease.open(7, 1, sdp);
     await opened.future;
-    final replacement = lease.open(7, 1, sdp, replay: recording);
+    final next = VideoViewerLease(service, after: lease.release());
+    final replacement = next.open(7, 2, sdp, replay: recording);
     reply.complete();
     expect(await first, isNull);
     expect((await replacement)!.isReplay, isTrue);
     await lease.release();
-    await lease.release();
+    await next.release();
+    await next.release();
     expect(order, [
       'POST /video/live',
       'DELETE /video/live/cam-1',
@@ -173,8 +175,115 @@ void main() {
     expect(requests, ['POST /video/replay', 'DELETE /video/replay/cam-1']);
   });
 
-  test('only explicit missing footage should trigger a quality fallback', () {
+  test('selected local GPS instant drives the historical channel and cursor',
+      () async {
+    final day = DateTime(2026, 12, 28);
+    final point = day.add(const Duration(hours: 19, minutes: 51, seconds: 12));
+    final interval = VideoReplay.forMap(
+        day, day.add(const Duration(hours: 20)), point,
+        speed: 16, hd: true);
+    expect(interval.speed, 10);
+    expect(interval.atFix(interval.to).offset, interval.length - 1001);
+    expect(interval.atFix(day.subtract(const Duration(minutes: 1))).offset, 0);
+    expect(interval.cursor, point);
+    final service = api((req) {
+      if (req.method == 'POST') {
+        expect(req.uri.path, '/video/replay');
+        expect(req.data['channel'], 2);
+        expect(req.data['cursorISO'], point.toUtc().toIso8601String());
+        expect(req.data['fromISO'], day.toUtc().toIso8601String());
+        expect(req.data['quality'], 'hd');
+      }
+      return {...answer, ...window(interval)};
+    });
+    await service.close(await service.open(7, 2, sdp, replay: interval));
+    final longDay = VideoReplay.forMap(day, day.add(const Duration(hours: 25)),
+        day.add(const Duration(hours: 24, minutes: 21)));
+    expect(longDay.length, const Duration(hours: 24).inMilliseconds);
+    expect(longDay.cursor, day.add(const Duration(hours: 24, minutes: 21)));
+  });
+
+  test(
+      'video cursor follows actual fix times even with duplicate or missing GPS',
+      () {
+    final route = VideoRouteTimeline([
+      start,
+      null,
+      recording.at(60000).cursor,
+      recording.at(60000).cursor,
+      recording.at(180000).cursor,
+    ]);
+    expect(route.indexAt(start), 0);
+    expect(route.indexAt(recording.at(59000).cursor), 0);
+    expect(route.indexAt(recording.at(60000).cursor), 3);
+    expect(route.indexAt(recording.at(179000).cursor), 3);
+    expect(route.indexAt(recording.to), 4);
+    expect(route.indexAt(start), 0);
+    expect(VideoRouteTimeline([null]).indexAt(start), isNull);
+  });
+
+  test(
+      'live intercom uses the owning viewer and never accepts a replay session',
+      () async {
+    final paths = <String>[];
+    final service = api((req) {
+      paths.add('${req.method} ${req.uri.path}');
+      if (req.uri.path.endsWith('/talk')) {
+        expect(req.data, {'sdp': sdp});
+        return {'talkId': 'talk-2', 'answerSdp': sdp};
+      }
+      return {...answer, ...window(recording)};
+    });
+    final replay = LiveVideoSession.parse({...answer, ...window(recording)},
+        replay: recording);
+    await expectLater(service.openTalk(replay, sdp), throwsFormatException);
+    final viewer = await service.open(7, 2, sdp);
+    final talk = await service.openTalk(viewer, sdp);
+    await service.renewTalk(talk);
+    await service.stopTalk(talk);
+    await service.close(viewer);
+    expect(paths, [
+      'POST /video/live',
+      'POST /video/live/cam-1/talk',
+      'POST /video/live/cam-1/talk/talk-2/renew',
+      'DELETE /video/live/cam-1/talk/talk-2',
+      'DELETE /video/live/cam-1',
+    ]);
+  });
+
+  test('invalid talk answer releases the intercom without dropping the viewer',
+      () async {
+    final paths = <String>[];
+    final service = api((req) {
+      paths.add(req.uri.path);
+      return {'talkId': 'test', 'answerSdp': 'invalid'};
+    });
+    await expectLater(service.openTalk(LiveVideoSession.parse(answer), sdp),
+        throwsFormatException);
+    expect(paths, ['/video/live/cam-1/talk', '/video/live/cam-1/talk/test']);
+    expect(
+        service.terminalOffline(const ApiException(
+            statusCode: 409, message: 'Replay terminal is offline')),
+        isTrue);
+    expect(
+        service.terminalOffline(const ApiException(
+            statusCode: 409, message: 'Replay viewer limit reached')),
+        isFalse);
+  });
+
+  test('recording missing and device not sending video are distinct results',
+      () {
     final service = api((_) => answer);
+    const timeout = ApiException(
+        statusCode: 503,
+        message:
+            'Replay device acknowledged no media; check its connection and recording');
+    expect(service.emptyRecording(timeout), isFalse);
+    expect(service.mediaTimeout(timeout), isTrue);
+    expect(
+        service.mediaTimeout(const ApiException(
+            statusCode: 503, message: 'Service unavailable')),
+        isFalse);
     final req = RequestOptions(path: '/video/replay');
     expect(
         service.emptyRecording(DioException(

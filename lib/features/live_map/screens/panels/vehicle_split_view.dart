@@ -18,6 +18,7 @@ class _VehicleDrawerLayout extends InheritedWidget {
 class _VehicleSplitView extends StatefulWidget {
   const _VehicleSplitView({
     required this.map,
+    required this.cameraOpen,
     required this.floating,
     required this.panel,
     required this.onClose,
@@ -25,6 +26,7 @@ class _VehicleSplitView extends StatefulWidget {
   });
 
   final Widget map;
+  final bool cameraOpen;
   final bool floating;
   final _VehiclePanel? panel;
   final VoidCallback onClose;
@@ -83,7 +85,9 @@ class _VehicleSplitViewState extends State<_VehicleSplitView>
     return PopScope(
       canPop: widget.panel == null,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && widget.panel != null) widget.onClose();
+        if (!popped && !widget.cameraOpen && widget.panel != null) {
+          widget.onClose();
+        }
       },
       child: LayoutBuilder(builder: (context, box) {
         final height = math.max(1.0, box.maxHeight);

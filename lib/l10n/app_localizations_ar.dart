@@ -9465,10 +9465,80 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cameraLive => 'فيديو مباشر';
 
   @override
+  String get cameraLiveBadge => 'مباشر';
+
+  @override
+  String get cameraOffline =>
+      'كاميرا المركبة غير متصلة. أعد توصيلها لعرض البث أو التسجيلات.';
+
+  @override
+  String get cameraReplayFailed =>
+      'تعذر تحميل التسجيل. تحقق من الاتصال وحاول مرة أخرى.';
+
+  @override
+  String get cameraMute => 'كتم الصوت';
+
+  @override
+  String get cameraUnmute => 'تشغيل الصوت';
+
+  @override
+  String get cameraVolume => 'مستوى صوت الفيديو';
+
+  @override
+  String get cameraTalk => 'التحدث إلى السائق';
+
+  @override
+  String get cameraStopTalk => 'إيقاف الميكروفون';
+
+  @override
+  String get cameraMicPermission =>
+      'اسمح بالوصول إلى الميكروفون في الإعدادات للتحدث إلى السائق.';
+
+  @override
+  String get cameraTalkFailed => 'الاتصال الداخلي غير متاح. الميكروفون مغلق.';
+
+  @override
+  String get cameraResize => 'اسحب لتغيير الحجم';
+
+  @override
+  String get cameraMove => 'اسحب لتحريك الفيديو';
+
+  @override
+  String get cameraSpeed => 'سرعة التشغيل';
+
+  @override
+  String get cameraReconnect => 'جارٍ إعادة الاتصال…';
+
+  @override
   String get cameraChannel => 'القناة';
 
   @override
+  String get cameraAddWindow => 'فتح القناة في نافذة جديدة';
+
+  @override
+  String get cameraFloat => 'فتح الفيديو في وضع صورة داخل صورة';
+
+  @override
+  String get cameraFloatError =>
+      'تعذّر فتح الفيديو العائم. تحقق من إذن وضع صورة داخل صورة لتطبيق OpenVTS في إعدادات Android.';
+
+  @override
+  String get cameraShowWindow => 'إحضار النافذة إلى الأمام';
+
+  @override
+  String cameraWindowLimit(int count) {
+    return 'يمكن فتح $count من نوافذ الفيديو كحد أقصى في وقت واحد. أغلق نافذة لفتح قناة أخرى.';
+  }
+
+  @override
   String get cameraWait => 'جارٍ الاتصال بالكاميرا…';
+
+  @override
+  String get cameraRecordingWait => 'جارٍ تحميل التسجيل…';
+
+  @override
+  String get cameraNoFrames =>
+      'لم يصل فيديو من الكاميرا. تحقق من اتصالها وحاول مجددًا.';
 
   @override
   String get cameraPaused =>
@@ -9486,7 +9556,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get cameraNoVideo =>
-      'لم يصل الفيديو. تحقق من الوقت وجودة التسجيل ومساحة تخزين الكاميرا.';
+      'لا يوجد تسجيل لهذا الوقت وبهذه الجودة. غيّر الوقت أو الجودة.';
 
   @override
   String get cameraBusy =>

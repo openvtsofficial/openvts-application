@@ -223,12 +223,14 @@ class _VehicleListTile extends ConsumerWidget {
 class _VehicleDetailsContent extends ConsumerWidget {
   const _VehicleDetailsContent(
       {required this.vehicle,
+      required this.onLive,
       this.scrollController,
       this.details,
       this.notice});
   final VehicleSummary vehicle;
   final ScrollController? scrollController;
   final SuperadminVehicleDetails? details;
+  final ValueChanged<CameraChoice> onLive;
   final Widget? notice;
 
   @override
@@ -312,16 +314,7 @@ class _VehicleDetailsContent extends ConsumerWidget {
               primary: scrollController == null,
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
               children: [
-                _MapLocation(
-                  vehicle: vehicle,
-                  compact: compact,
-                  camera: showCamera
-                      ? VehicleCameras(
-                          vehicleId: vehicle.id,
-                          channels: visibleDetails.cameras,
-                          iconOnly: true)
-                      : null,
-                ),
+                _MapLocation(vehicle: vehicle, compact: compact),
                 if (notice != null) notice!,
                 const Divider(height: 1),
                 if (ignition != null || vehicle.satellites != null)
@@ -355,7 +348,19 @@ class _VehicleDetailsContent extends ConsumerWidget {
           ),
           if (footerHeight >= 40)
             SizedBox(
-                height: footerHeight, child: _VehicleDetailsFooter(vehicle)),
+              height: footerHeight,
+              child: _VehicleDetailsFooter(
+                vehicle,
+                camera: showCamera
+                    ? VehicleCameras(
+                        vehicleId: vehicle.id,
+                        label: _vehicleDisplayName(vehicle),
+                        onSelected: onLive,
+                        channels: visibleDetails.cameras,
+                        iconOnly: true)
+                    : null,
+              ),
+            ),
         ],
       );
     });
@@ -421,11 +426,9 @@ class _MotionStatusState extends ConsumerState<_MotionStatus> {
 }
 
 class _MapLocation extends ConsumerWidget {
-  const _MapLocation(
-      {required this.vehicle, required this.camera, required this.compact});
+  const _MapLocation({required this.vehicle, required this.compact});
   final bool compact;
   final VehicleSummary vehicle;
-  final Widget? camera;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -452,19 +455,15 @@ class _MapLocation extends ConsumerWidget {
     ]);
     return Padding(
       padding: EdgeInsets.symmetric(vertical: compact ? 3 : 14),
-      child: Row(
-        children: [
-          Expanded(child: location),
-          if (camera != null) ...[const SizedBox(width: 8), camera!],
-        ],
-      ),
+      child: location,
     );
   }
 }
 
 class _VehicleDetailsFooter extends ConsumerWidget {
-  const _VehicleDetailsFooter(this.vehicle);
+  const _VehicleDetailsFooter(this.vehicle, {required this.camera});
   final VehicleSummary vehicle;
+  final Widget? camera;
 
   Future<void> _share(BuildContext context) async {
     final box = context.findRenderObject() as RenderBox?;
@@ -534,6 +533,7 @@ class _VehicleDetailsFooter extends ConsumerWidget {
           SizedBox(
               height: 22,
               child: VerticalDivider(width: 12, color: scheme.outlineVariant)),
+          if (camera != null) camera!,
           IconButton(
             key: const ValueKey('map-google-location'),
             tooltip: context.mobileText('Navigate'),

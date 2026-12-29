@@ -9626,10 +9626,81 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cameraLive => 'Vídeo en directo';
 
   @override
+  String get cameraLiveBadge => 'EN VIVO';
+
+  @override
+  String get cameraOffline =>
+      'Cámara sin conexión. Reconéctala para ver el vídeo en directo o las grabaciones.';
+
+  @override
+  String get cameraReplayFailed =>
+      'No se pudo cargar la grabación. Comprueba la conexión e inténtalo de nuevo.';
+
+  @override
+  String get cameraMute => 'Silenciar';
+
+  @override
+  String get cameraUnmute => 'Activar sonido';
+
+  @override
+  String get cameraVolume => 'Volumen del vídeo';
+
+  @override
+  String get cameraTalk => 'Hablar con el conductor';
+
+  @override
+  String get cameraStopTalk => 'Apagar micrófono';
+
+  @override
+  String get cameraMicPermission =>
+      'Permite el acceso al micrófono en Ajustes para hablar con el conductor.';
+
+  @override
+  String get cameraTalkFailed =>
+      'Intercomunicador no disponible. Micrófono apagado.';
+
+  @override
+  String get cameraResize => 'Arrastra para cambiar el tamaño';
+
+  @override
+  String get cameraMove => 'Arrastra para mover el vídeo';
+
+  @override
+  String get cameraSpeed => 'Velocidad de reproducción';
+
+  @override
+  String get cameraReconnect => 'Reconectando…';
+
+  @override
   String get cameraChannel => 'Canal';
 
   @override
+  String get cameraAddWindow => 'Abrir canal en una ventana nueva';
+
+  @override
+  String get cameraFloat => 'Abrir vídeo en imagen en imagen';
+
+  @override
+  String get cameraFloatError =>
+      'No se pudo abrir el vídeo flotante. Revisa el permiso de imagen en imagen de OpenVTS en los ajustes de Android.';
+
+  @override
+  String get cameraShowWindow => 'Traer ventana al frente';
+
+  @override
+  String cameraWindowLimit(int count) {
+    return 'Puedes abrir hasta $count ventanas de vídeo a la vez. Cierra una ventana para abrir otro canal.';
+  }
+
+  @override
   String get cameraWait => 'Conectando con la cámara…';
+
+  @override
+  String get cameraRecordingWait => 'Cargando grabación…';
+
+  @override
+  String get cameraNoFrames =>
+      'La cámara no envió vídeo. Comprueba la conexión y vuelve a intentarlo.';
 
   @override
   String get cameraPaused =>
@@ -9647,7 +9718,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cameraNoVideo =>
-      'No se recibió vídeo. Comprueba la hora, la calidad y el almacenamiento de la cámara.';
+      'No hay grabación para esta hora y calidad. Cambia la hora o la calidad.';
 
   @override
   String get cameraBusy =>

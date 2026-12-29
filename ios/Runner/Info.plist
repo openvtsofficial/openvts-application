@@ -51,6 +51,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Open VTS uses the camera to take photos for your profile picture.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Open VTS uses your microphone when you turn on talk in a live dashcam window.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>This app requires access to the photo library to upload profile pictures and vehicle documentation.</string>
 	<key>NSCameraUsageDescription</key>

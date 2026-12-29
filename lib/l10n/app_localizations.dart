@@ -17298,17 +17298,143 @@ abstract class AppLocalizations {
   /// **'Live video'**
   String get cameraLive;
 
+  /// No description provided for @cameraLiveBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'LIVE'**
+  String get cameraLiveBadge;
+
+  /// No description provided for @cameraOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Dashcam offline. Reconnect it to view live or recorded video.'**
+  String get cameraOffline;
+
+  /// No description provided for @cameraReplayFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the recording. Check the connection and try again.'**
+  String get cameraReplayFailed;
+
+  /// No description provided for @cameraMute.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get cameraMute;
+
+  /// No description provided for @cameraUnmute.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute'**
+  String get cameraUnmute;
+
+  /// No description provided for @cameraVolume.
+  ///
+  /// In en, this message translates to:
+  /// **'Video volume'**
+  String get cameraVolume;
+
+  /// No description provided for @cameraTalk.
+  ///
+  /// In en, this message translates to:
+  /// **'Talk to driver'**
+  String get cameraTalk;
+
+  /// No description provided for @cameraStopTalk.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off microphone'**
+  String get cameraStopTalk;
+
+  /// No description provided for @cameraMicPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow microphone access in Settings to talk to the driver.'**
+  String get cameraMicPermission;
+
+  /// No description provided for @cameraTalkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Intercom unavailable. Microphone off.'**
+  String get cameraTalkFailed;
+
+  /// No description provided for @cameraResize.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to resize'**
+  String get cameraResize;
+
+  /// No description provided for @cameraMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to move video'**
+  String get cameraMove;
+
+  /// No description provided for @cameraSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback speed'**
+  String get cameraSpeed;
+
+  /// No description provided for @cameraReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting…'**
+  String get cameraReconnect;
+
   /// No description provided for @cameraChannel.
   ///
   /// In en, this message translates to:
   /// **'Channel'**
   String get cameraChannel;
 
+  /// No description provided for @cameraAddWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Open channel in a new window'**
+  String get cameraAddWindow;
+
+  /// No description provided for @cameraFloat.
+  ///
+  /// In en, this message translates to:
+  /// **'Open video in picture-in-picture'**
+  String get cameraFloat;
+
+  /// No description provided for @cameraFloatError.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot open floating video. Check the picture-in-picture permission for OpenVTS in Android settings.'**
+  String get cameraFloatError;
+
+  /// No description provided for @cameraShowWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring window to front'**
+  String get cameraShowWindow;
+
+  /// No description provided for @cameraWindowLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {count} video windows can be open at once. Close a window to open another channel.'**
+  String cameraWindowLimit(int count);
+
   /// No description provided for @cameraWait.
   ///
   /// In en, this message translates to:
   /// **'Connecting to camera…'**
   String get cameraWait;
+
+  /// No description provided for @cameraRecordingWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading recording…'**
+  String get cameraRecordingWait;
+
+  /// No description provided for @cameraNoFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'No video from the dashcam. Check its connection and retry.'**
+  String get cameraNoFrames;
 
   /// No description provided for @cameraPaused.
   ///
@@ -17337,7 +17463,7 @@ abstract class AppLocalizations {
   /// No description provided for @cameraNoVideo.
   ///
   /// In en, this message translates to:
-  /// **'No footage received. Check the time, recording quality and camera storage.'**
+  /// **'No recording for this time and quality. Try another time or quality.'**
   String get cameraNoVideo;
 
   /// No description provided for @cameraBusy.

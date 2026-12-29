@@ -24,6 +24,33 @@ class VideoReplay {
     return VideoReplay(end.subtract(const Duration(minutes: 5)), end, hd: hd);
   }
 
+  /// Keep the selected GPS instant inside the server's 24 hour limit, even
+  /// on a 25 hour local day. Video uses the same event time as the map HUD.
+  factory VideoReplay.forMap(DateTime from, DateTime to, DateTime point,
+      {int speed = 1, bool hd = false}) {
+    final start = _millis(from);
+    final end = _millis(to);
+    if (end.difference(start) < const Duration(seconds: 1)) {
+      throw const FormatException('Invalid map replay interval');
+    }
+    final cursor = point.millisecondsSinceEpoch
+        .clamp(start.millisecondsSinceEpoch, end.millisecondsSinceEpoch);
+    const day = Duration(hours: 24);
+    final first = cursor >= start.add(day).millisecondsSinceEpoch
+        ? end.subtract(day)
+        : start;
+    final last = end.isAfter(first.add(day)) ? first.add(day) : end;
+    return VideoReplay(first, last, speed: speed == 16 ? 10 : speed, hd: hd)
+        .atFix(DateTime.fromMillisecondsSinceEpoch(cursor));
+  }
+
+  // The server rewinds an entire window for the final second. A GPS point
+  // right at the end should preview that second instead of restarting the day.
+  VideoReplay atFix(DateTime point) => at(point
+      .difference(from)
+      .inMilliseconds
+      .clamp(0, (length - 1001).clamp(0, length)));
+
   final DateTime from, to, cursor;
   final int speed;
   final bool hd;
@@ -82,4 +109,33 @@ class VideoWindow {
       to.isBefore(selection.to) &&
       to.difference(selection.cursor) <=
           Duration(seconds: (selection.speed * 4).clamp(10, 40));
+}
+
+/// Indexed once per GPS recording. Frame reports only move the map when
+/// the next actual fix is reached, including across long gaps in GPS data.
+class VideoRouteTimeline {
+  VideoRouteTimeline(Iterable<DateTime?> fixes) {
+    var index = 0;
+    for (final fix in fixes) {
+      if (fix != null) _times.add((fix.millisecondsSinceEpoch, index));
+      index++;
+    }
+    _times.sort(
+        (a, b) => a.$1 == b.$1 ? a.$2.compareTo(b.$2) : a.$1.compareTo(b.$1));
+  }
+  final _times = <(int, int)>[];
+
+  int? indexAt(DateTime cursor) {
+    if (_times.isEmpty) return null;
+    var low = 0, high = _times.length;
+    while (low < high) {
+      final mid = (low + high) >> 1;
+      if (_times[mid].$1 <= cursor.millisecondsSinceEpoch) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return _times[low == 0 ? 0 : low - 1].$2;
+  }
 }

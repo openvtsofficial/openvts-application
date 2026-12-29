@@ -9485,10 +9485,80 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraLive => 'Live video';
 
   @override
+  String get cameraLiveBadge => 'LIVE';
+
+  @override
+  String get cameraOffline =>
+      'Dashcam offline. Reconnect it to view live or recorded video.';
+
+  @override
+  String get cameraReplayFailed =>
+      'Could not load the recording. Check the connection and try again.';
+
+  @override
+  String get cameraMute => 'Mute';
+
+  @override
+  String get cameraUnmute => 'Unmute';
+
+  @override
+  String get cameraVolume => 'Video volume';
+
+  @override
+  String get cameraTalk => 'Talk to driver';
+
+  @override
+  String get cameraStopTalk => 'Turn off microphone';
+
+  @override
+  String get cameraMicPermission =>
+      'Allow microphone access in Settings to talk to the driver.';
+
+  @override
+  String get cameraTalkFailed => 'Intercom unavailable. Microphone off.';
+
+  @override
+  String get cameraResize => 'Drag to resize';
+
+  @override
+  String get cameraMove => 'Drag to move video';
+
+  @override
+  String get cameraSpeed => 'Playback speed';
+
+  @override
+  String get cameraReconnect => 'Reconnecting…';
+
+  @override
   String get cameraChannel => 'Channel';
 
   @override
+  String get cameraAddWindow => 'Open channel in a new window';
+
+  @override
+  String get cameraFloat => 'Open video in picture-in-picture';
+
+  @override
+  String get cameraFloatError =>
+      'Cannot open floating video. Check the picture-in-picture permission for OpenVTS in Android settings.';
+
+  @override
+  String get cameraShowWindow => 'Bring window to front';
+
+  @override
+  String cameraWindowLimit(int count) {
+    return 'Up to $count video windows can be open at once. Close a window to open another channel.';
+  }
+
+  @override
   String get cameraWait => 'Connecting to camera…';
+
+  @override
+  String get cameraRecordingWait => 'Loading recording…';
+
+  @override
+  String get cameraNoFrames =>
+      'No video from the dashcam. Check its connection and retry.';
 
   @override
   String get cameraPaused =>
@@ -9506,7 +9576,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cameraNoVideo =>
-      'No footage received. Check the time, recording quality and camera storage.';
+      'No recording for this time and quality. Try another time or quality.';
 
   @override
   String get cameraBusy =>

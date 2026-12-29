@@ -33,6 +33,7 @@ import 'package:open_vts/features/live_map/controllers/live_map_providers.dart';
 import 'package:open_vts/features/live_map/models/live_map_role_config.dart';
 import 'package:open_vts/features/live_map/models/live_map_vehicle_target.dart';
 import 'package:open_vts/features/live_map/screens/live_map_screen.dart';
+import 'package:open_vts/features/live_map/screens/live_video_screen.dart';
 import 'package:open_vts/features/live_map/services/live_map_events_service.dart';
 import 'package:open_vts/features/live_map/services/live_map_vehicle_service.dart';
 import 'package:open_vts/features/notifications/models/app_notification.dart';
@@ -46,6 +47,7 @@ import 'package:open_vts/shared/models/user_role.dart';
 import 'package:open_vts/shared/models/vehicle_camera.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'camera_webview_fixture.dart';
 import 'fleet_wire_fixture.dart';
 
 void main() {
@@ -1204,6 +1206,12 @@ void main() {
     await _flush(tester);
     await tester.tap(find.byKey(_markers(tester).single.key!));
     await _flush(tester);
+    if (find.text('Replay').hitTestable().evaluate().isEmpty) {
+      await tester.tap(find.byKey(const ValueKey('map-drag-handle')));
+      await _flush(tester);
+      await tester.ensureVisible(find.text('Replay'));
+      await _flush(tester);
+    }
     await tester.tap(find.text('Replay'));
     await _flush(tester);
     expect(find.byKey(const ValueKey('replay-days')).hitTestable(),
@@ -2186,11 +2194,11 @@ void main() {
   const pip = MethodChannel('openvts/map_pip');
   final floatButton = find.byKey(const ValueKey('map-picture-in-picture'));
   final floatingStatus = find.byKey(const ValueKey('floating-map-status'));
-  void mockPip(WidgetTester tester, {bool allowed = true}) {
+  void mockPip(WidgetTester tester, {bool allowed = true, bool video = false}) {
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(pip, (call) async {
       if (call.method == 'supported') return true;
-      expect(call.method, 'enter');
+      expect(call.method, video ? 'enterVideo' : 'enter');
       return allowed;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(pip, null));
@@ -2256,6 +2264,47 @@ void main() {
     expect(socket.disconnected, isFalse);
     controller.didChangeAppLifecycleState(AppLifecycleState.inactive);
     expect(socket.disconnected, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'A route rebuild in PiP keeps the current vehicle, camera actions and telemetry subscription',
+      (tester, harness) async {
+    mockPip(tester);
+    harness.service.cameras = true;
+    late StateSetter rebuild;
+    await tester.pumpWidget(harness.app(StatefulBuilder(builder: (_, update) {
+      rebuild = update;
+      return LiveMapScreen(
+          config: LiveMapRoleConfig.admin(),
+          vehicleTarget:
+              LiveMapVehicleTarget(vehicleId: 2.toString(), imei: 'imei-2'));
+    })));
+    await _flush(tester);
+    final controller = _controller(tester);
+    final connection = harness.socket.telemetry.single..connect();
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+    await tester.tap(floatButton);
+    await _flush(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    try {
+      tester.view.physicalSize = const Size(176, 132);
+      await _flush(tester);
+      rebuild(() {});
+      await _flush(tester);
+      expect(_controller(tester), same(controller));
+      expect(connection.disconnected, isFalse);
+      expect(floatingStatus, findsOneWidget);
+      expect(_markers(tester), hasLength(1));
+      expect(find.textContaining('reconnecting'), findsNothing);
+    } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    tester.view.physicalSize = const Size(390, 844);
+    await expandPip(tester);
+    expect(find.byKey(const ValueKey('map-dashcam')), findsOneWidget);
+    expect(harness.socket.telemetry, hasLength(1));
     expect(tester.takeException(), isNull);
   });
 
@@ -2759,7 +2808,748 @@ void main() {
   });
 
   _testMap(
-      'Map shows a single Dashcam icon for a matching camera and opens the channel picker on demand',
+      'Live camera floats over an interactive map, resizes and restores on Back',
+      (tester, harness) async {
+    final web = CameraWebViewFixture();
+    var micRequests = 0;
+    const permission = MethodChannel('openvts/dashcam');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+        permission, (call) async => ++micRequests > 1);
+    addTearDown(() => messenger.setMockMethodCallHandler(permission, null));
+    harness.service.cameras = true;
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+        config: harness.config,
+        vehicleTarget:
+            const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'))));
+    await _flush(tester);
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+    final map =
+        tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController;
+    final camera = find.byKey(const ValueKey('map-dashcam'));
+    expect(camera.hitTestable(), findsOneWidget);
+    await tester.tap(camera);
+    await _flush(tester);
+    await tester.tap(find.text('Front camera'));
+    await _flush(tester);
+    final window = find.byKey(const ValueKey('camera-window'));
+    expect(window, findsOneWidget);
+    expect(web.loads, 1);
+    expect(web.scripts.any((s) => s.contains('answer(')), isTrue);
+    web.emit('frames', {'count': 7, 'width': 640, 'height': 360});
+    await tester.pump();
+    expect(micRequests, 0);
+    await tester.tap(find.byKey(const ValueKey('camera-mute')));
+    await tester.pump();
+    expect(web.scripts.last, 'setVolume(0.8)');
+    await tester.tap(find.byKey(const ValueKey('camera-mic')));
+    await _flush(tester);
+    expect(micRequests, 1);
+    expect(web.scripts.any((s) => s.contains('startTalk')), isFalse);
+    await tester.tap(find.byKey(const ValueKey('camera-mic')));
+    await _flush(tester);
+    final token = int.parse(
+        RegExp(r'startTalk\((\d+)\)').firstMatch(web.scripts.last)!.group(1)!);
+    web.emit('talkOffer', {'token': token, 'sdp': 'v=0\r\n'});
+    await _flush(tester);
+    expect(web.scripts.last, contains('talkAnswer('));
+    web.emit('talkActive', {'token': token});
+    await tester.pump();
+    expect(find.byKey(const ValueKey('camera-mic')), findsOneWidget);
+    expect(find.byKey(const ValueKey('camera-seek')), findsNothing);
+    expect(find.text('Video replay'), findsNothing);
+    expect(find.byKey(const ValueKey('map-vehicle-overview')).hitTestable(),
+        findsOneWidget);
+    final before = tester.getRect(window);
+    await tester.dragFrom(
+        before.topLeft + const Offset(40, 20), const Offset(30, 140));
+    await tester.pump();
+    expect(tester.getRect(window).top, greaterThan(before.top + 80));
+    await tester.drag(
+        find.byKey(const ValueKey('camera-resize')), const Offset(55, 36));
+    await tester.pump();
+    final resized = tester.getRect(window);
+    expect(resized.width, greaterThan(before.width));
+    await tester.tap(find.byKey(const ValueKey('camera-fullscreen')));
+    await tester.pump();
+    expect(tester.getRect(window).width, 390);
+    await tester.binding.handlePopRoute();
+    await _flush(tester);
+    expect(tester.getRect(window), resized);
+    expect(web.loads, 1);
+    tester.view.physicalSize = const Size(720, 360);
+    await _flush(tester);
+    expect(tester.getRect(window).bottom, lessThanOrEqualTo(360));
+    expect(find.byKey(const ValueKey('camera-close')).hitTestable(),
+        findsOneWidget);
+    tester.view.physicalSize = const Size(390, 844);
+    await _flush(tester);
+    expect(web.loads, 1);
+    expect(tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController,
+        same(map));
+    await tester.binding.handlePopRoute();
+    await _flush(tester);
+    expect(window, findsNothing);
+    expect(web.scripts, containsAllInOrder(['stopTalk()', 'release()']));
+    expect(
+        harness.requests
+            .where((r) => r.method == 'DELETE')
+            .map((r) => r.uri.path),
+        containsAll(
+            ['/api/video/live/cam-1/talk/talk-1', '/api/video/live/cam-1']));
+    expect(find.byKey(const ValueKey('map-vehicle-overview')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  Finder channelView(int number) => find.byWidgetPredicate(
+      (w) => w is CameraWindow && w.choice.initial.number == number);
+  Finder channelPart(int number, String part) => find.descendant(
+      of: channelView(number), matching: find.byKey(ValueKey('camera-$part')));
+
+  Future<void> openChannel(WidgetTester tester, String name,
+      {bool replay = false}) async {
+    await tester.tap(
+        find.byKey(ValueKey(replay ? 'map-dashcam-replay' : 'map-dashcam')));
+    await _flush(tester);
+    await tester.tap(find.widgetWithText(ListTile, name));
+    await _flush(tester);
+  }
+
+  Future<void> showVehicleCameras(WidgetTester tester, _Harness harness) async {
+    harness.service.cameras = true;
+    await tester.pumpWidget(harness.app(LiveMapScreen(
+        config: harness.config,
+        vehicleTarget:
+            const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'))));
+    await _flush(tester);
+    await tester.tap(find.byKey(_markers(tester).single.key!));
+    await _flush(tester);
+  }
+
+  _testMap(
+      'Camera PiP opens the chosen row, renews while visible and preserves its viewer on expand',
+      (tester, harness) async {
+    mockPip(tester, video: true);
+    final web = CameraWebViewFixture();
+    await showVehicleCameras(tester, harness);
+    await tester.tap(find.byKey(const ValueKey('map-dashcam')));
+    await _flush(tester);
+    final row = find.widgetWithText(ListTile, 'Rear camera');
+    final action = find.byKey(const ValueKey('camera-pip-2'));
+    expect(find.descendant(of: row, matching: action), findsOneWidget);
+    expect(
+        tester.getCenter(action).dx,
+        lessThan(tester
+            .getCenter(find.descendant(
+                of: row, matching: find.byIcon(Icons.add_rounded)))
+            .dx));
+    expect(web.loads, 0);
+    await tester.tap(action);
+    await _flush(tester);
+    await _flush(tester);
+    expect(web.loads, 1);
+    expect(
+        harness.requests
+            .singleWhere((r) => r.uri.path.endsWith('/video/live'))
+            .data['channel'],
+        2);
+    final viewer = tester.state(channelView(2));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    try {
+      tester.view.physicalSize = const Size(176, 99);
+      web.emit('frames', {'count': 1});
+      await _flush(tester);
+      expect(tester.getSize(channelPart(2, 'window')), const Size(176, 99));
+      expect(
+          tester.widget<CameraWindow>(channelView(2)).pictureInPicture, isTrue);
+      expect(find.byType(FlutterMap), findsNothing);
+      expect(find.byType(ListTile), findsNothing);
+      expect(channelPart(2, 'mic'), findsNothing);
+      expect(channelPart(2, 'resize'), findsNothing);
+      expect(channelPart(2, 'close'), findsNothing);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(seconds: 10));
+        web.emit('frames', {'count': i + 2});
+        await tester.pump();
+      }
+      expect(harness.requests.where((r) => r.uri.path.endsWith('/renew')),
+          hasLength(1));
+      expect(harness.requests.where((r) => r.method == 'DELETE'), isEmpty);
+    } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    tester.view.physicalSize = const Size(390, 844);
+    await expandPip(tester);
+    expect(tester.state(channelView(2)), same(viewer));
+    expect(channelPart(2, 'pip').hitTestable(), findsOneWidget);
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(channelView(1), findsNothing);
+    expect(web.loads, 1);
+    await tester.tap(channelPart(2, 'close'));
+    await _flush(tester);
+    expect(harness.requests.last.method, 'DELETE');
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Camera PiP stops intercom, suspends siblings and restores their positions on expand',
+      (tester, harness) async {
+    mockPip(tester, video: true);
+    final web = CameraWebViewFixture();
+    await showVehicleCameras(tester, harness);
+    await openChannel(tester, 'Front camera');
+    web.emit('frames', {'count': 1});
+    await tester.pump();
+    await openChannel(tester, 'Rear camera');
+    web.emit('frames', {'count': 1});
+    await tester.pump();
+    await tester.dragFrom(
+        tester.getTopLeft(channelPart(2, 'window')) + const Offset(14, 22),
+        const Offset(50, 27));
+    await _flush(tester);
+    final before = tester.getRect(channelPart(2, 'window'));
+    final front = tester.getRect(channelPart(1, 'window'));
+    const permission = MethodChannel('openvts/dashcam');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(permission, (call) async => true);
+    addTearDown(() => messenger.setMockMethodCallHandler(permission, null));
+    await tester.tap(channelPart(2, 'mic'));
+    await _flush(tester);
+    expect(web.scriptsByView[1].last, contains('startTalk('));
+    await tester.tap(channelPart(2, 'pip'));
+    await _flush(tester);
+    expect(web.scriptsByView[1], contains('stopTalk()'));
+    expect(web.scriptsByView[0], contains('release()'));
+    expect(web.scriptsByView[1], isNot(contains('release()')));
+    expect(channelView(1), findsNothing);
+    expect(channelView(2), findsOneWidget);
+    expect(web.loads, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    try {
+      await expandPip(tester);
+      expect(web.loads, 2);
+    } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    await _flush(tester);
+    expect(web.loads, 3);
+    expect(tester.getRect(channelPart(2, 'window')), before);
+    expect(tester.getRect(channelPart(1, 'window')), front);
+    expect(web.scripts.where((s) => s.contains('startTalk(')), hasLength(1));
+    expect(
+        harness.requests
+            .where((r) => r.uri.path.endsWith('/video/live'))
+            .map((r) => r.data['channel']),
+        [1, 2, 1]);
+    await tester.tap(channelPart(2, 'close'));
+    await _flush(tester);
+    await tester.tap(channelPart(1, 'close'));
+    await _flush(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap('Single camera PiP denial restores the map without replacing video',
+      (tester, harness) async {
+    mockPip(tester, video: true, allowed: false);
+    final web = CameraWebViewFixture();
+    harness.service.channels = [const VehicleCamera(1, 'Front camera')];
+    await showVehicleCameras(tester, harness);
+    await tester.tap(find.byKey(const ValueKey('map-dashcam')));
+    await _flush(tester);
+    web.emit('frames', {'count': 1});
+    await tester.pump();
+    final original = tester.getRect(channelPart(1, 'window'));
+    await tester.tap(channelPart(1, 'pip'));
+    await _flush(tester);
+    await _flush(tester);
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(channelPart(1, 'close'), findsOneWidget);
+    expect(tester.getRect(channelPart(1, 'window')), original);
+    expect(find.textContaining('Cannot open floating video'), findsOneWidget);
+    expect(web.loads, 1);
+    expect(web.scripts, isNot(contains('release()')));
+    await tester.tap(channelPart(1, 'close'));
+    await _flush(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Replay PiP starts the selected archive and releases it on dismissal',
+      (tester, harness) async {
+    mockPip(tester, video: true);
+    final web = CameraWebViewFixture();
+    harness.service.cameras = true;
+    harness.service.replayRows = _pathPoints(
+        DateUtils.dateOnly(DateTime.now()).subtract(const Duration(hours: 4)));
+    await openReplayTab(tester, harness);
+    await tester.tap(find.text('Yesterday').hitTestable());
+    await _flush(tester);
+    await _flush(tester);
+    await tester.tap(find.byKey(const ValueKey('map-dashcam-replay')));
+    await _flush(tester);
+    await tester.tap(find.byKey(const ValueKey('camera-pip-1')));
+    await _flush(tester);
+    await _flush(tester);
+    tester.view.physicalSize = const Size(160, 90);
+    web.emit('frames', {'count': 3});
+    await _flush(tester);
+    expect(find.byType(FlutterMap), findsNothing);
+    expect(channelPart(1, 'seek'), findsNothing);
+    expect(web.scripts, isNot(contains('pauseVideo()')));
+    expect(harness.requests.where((r) => r.uri.path.endsWith('/video/replay')),
+        hasLength(1));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    try {
+      await _flush(tester);
+      expect(web.scripts, contains('release()'));
+      expect(harness.requests.where((r) => r.method == 'DELETE'), hasLength(1));
+    } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    tester.view.physicalSize = const Size(390, 844);
+    await expandPip(tester);
+    expect(web.loads, 1);
+    expect(channelPart(1, 'seek'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Independent live channels retain viewers and controls across focus and Back',
+      (tester, harness) async {
+    final web = CameraWebViewFixture();
+    await showVehicleCameras(tester, harness);
+    await openChannel(tester, 'Front camera');
+    final first = tester.state(channelView(1));
+    web.emitFrom(0, 'frames', {'count': 1});
+    await tester.pump();
+    await tester.tap(channelPart(1, 'mute'));
+    await tester.pump();
+    const permission = MethodChannel('openvts/dashcam');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(permission, (call) async => true);
+    addTearDown(() => messenger.setMockMethodCallHandler(permission, null));
+    await tester.tap(channelPart(1, 'mic'));
+    await _flush(tester);
+    expect(web.scriptsByView.first.last, contains('startTalk('));
+    await tester.tap(channelPart(1, 'channels'));
+    await _flush(tester);
+    await tester.tap(find.text('Rear camera'));
+    await _flush(tester);
+    web.emitFrom(1, 'frames', {'count': 1});
+    await tester.pump();
+    expect(web.loads, 2);
+    expect(web.scriptsByView.first, contains('stopTalk()'));
+    expect(tester.state(channelView(1)), same(first));
+    expect(
+        harness.requests
+            .where((r) => r.uri.path.endsWith('/video/live'))
+            .map((r) => r.data['channel']),
+        [1, 2]);
+    expect(harness.requests.where((r) => r.method == 'DELETE'), isEmpty);
+    expect(tester.widget<Slider>(channelPart(1, 'volume')).value, .8);
+    expect(tester.widget<Slider>(channelPart(2, 'volume')).value, 0);
+    final front = channelPart(1, 'window');
+    final rear = channelPart(2, 'window');
+    final before = tester.getRect(front);
+    final rearBefore = tester.getRect(rear);
+    expect(before.overlaps(rearBefore), isFalse);
+    tester.view.physicalSize = const Size(720, 360);
+    await _flush(tester);
+    expect(tester.getRect(front).right, lessThan(tester.getRect(rear).left));
+    tester.view.physicalSize = const Size(390, 844);
+    await _flush(tester);
+    await tester.dragFrom(
+        before.topLeft + const Offset(20, 24), const Offset(55, 80));
+    await tester.pump();
+    expect(tester.getRect(front).top, greaterThan(before.top + 40));
+    await tester.drag(channelPart(1, 'resize'), const Offset(35, 30));
+    await tester.pump();
+    final moved = tester.getRect(front);
+    expect(moved.width, greaterThan(before.width));
+    expect(tester.getRect(rear), rearBefore);
+    expect(channelPart(1, 'resize').hitTestable(), findsOneWidget);
+    await tester.tap(channelPart(1, 'fullscreen'));
+    await _flush(tester);
+    expect(channelPart(2, 'close').hitTestable(), findsNothing);
+    await tester.binding.handlePopRoute();
+    await _flush(tester);
+    expect(tester.getRect(front), moved);
+    expect(tester.getRect(rear), rearBefore);
+    await openChannel(tester, 'Rear camera');
+    expect(web.loads, 2);
+    expect(tester.state(channelView(1)), same(first));
+    expect(find.byType(CameraWindow), findsNWidgets(2));
+    await tester.binding.handlePopRoute();
+    await _flush(tester);
+    expect(channelView(2), findsNothing);
+    expect(tester.getRect(front), moved);
+    expect(web.scriptsByView[0], isNot(contains('release()')));
+    expect(web.scriptsByView[1], contains('release()'));
+    expect(
+        harness.requests
+            .where((r) => r.method == 'DELETE')
+            .map((r) => r.uri.path),
+        ['/api/video/live/cam-2']);
+    await tester.tap(channelPart(1, 'close'));
+    await _flush(tester);
+    expect(find.byType(CameraWindow), findsNothing);
+    expect(harness.requests.last.uri.path, endsWith('/live/cam-1'));
+    expect(find.byKey(const ValueKey('map-vehicle-overview')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Four live windows tile without overlap and release only the selected channel',
+      (tester, harness) async {
+    final web = CameraWebViewFixture();
+    harness.service.channels = [
+      ...harness.service.channels,
+      const VehicleCamera(4, 'Left camera'),
+      const VehicleCamera(7, 'Right camera'),
+    ];
+    await showVehicleCameras(tester, harness);
+    for (final channel in harness.service.channels) {
+      await openChannel(tester, channel.name);
+      web.emit('frames', {'count': 10});
+      await tester.pump();
+    }
+    expect(web.loads, 4);
+    final rects = <Rect>[];
+    for (final channel in harness.service.channels) {
+      final rect = tester.getRect(channelPart(channel.number, 'window'));
+      expect(rects.any(rect.overlaps), isFalse);
+      expect(tester.getSize(channelPart(channel.number, 'volume')).width,
+          greaterThan(140));
+      expect(
+          channelPart(channel.number, 'resize').hitTestable(), findsOneWidget);
+      expect(
+          channelPart(channel.number, 'close').hitTestable(), findsOneWidget);
+      rects.add(rect);
+    }
+    await tester.tap(channelPart(2, 'close'));
+    await _flush(tester);
+    expect(find.byType(CameraWindow), findsNWidgets(3));
+    expect(harness.requests.last.uri.path, endsWith('/live/cam-2'));
+    expect(tester.getRect(channelPart(7, 'window')), rects.last);
+    await openChannel(tester, 'Rear camera');
+    expect(tester.getRect(channelPart(2, 'window')), rects[1]);
+    expect(web.loads, 5);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await _flush(tester);
+    expect(harness.requests.where((r) => r.method == 'DELETE'), hasLength(5));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _flush(tester);
+    expect(web.loads, 5);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Replay shares GPS commands across channels and survives closing the first viewer',
+      (tester, harness) async {
+    final web = CameraWebViewFixture();
+    harness.service.cameras = true;
+    final clock =
+        DateUtils.dateOnly(DateTime.now()).subtract(const Duration(hours: 4));
+    harness.service.replayRows = _pathPoints(clock);
+    await openReplayTab(tester, harness);
+    await tester.tap(find.text('Yesterday').hitTestable());
+    await _flush(tester);
+    await _flush(tester);
+    await openChannel(tester, 'Front camera', replay: true);
+    web.emitFrom(0, 'frames', {'count': 1});
+    await _flush(tester);
+    await openChannel(tester, 'Rear camera', replay: true);
+    web.emitFrom(1, 'frames', {'count': 1});
+    await _flush(tester);
+    final opens =
+        harness.requests.where((r) => r.uri.path.endsWith('/video/replay'));
+    expect(opens.map((r) => r.data['channel']), [1, 2]);
+    expect(opens.last.data['cursorISO'], opens.first.data['cursorISO']);
+    expect(web.scripts.where((s) => s == 'pauseVideo()'), hasLength(2));
+    await tester.tap(find.byTooltip('Play'));
+    await tester.pump(const Duration(seconds: 3));
+    await _flush(tester);
+    final resumes = harness.requests.where(
+        (r) => r.uri.path.endsWith('/control') && r.data['action'] == 'resume');
+    expect(resumes, hasLength(2));
+    expect(resumes.first.data['cursorISO'], resumes.last.data['cursorISO']);
+    web.emitFrom(0, 'frames', {'count': 2});
+    web.emitFrom(1, 'frames', {'count': 2});
+    await _flush(tester);
+    // Only one WebView reported another frame. The other view is still
+    // rendering, so both windows should have advanced to the same instant.
+    web.emitFrom(0, 'frames', {'count': 3});
+    await tester.pump();
+    expect(tester.widget<Slider>(channelPart(1, 'seek')).value,
+        tester.widget<Slider>(channelPart(2, 'seek')).value);
+    await tester.tap(find.descendant(
+        of: channelView(2), matching: find.byIcon(Icons.pause_rounded)));
+    await _flush(tester);
+    expect(web.scripts.where((s) => s == 'pauseVideo()'), hasLength(4));
+    await tester.tap(find.descendant(
+        of: channelView(2), matching: find.byTooltip('Playback speed')));
+    await _flush(tester);
+    await tester.tap(find.text('4×'));
+    await tester.pump(const Duration(seconds: 3));
+    await _flush(tester);
+    final rates = harness.requests.where((r) => r.uri.path.endsWith('/seek'));
+    expect(rates.map((r) => r.data['speed']), [4, 4]);
+    web.emitFrom(0, 'frames', {'count': 3});
+    web.emitFrom(1, 'frames', {'count': 3});
+    await _flush(tester);
+    await tester.tap(find.byTooltip('Skip end'));
+    await _flush(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await _flush(tester);
+    final seeks =
+        harness.requests.where((r) => r.uri.path.endsWith('/seek')).skip(2);
+    expect(
+        seeks.map((r) => r.uri.path),
+        unorderedEquals(
+            ['/api/video/replay/cam-1/seek', '/api/video/replay/cam-2/seek']));
+    expect(seeks.last.data['cursorISO'], seeks.first.data['cursorISO']);
+    expect(seeks.map((r) => r.data['speed']), [4, 4]);
+    web.emitFrom(0, 'frames', {'count': 4});
+    web.emitFrom(1, 'frames', {'count': 4});
+    await _flush(tester);
+    await tester.tap(channelPart(1, 'close'));
+    await _flush(tester);
+    expect(channelView(1), findsNothing);
+    expect(channelView(2), findsOneWidget);
+    await tester.tap(find.byTooltip('Skip start'));
+    await tester.pump(const Duration(seconds: 3));
+    await _flush(tester);
+    expect(seeks.last.uri.path, endsWith('/replay/cam-2/seek'));
+    expect(seeks.last.data['cursorISO'], opens.first.data['cursorISO']);
+    await tester.tap(find.byTooltip('Clear replay'));
+    await _flush(tester);
+    expect(find.byType(CameraWindow), findsNothing);
+    expect(web.loads, 2);
+    expect(
+        harness.requests
+            .where((r) => r.method == 'DELETE')
+            .map((r) => r.uri.path),
+        ['/api/video/replay/cam-1', '/api/video/replay/cam-2']);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Replay hides video until a successful fetch, including empty and failed requests',
+      (tester, harness) async {
+    final web = CameraWebViewFixture();
+    tester.view.physicalSize = const Size(320, 680);
+    harness.textScale = 1.8;
+    harness.service.cameras = true;
+    await openReplayTab(tester, harness);
+    final video = find.byKey(const ValueKey('map-dashcam-replay'));
+    final today = find.text('Today').hitTestable();
+    expect(video, findsNothing);
+    final pending = Completer<SuperadminVehicleReplay>();
+    harness.service.pendingReplay = pending;
+    await tester.tap(today);
+    await _flush(tester);
+    expect(harness.service.replayRequests, hasLength(1));
+    expect(video, findsNothing);
+    pending.completeError(StateError('Replay failed'));
+    await _flush(tester);
+    expect(find.textContaining('Unable to load history'), findsOneWidget);
+    expect(video, findsNothing);
+    harness.service.pendingReplay = null;
+    harness.service.replayRows = [];
+    await tester.tap(today);
+    await _flush(tester);
+    expect(find.textContaining('No data available'), findsOneWidget);
+    expect(video, findsNothing);
+    harness.service.replayRows = null;
+    await tester.tap(today);
+    await _flush(tester);
+    await _flush(tester);
+    expect(video.hitTestable(), findsOneWidget);
+    expect(web.loads, 0);
+    await tester.tap(find.byTooltip('Clear replay'));
+    await _flush(tester);
+    expect(video, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap('Map replay passes the selected day, GPS point and channel to video',
+      (tester, harness) async {
+    final web = CameraWebViewFixture();
+    harness.service.cameras = true;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final clock = today.subtract(const Duration(hours: 4));
+    harness.service.replayRows = _pathPoints(clock);
+    await openReplayTab(tester, harness);
+    await tester.tap(find.text('Yesterday').hitTestable());
+    await _flush(tester);
+    await _flush(tester);
+    await tester.tap(find.byTooltip('Skip end'));
+    await _flush(tester);
+    await tester.tap(find.byKey(const ValueKey('map-dashcam-replay')));
+    await _flush(tester);
+    await tester.tap(find.text('Rear camera'));
+    await _flush(tester);
+    final window = tester.widget<CameraWindow>(find.byType(CameraWindow));
+    expect(window.choice.initial.number, 2);
+    expect(
+        window.initialReplay!.from, harness.service.replayRequests.single.from);
+    expect(window.initialReplay!.to, harness.service.replayRequests.single.to);
+    expect(window.initialReplay!.cursor,
+        clock.subtract(const Duration(minutes: 10)));
+    expect(window.autoplay, isFalse);
+    final open = harness.requests
+        .singleWhere((r) => r.uri.path.endsWith('/video/replay'));
+    expect(open.data['cursorISO'], window.initialReplay!.cursorISO);
+    expect(open.data['channel'], 2);
+    web.emit('frames', {'count': 1, 'width': 640, 'height': 360});
+    await _flush(tester);
+    expect(web.scripts, contains('pauseVideo()'));
+    await tester.tap(find.byTooltip('Skip start'));
+    await _flush(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await _flush(tester);
+    expect(
+        harness.requests.last.uri.path, endsWith('/video/replay/cam-1/seek'));
+    expect(harness.requests.last.data['cursorISO'],
+        clock.subtract(const Duration(minutes: 20)).toUtc().toIso8601String());
+    expect(web.scripts.last, startsWith('playWindow(1,true,'));
+    // The decoder can report a late repaint of the previous paused image.
+    web.emit('frames', {'count': 2, 'revision': 0});
+    await _flush(tester);
+    expect(find.text('Loading recording…'), findsOneWidget);
+    expect(harness.requests.last.uri.path, endsWith('/seek'));
+    web.emit('frames', {'count': 7});
+    await _flush(tester);
+    expect(find.text('Loading recording…'), findsNothing);
+    expect(harness.requests.last.uri.path, endsWith('/control'));
+    expect(harness.requests.last.data['action'], 'pause');
+    expect(web.loads, 1);
+    expect(find.byKey(const ValueKey('camera-seek')), findsOneWidget);
+    expect(find.byKey(const ValueKey('camera-mic')), findsNothing);
+    await tester.tap(find.byTooltip('Clear replay'));
+    await _flush(tester);
+    expect(find.byType(CameraWindow), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Replay retry preserves the selected GPS point, quality and pause after media timeouts',
+      (tester, harness) async {
+    final web = CameraWebViewFixture();
+    harness.service.cameras = true;
+    harness.service.replayRows = _pathPoints(
+        DateUtils.dateOnly(DateTime.now()).subtract(const Duration(hours: 4)));
+    const timeout = (503, 'Replay device acknowledged no media');
+    harness.replayErrors.addAll([timeout, timeout]);
+    await openReplayTab(tester, harness);
+    await tester.tap(find.text('Yesterday').hitTestable());
+    await _flush(tester);
+    await _flush(tester);
+    await openChannel(tester, 'Front camera', replay: true);
+    final opens =
+        harness.requests.where((r) => r.uri.path.endsWith('/video/replay'));
+    expect(opens.map((r) => r.data['quality']), ['optimized', 'hd']);
+    expect(find.textContaining('No video from the dashcam'), findsOneWidget);
+    expect(find.textContaining('No recording for this time'), findsNothing);
+    await tester.tap(channelPart(1, 'mute'));
+    await tester.tap(find.text('Retry'));
+    await _flush(tester);
+    expect(opens.last.data['quality'], 'optimized');
+    expect(opens.last.data['cursorISO'], opens.first.data['cursorISO']);
+    expect(web.scripts.last, startsWith('setVolume(0.8,true);'));
+    web.emit('frames', {'count': 4});
+    await _flush(tester);
+    expect(harness.requests.last.data['action'], 'pause');
+    await tester.tap(channelPart(1, 'close'));
+    await _flush(tester);
+    expect(harness.requests.last.method, 'DELETE');
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Offline replay keeps Retry visible when scrubbing the camera slider',
+      (tester, harness) async {
+    final web = CameraWebViewFixture();
+    harness.service.cameras = true;
+    harness.service.replayRows = _pathPoints(
+        DateUtils.dateOnly(DateTime.now()).subtract(const Duration(hours: 4)));
+    harness.replayErrors.add((409, 'Terminal is offline'));
+    await openReplayTab(tester, harness);
+    await tester.tap(find.text('Yesterday').hitTestable());
+    await _flush(tester);
+    await _flush(tester);
+    await openChannel(tester, 'Front camera', replay: true);
+    final offline = find.textContaining('Dashcam offline');
+    expect(offline, findsOneWidget);
+    final slider = channelPart(1, 'seek');
+    final previous = tester.widget<Slider>(slider).value;
+    await tester.tap(slider);
+    await _flush(tester);
+    await tester.pump(const Duration(seconds: 1));
+    final selected = tester.widget<Slider>(slider).value;
+    expect(selected, isNot(previous));
+    expect(find.text('Loading recording…'), findsNothing);
+    expect(offline, findsOneWidget);
+    expect(web.loads, 1);
+    await tester.tap(find.text('Retry').hitTestable());
+    await _flush(tester);
+    final window = tester.widget<CameraWindow>(find.byType(CameraWindow));
+    final open =
+        harness.requests.lastWhere((r) => r.uri.path.endsWith('/video/replay'));
+    expect(open.data['cursorISO'],
+        window.initialReplay!.at(selected.round()).cursorISO);
+    expect(web.loads, 2);
+    // A tap on map Play during the pending preview should resume audio too.
+    await tester.tap(channelPart(1, 'mute'));
+    await tester.tap(find.byTooltip('Play'));
+    await _flush(tester);
+    expect(web.scripts.last, 'setVolume(0.8,false)');
+    web.emit('frames', {'count': 3});
+    await _flush(tester);
+    expect(offline, findsNothing);
+    expect(find.byIcon(Icons.pause_rounded), findsWidgets);
+    expect(web.scripts, isNot(contains('pauseVideo()')));
+    await tester.tap(channelPart(1, 'close'));
+    await _flush(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap('Live startup with no frames closes each viewer and stops retrying',
+      (tester, harness) async {
+    final web = CameraWebViewFixture();
+    await showVehicleCameras(tester, harness);
+    await openChannel(tester, 'Front camera');
+    await tester.pump(const Duration(seconds: 12));
+    await _flush(tester);
+    expect(find.text('Reconnecting…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await _flush(tester);
+    expect(web.loads, 2);
+    await tester.pump(const Duration(seconds: 12));
+    await _flush(tester);
+    expect(find.textContaining('No video from the dashcam'), findsOneWidget);
+    expect(harness.requests.where((r) => r.method == 'DELETE'), hasLength(2));
+    await tester.pump(const Duration(seconds: 20));
+    expect(web.loads, 2);
+    await tester.tap(find.text('Retry'));
+    await _flush(tester);
+    web.emit('frames', {'count': 3});
+    await _flush(tester);
+    expect(find.textContaining('No video from the dashcam'), findsNothing);
+    await tester.tap(channelPart(1, 'close'));
+    await _flush(tester);
+    expect(harness.requests.where((r) => r.method == 'DELETE'), hasLength(3));
+    expect(tester.takeException(), isNull);
+  });
+
+  _testMap(
+      'Live video stays with Navigate and Share as the vehicle details scroll',
       (tester, harness) async {
     harness.service.cameras = true;
     await tester.pumpWidget(harness.app(LiveMapScreen(
@@ -2771,11 +3561,19 @@ void main() {
     await _drawerAnimation(tester);
     await _flush(tester);
     final camera = find.byKey(const ValueKey('map-dashcam'));
-    await tester.dragUntilVisible(
-        camera,
-        find.byKey(const ValueKey('map-vehicle-overview')),
-        const Offset(0, -64));
-    await tester.pump();
+    final overview = find.byKey(const ValueKey('map-vehicle-overview'));
+    final navigate = find.byKey(const ValueKey('map-google-location'));
+    final share = find.byKey(const ValueKey('map-share-location'));
+    _expectLocationActions(tester);
+    expect(find.descendant(of: overview, matching: camera), findsNothing);
+    final rect = tester.getRect(camera);
+    expect(rect.size, const Size.square(48));
+    expect(rect.center.dy, tester.getCenter(navigate).dy);
+    expect(rect.center.dy, tester.getCenter(share).dy);
+    expect(rect.right, tester.getRect(navigate).left);
+    await tester.drag(overview, const Offset(0, -100));
+    await _flush(tester);
+    expect(tester.getRect(camera), rect);
     expect(camera.hitTestable(), findsOneWidget);
     await tester.tap(camera);
     await _drawerAnimation(tester);
@@ -2789,8 +3587,12 @@ void main() {
     await _drawerAnimation(tester);
     await _flush(tester);
     final replay = find.byKey(const ValueKey('map-dashcam-replay'));
-    expect(replay.hitTestable(), findsOneWidget);
+    expect(replay, findsNothing);
     expect(find.text('Today'), findsOneWidget);
+    await tester.tap(find.text('Today').hitTestable());
+    await _flush(tester);
+    await _flush(tester);
+    expect(replay.hitTestable(), findsOneWidget);
     await tester.tap(replay);
     await _drawerAnimation(tester);
     expect(find.text('Front camera'), findsOneWidget);
@@ -3074,6 +3876,8 @@ String _lastGpsLabel(WidgetTester tester) => tester
     .singleWhere((value) => value.startsWith('Last GPS:'));
 
 class _Harness {
+  int _viewers = 0;
+  final replayErrors = <(int, String)>[];
   _Harness(this.config, this.cache) {
     service = _Vehicles(config, clock);
     events = _Events(config);
@@ -3084,7 +3888,33 @@ class _Harness {
       final cursor = request.queryParameters['cursor'];
       final start = cursor == null ? 0 : 100;
       dynamic data = {'rows': <dynamic>[]};
-      if (request.uri.path.endsWith('/admin/vehicles')) {
+      if (request.uri.path.contains('/video/')) {
+        if (request.uri.path.endsWith('/video/replay') &&
+            replayErrors.isNotEmpty) {
+          final (status, message) = replayErrors.removeAt(0);
+          handler.reject(DioException.badResponse(
+              statusCode: status,
+              requestOptions: request,
+              response: Response(
+                  requestOptions: request,
+                  statusCode: status,
+                  data: {'message': message})));
+          return;
+        }
+        final cursor = request.data?['cursorISO'];
+        if (request.data?['channel'] != null) _viewers++;
+        data = {
+          'viewerId': 'cam-$_viewers',
+          'answerSdp': 'v=0\r\n',
+          'talkId': 'talk-1',
+          if (cursor != null) ...{
+            'windowFromISO': cursor,
+            'windowToISO': DateTime.parse(cursor)
+                .add(const Duration(seconds: 30))
+                .toIso8601String(),
+          }
+        };
+      } else if (request.uri.path.endsWith('/admin/vehicles')) {
         final rows = List.generate(
                 3,
                 (i) => {
@@ -3324,6 +4154,10 @@ class _Vehicles extends LiveMapVehicleService {
   }
 
   bool cameras = false;
+  List<VehicleCamera> channels = const [
+    VehicleCamera(1, 'Front camera'),
+    VehicleCamera(2, 'Rear camera'),
+  ];
   @override
   Future<LiveMapVehicleDetails> getVehicleDetailsByImei(String imei) async =>
       cameras
@@ -3338,10 +4172,7 @@ class _Vehicles extends LiveMapVehicleService {
               latitude: null,
               longitude: null,
               sections: const [],
-              cameras: const [
-                  VehicleCamera(1, 'Front camera'),
-                  VehicleCamera(2, 'Rear camera')
-                ])
+              cameras: channels)
           : const SuperadminVehicleDetails.empty();
 
   @override

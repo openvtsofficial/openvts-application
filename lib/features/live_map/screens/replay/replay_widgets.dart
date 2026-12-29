@@ -811,6 +811,8 @@ class _ReplayControlDrawer extends StatelessWidget {
     required this.onTogglePlayback,
     required this.onSkipEnd,
     required this.onSpeedChanged,
+    required this.camera,
+    required this.linked,
     required this.onClear,
   });
 
@@ -824,6 +826,8 @@ class _ReplayControlDrawer extends StatelessWidget {
   final VoidCallback onTogglePlayback;
   final VoidCallback onSkipEnd;
   final ValueChanged<double> onSpeedChanged;
+  final Widget? camera;
+  final bool linked;
   final VoidCallback onClear;
 
   @override
@@ -945,6 +949,7 @@ class _ReplayControlDrawer extends StatelessWidget {
                   const SizedBox(height: 10),
                   Row(
                     children: [
+                      if (camera != null) camera!,
                       _ReplayControlIconButton(
                         icon: Icons.skip_previous_rounded,
                         tooltip: context.mobileText('Skip start'),
@@ -973,6 +978,8 @@ class _ReplayControlDrawer extends StatelessWidget {
                           alignment: Alignment.centerRight,
                           child: _ReplaySpeedSelector(
                             speed: speed,
+                            video: linked,
+                            compact: camera != null,
                             onChanged: onSpeedChanged,
                           ),
                         ),
@@ -1065,9 +1072,15 @@ class _ReplayControlIconButton extends StatelessWidget {
 }
 
 class _ReplaySpeedSelector extends StatelessWidget {
-  const _ReplaySpeedSelector({required this.speed, required this.onChanged});
+  const _ReplaySpeedSelector(
+      {required this.speed,
+      required this.onChanged,
+      required this.video,
+      required this.compact});
 
   final double speed;
+  final bool video;
+  final bool compact;
   final ValueChanged<double> onChanged;
 
   @override
@@ -1079,42 +1092,49 @@ class _ReplaySpeedSelector extends StatelessWidget {
       tooltip: context.mobileText('Replay speed'),
       onSelected: onChanged,
       color: isDark ? scheme.surface : Colors.white,
-      itemBuilder: (context) => _replaySpeedOptions
-          .map(
-            (option) => PopupMenuItem<double>(
-              value: option.value,
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 18,
-                    child: option.value == speed
-                        ? Icon(
-                            Icons.check_rounded,
-                            size: 16,
-                            color: scheme.onSurface,
-                          )
-                        : null,
+      itemBuilder: (context) => video
+          ? [
+              for (final rate in VideoReplay.speeds)
+                PopupMenuItem<double>(
+                    value: rate.toDouble(), child: Text('$rate×'))
+            ]
+          : _replaySpeedOptions
+              .map(
+                (option) => PopupMenuItem<double>(
+                  value: option.value,
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        child: option.value == speed
+                            ? Icon(
+                                Icons.check_rounded,
+                                size: 16,
+                                color: scheme.onSurface,
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        context.mobileText("{value1} {value2}x", {
+                          'value1':
+                              (context.mobileText(option.label)).toString(),
+                          'value2': (option.value.toInt()).toString(),
+                        }),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    context.mobileText("{value1} {value2}x", {
-                      'value1': (context.mobileText(option.label)).toString(),
-                      'value2': (option.value.toInt()).toString(),
-                    }),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
-          .toList(growable: false),
+                ),
+              )
+              .toList(growable: false),
       child: Container(
         height: 38,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 11),
         decoration: BoxDecoration(
           color: isDark ? scheme.surfaceContainer : const Color(0xFFF7F7F8),
           borderRadius: BorderRadius.circular(999),
@@ -1125,11 +1145,16 @@ class _ReplaySpeedSelector extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.speed_rounded, size: 15, color: scheme.onSurfaceVariant),
-            const SizedBox(width: 6),
+            if (!compact) ...[
+              Icon(Icons.speed_rounded,
+                  size: 15, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+            ],
             Flexible(
               child: Text(
-                _replaySpeedLabel(context, speed),
+                video || compact
+                    ? '${speed.toInt()}×'
+                    : _replaySpeedLabel(context, speed),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

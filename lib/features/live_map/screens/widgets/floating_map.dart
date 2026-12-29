@@ -6,6 +6,7 @@ class _MapPip extends ChangeNotifier {
   static const _channel = MethodChannel('openvts/map_pip');
   (String, LiveMapRole, String?)? scope;
   ({int id, String scope})? selection;
+  bool video = false;
   bool get active => scope != null;
 
   Future<bool> _request(String method) async {
@@ -21,16 +22,19 @@ class _MapPip extends ChangeNotifier {
 
   Future<bool> supported() => _request('supported');
 
-  Future<bool> enter((String, LiveMapRole, String?) owner,
-      ({int id, String scope})? selected) async {
+  Future<bool> enter(
+      (String, LiveMapRole, String?) owner, ({int id, String scope})? selected,
+      {bool video = false}) async {
+    if (active) return false;
     scope = owner;
     selection = selected;
+    this.video = video;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'changed' && call.arguments == false) {
         _exit();
       }
     });
-    final accepted = await _request('enter');
+    final accepted = await _request(video ? 'enterVideo' : 'enter');
     if (!accepted) _exit();
     return accepted;
   }
@@ -39,6 +43,7 @@ class _MapPip extends ChangeNotifier {
     if (!active) return;
     scope = null;
     selection = null;
+    video = false;
     _channel.setMethodCallHandler(null);
     notifyListeners();
   }

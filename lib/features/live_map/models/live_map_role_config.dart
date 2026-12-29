@@ -112,8 +112,16 @@ class LiveMapRoleConfig {
 
   static String _e(String value) => Uri.encodeComponent(value);
 
+  // These immutable endpoint definitions contain no session data. Give
+  // equivalent role screens a stable identity across Android window resizes.
+  static final _superadminConfig = LiveMapRoleConfig._superadmin();
+  static final _adminConfig = LiveMapRoleConfig._admin();
+  static final _userConfig = LiveMapRoleConfig._user();
+  static final _demoConfig = LiveMapRoleConfig._demo();
+
   /// Endpoints for the SUPERADMIN live map.
-  factory LiveMapRoleConfig.superadmin() {
+  factory LiveMapRoleConfig.superadmin() => _superadminConfig;
+  factory LiveMapRoleConfig._superadmin() {
     const base = '/superadmin';
     return LiveMapRoleConfig(
       role: LiveMapRole.superadmin,
@@ -163,7 +171,8 @@ class LiveMapRoleConfig {
   ///
   /// Admins do NOT have geofence/POI/route overlays. Commands are issued
   /// per-IMEI, same as superadmin.
-  factory LiveMapRoleConfig.admin() {
+  factory LiveMapRoleConfig.admin() => _adminConfig;
+  factory LiveMapRoleConfig._admin() {
     const base = '/admin';
     return LiveMapRoleConfig(
       role: LiveMapRole.admin,
@@ -210,7 +219,8 @@ class LiveMapRoleConfig {
   /// Users own geofence/POI/route overlays, but commands are sent in bulk
   /// via `/user/commands/send-bulk` (no by-IMEI POST), and command history
   /// is queried by `vehicleId` rather than IMEI.
-  factory LiveMapRoleConfig.user() {
+  factory LiveMapRoleConfig.user() => _userConfig;
+  factory LiveMapRoleConfig._user() {
     const base = '/user';
     return LiveMapRoleConfig(
       role: LiveMapRole.user,
@@ -259,7 +269,8 @@ class LiveMapRoleConfig {
   /// REST data comes only from `/demo/*`, realtime data comes only from the
   /// unauthenticated `/demo-telemetry` namespace, and all mutation attempts
   /// are stopped by the central demo API policy before reaching the network.
-  factory LiveMapRoleConfig.demo() {
+  factory LiveMapRoleConfig.demo() => _demoConfig;
+  factory LiveMapRoleConfig._demo() {
     const base = '/demo';
     return LiveMapRoleConfig(
       role: LiveMapRole.user,
