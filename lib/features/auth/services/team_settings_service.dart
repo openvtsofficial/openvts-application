@@ -5,6 +5,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../shared/models/user_role.dart';
+import '../../../shared/utils/localization_patch.dart';
 import 'security_service.dart';
 
 final teamSettingsServiceProvider = Provider<TeamSettingsService>((ref) {
@@ -30,7 +31,8 @@ class TeamSettingsService {
     return (await _api.get(
       '/team/profile',
       parser: SecurityService.payload,
-    )).data;
+    ))
+        .data;
   }
 
   Future<Map<String, dynamic>> localization() async {
@@ -38,7 +40,8 @@ class TeamSettingsService {
     return (await _api.get(
       '/team/localization',
       parser: SecurityService.payload,
-    )).data;
+    ))
+        .data;
   }
 
   Future<void> saveProfile(Map<String, dynamic> values) async {
@@ -48,7 +51,10 @@ class TeamSettingsService {
 
   Future<void> saveLocalization(Map<String, dynamic> values) async {
     _requireTeam();
-    await _api.patch('/team/localization', data: values, parser: (_) {});
+    final patch = changedLocalizationFields(values, null);
+    if (patch.isNotEmpty) {
+      await _api.patch('/team/localization', data: patch, parser: (_) {});
+    }
   }
 
   Future<void> changePassword(Map<String, String> values) async {

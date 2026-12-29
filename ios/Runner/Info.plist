@@ -6,6 +6,38 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>zh-Hans</string>
+		<string>hi</string>
+		<string>es</string>
+		<string>ar</string>
+		<string>fr</string>
+		<string>bn</string>
+		<string>pt-BR</string>
+		<string>ru</string>
+		<string>id</string>
+		<string>ur</string>
+		<string>de</string>
+		<string>ja</string>
+		<string>pcm</string>
+		<string>vi</string>
+		<string>tr</string>
+		<string>fa</string>
+		<string>ko</string>
+		<string>th</string>
+		<string>it</string>
+		<string>pl</string>
+		<string>nl</string>
+		<string>hu</string>
+		<string>el</string>
+		<string>sv</string>
+		<string>he</string>
+		<string>da</string>
+		<string>lt</string>
+		<string>lv</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Open VTS</string>
 	<key>CFBundleExecutable</key>

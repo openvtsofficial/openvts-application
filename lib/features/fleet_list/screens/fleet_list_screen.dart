@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/access/workspace_scope_provider.dart';
+import '../../../core/localization/app_language.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/utils/date_time_formatter.dart';
 import '../../../core/utils/unit_formatter.dart';
@@ -131,7 +132,8 @@ class _DirectoryState extends ConsumerState<_Directory>
     final units = ref.watch(unitFormatterProvider);
     final total = results == null
         ? null
-        : NumberFormat.decimalPattern(l.localeName).format(results.total);
+        : NumberFormat.decimalPattern(AppLanguage.formatLocale(l.localeName))
+            .format(results.total);
     final mapPath = switch (widget.role) {
       UserRole.superadmin => RoutePaths.superadminMap,
       UserRole.admin || UserRole.team => RoutePaths.adminMap,
@@ -309,8 +311,8 @@ class _FleetFilters extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final number =
-        NumberFormat.decimalPattern(AppLocalizations.of(context).localeName);
+    final number = NumberFormat.decimalPattern(
+        AppLanguage.formatLocale(AppLocalizations.of(context).localeName));
     return Stack(children: [
       SingleChildScrollView(
         controller: controller,

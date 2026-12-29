@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_vts/app_entry.dart';
 
+import 'core/localization/app_localization_delegates.dart';
 import 'core/notifications/mobile_push_lifecycle_observer.dart';
 import 'core/notifications/mobile_push_navigation.dart';
 import 'core/notifications/mobile_push_service.dart';
@@ -36,12 +36,7 @@ class App extends ConsumerWidget {
         themeMode: prefs.themeMode,
         locale: Locale(prefs.languageCode),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
+        localizationsDelegates: appLocalizationDelegates,
         routerConfig: router,
         builder: (context, child) {
           return Directionality(

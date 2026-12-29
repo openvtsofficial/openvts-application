@@ -256,12 +256,16 @@ class AuthController extends StateNotifier<AuthState>
         try {
           await _appPreferencesCtrl.applyFromUserSettings(
             preserveAppLanguage: true,
-            languageCode: settings['languageCode']?.toString() ?? 'en',
+            languageCode: (settings['languageCode'] ?? settings['language'])
+                    ?.toString() ??
+                'en',
             dateFormat: settings['dateFormat']?.toString() ?? 'DD MMM YYYY',
             timeFormat: settings['timeFormat']?.toString() ?? '12H',
             theme: settings['theme']?.toString() ?? 'SYSTEM',
             timezone: settings['timezone']?.toString() ?? '+00:00',
-            layoutDirection: settings['direction']?.toString() ?? 'LTR',
+            layoutDirection:
+                (settings['direction'] ?? settings['layoutDirection'])
+                    ?.toString(),
             units: settings['distanceUnit']?.toString() ?? 'KM',
           );
         } catch (_) {

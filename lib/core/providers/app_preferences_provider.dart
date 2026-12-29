@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../localization/app_language.dart';
 import '../storage/local_cache.dart';
 import '../storage/storage_keys.dart';
 import '../utils/date_time_formatter.dart';
@@ -12,25 +13,11 @@ Set<String> get flutterSupportedLanguageCodes =>
         .map((locale) => locale.languageCode)
         .toSet();
 
-String flutterLanguageCodeFor(String? value) {
-  if (value == null || value.trim().isEmpty) return 'en';
-  final lower = value.toLowerCase().trim();
-  final namedCode = switch (lower) {
-    final code when code.contains('english') => 'en',
-    final code when code.contains('hindi') => 'hi',
-    final code when code.contains('arabic') => 'ar',
-    final code when code.contains('spanish') => 'es',
-    final code when code.contains('french') => 'fr',
-    final code when code.contains('portuguese') => 'pt',
-    _ => lower.split(RegExp('[-_]')).first,
-  };
-  return flutterSupportedLanguageCodes.contains(namedCode) ? namedCode : 'en';
-}
+String flutterLanguageCodeFor(String? value) =>
+    AppLanguage.find(value)?.code ?? 'en';
 
-bool isFlutterLanguageSupported(String value) {
-  final baseCode = value.trim().toLowerCase().split(RegExp('[-_]')).first;
-  return flutterSupportedLanguageCodes.contains(baseCode);
-}
+bool isFlutterLanguageSupported(String value) =>
+    AppLanguage.find(value) != null;
 
 // Normalization helpers for localization values
 class _LocalizationNormalizers {
@@ -138,7 +125,8 @@ class AppLocalizationPreferencesController
     final timezone = _localCache.getString(StorageKeys.appTimezone) ?? '';
     final themeMode = _readThemeMode();
     final layoutDirection =
-        _localCache.getString(StorageKeys.appLayoutDirection) ?? 'LTR';
+        _localCache.getString(StorageKeys.appLayoutDirection) ??
+            AppLanguage.directionFor(languageCode);
     final units = _localCache.getString(StorageKeys.appUnits) ?? 'KM';
 
     state = AppLocalizationPreferences(
@@ -174,6 +162,11 @@ class AppLocalizationPreferencesController
     }
     if (languageCode != null) {
       languageCode = flutterLanguageCodeFor(languageCode);
+      final language = AppLanguage.find(languageCode)!;
+      layoutDirection ??= language.direction;
+      if (!preserveAppLanguage && language.deviceOnly) {
+        _languageOverride = languageCode;
+      }
     }
     // Update state immediately so the UI (locale, theme, direction) reacts
     // before the async cache writes complete — especially important on mobile
@@ -234,7 +227,7 @@ class AppLocalizationPreferencesController
     required bool use24Hour,
     required String theme,
     required String timezoneOffset,
-    String layoutDirection = 'LTR',
+    String? layoutDirection,
     String units = 'KM',
     bool preserveAppLanguage = false,
   }) async {
@@ -244,9 +237,9 @@ class AppLocalizationPreferencesController
       timeFormat: use24Hour ? '24h' : '12h',
       timezone: timezoneOffset,
       themeMode: _parseThemeString(theme),
-      layoutDirection: _LocalizationNormalizers.normalizeDirection(
-        layoutDirection,
-      ),
+      layoutDirection: layoutDirection == null || layoutDirection.trim().isEmpty
+          ? null
+          : _LocalizationNormalizers.normalizeDirection(layoutDirection),
       units: _LocalizationNormalizers.normalizeUnits(units),
       preserveAppLanguage: preserveAppLanguage,
     );
@@ -258,7 +251,7 @@ class AppLocalizationPreferencesController
     required bool use24Hour,
     required String theme,
     required String timezoneOffset,
-    String layoutDirection = 'LTR',
+    String? layoutDirection,
     String units = 'KM',
     bool preserveAppLanguage = false,
   }) async {
@@ -268,9 +261,9 @@ class AppLocalizationPreferencesController
       timeFormat: use24Hour ? '24h' : '12h',
       timezone: timezoneOffset,
       themeMode: _parseThemeString(theme),
-      layoutDirection: _LocalizationNormalizers.normalizeDirection(
-        layoutDirection,
-      ),
+      layoutDirection: layoutDirection == null || layoutDirection.trim().isEmpty
+          ? null
+          : _LocalizationNormalizers.normalizeDirection(layoutDirection),
       units: _LocalizationNormalizers.normalizeUnits(units),
       preserveAppLanguage: preserveAppLanguage,
     );
@@ -282,7 +275,7 @@ class AppLocalizationPreferencesController
     required String timeFormat,
     required String theme,
     required String timezone,
-    String layoutDirection = 'LTR',
+    String? layoutDirection,
     String units = 'KM',
     bool preserveAppLanguage = false,
   }) async {
@@ -292,9 +285,9 @@ class AppLocalizationPreferencesController
       timeFormat: timeFormat.toUpperCase() == '24H' ? '24h' : '12h',
       timezone: timezone,
       themeMode: _parseThemeString(theme),
-      layoutDirection: _LocalizationNormalizers.normalizeDirection(
-        layoutDirection,
-      ),
+      layoutDirection: layoutDirection == null || layoutDirection.trim().isEmpty
+          ? null
+          : _LocalizationNormalizers.normalizeDirection(layoutDirection),
       units: _LocalizationNormalizers.normalizeUnits(units),
       preserveAppLanguage: preserveAppLanguage,
     );
@@ -308,10 +301,7 @@ class AppLocalizationPreferencesController
     }
     final code = flutterLanguageCodeFor(value);
     _languageOverride = code;
-    await apply(
-      languageCode: code,
-      layoutDirection: code == 'ar' ? 'RTL' : 'LTR',
-    );
+    await apply(languageCode: code);
   }
 
   Future<void> resetToDefaults() async {

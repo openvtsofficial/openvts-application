@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../../core/localization/app_language.dart';
 import '../../../../../core/providers/app_preferences_provider.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_spacing.dart';
@@ -11,6 +12,7 @@ import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/helpers/toast_helper.dart';
 import '../../../../../shared/widgets/open_vts_button.dart';
 import '../../../../../shared/widgets/open_vts_card.dart';
+import '../../../../../shared/widgets/open_vts_language_picker.dart';
 import '../../../../../shared/widgets/open_vts_loader.dart';
 import '../../../../../shared/widgets/open_vts_searchable_dropdown.dart';
 import '../../../../../shared/widgets/open_vts_text_field.dart';
@@ -271,12 +273,19 @@ class _LocalizationSettingsSectionState
               'Interface language and text direction.',
             ),
             children: [
-              _LanguageDropdown(
+              OpenVtsAccountLanguageDropdown(
                 value: _language,
-                options: languages,
+                labels: {
+                  for (final option in languages) option.code: option.label
+                },
                 onChanged: (v) {
                   if (v == null) return;
-                  setState(() => _language = v);
+                  setState(() {
+                    _language = v;
+                    _direction = AppLanguage.find(v)?.rtl == true
+                        ? AdminLayoutDirection.rtl
+                        : AdminLayoutDirection.ltr;
+                  });
                 },
               ),
               const SizedBox(height: OpenVtsSpacing.sm),
@@ -611,43 +620,6 @@ class _PreviewTile extends StatelessWidget {
 // =====================================================================
 // Dropdowns
 // =====================================================================
-
-class _LanguageDropdown extends StatelessWidget {
-  const _LanguageDropdown({
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final String value;
-  final List<AdminLanguageOption> options;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasValue = options.any((o) => o.code == value);
-    final dropdownOptions = <OpenVtsDropdownOption<String>>[
-      if (!hasValue && value.isNotEmpty)
-        OpenVtsDropdownOption(
-          value: value,
-          label: value.toUpperCase(),
-          searchText: value,
-        ),
-      for (final o in options)
-        OpenVtsDropdownOption(
-          value: o.code,
-          label: o.label,
-          searchText: o.code,
-        ),
-    ];
-    return OpenVtsSearchableDropdown<String>(
-      label: AppLocalizations.of(context).language,
-      value: value.isEmpty ? null : value,
-      options: dropdownOptions,
-      onChanged: onChanged,
-    );
-  }
-}
 
 class _DateFormatDropdown extends StatelessWidget {
   const _DateFormatDropdown({

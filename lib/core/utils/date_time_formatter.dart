@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../localization/app_language.dart';
 import '../providers/app_preferences_provider.dart';
 
 // ---------------------------------------------------------------------------
@@ -52,7 +53,9 @@ class DateTimeFormatter {
   String formatWallDateTime(DateTime value, {String? locale}) {
     final pattern = '$_globalDatePattern, $_globalTimePattern';
     try {
-      return DateFormat(pattern, locale ?? _globalDisplayLocale).format(value);
+      return DateFormat(
+              pattern, AppLanguage.formatLocale(locale ?? _globalDisplayLocale))
+          .format(value);
     } catch (_) {
       return DateFormat(pattern, 'en').format(value);
     }
@@ -62,7 +65,8 @@ class DateTimeFormatter {
     final pattern = _globalDatePattern.replaceFirst(
         RegExp(r'^y+[^a-zA-Z]+|[^a-zA-Z]+y+$'), '');
     try {
-      return DateFormat(pattern, _globalDisplayLocale).format(value);
+      return DateFormat(pattern, AppLanguage.formatLocale(_globalDisplayLocale))
+          .format(value);
     } catch (_) {
       return formatDate(value);
     }
@@ -72,7 +76,7 @@ class DateTimeFormatter {
     try {
       return DateFormat(
         '$_globalDatePattern, $_globalTimePattern',
-        _globalDisplayLocale,
+        AppLanguage.formatLocale(_globalDisplayLocale),
       ).format(value.toLocal());
     } catch (_) {
       return DateFormat(
@@ -86,7 +90,7 @@ class DateTimeFormatter {
     try {
       return DateFormat(
         _globalDatePattern,
-        _globalDisplayLocale,
+        AppLanguage.formatLocale(_globalDisplayLocale),
       ).format(value.toLocal());
     } catch (_) {
       return DateFormat('dd MMM yyyy', 'en_US').format(value.toLocal());
@@ -97,7 +101,7 @@ class DateTimeFormatter {
     try {
       return DateFormat(
         _globalTimePattern,
-        _globalDisplayLocale,
+        AppLanguage.formatLocale(_globalDisplayLocale),
       ).format(value.toLocal());
     } catch (_) {
       return DateFormat('hh:mm a', 'en_US').format(value.toLocal());
@@ -148,7 +152,8 @@ class AppDateFormatter {
     if (value == null) return '';
     try {
       final adjusted = _applyTimezone(value);
-      return DateFormat(_intlDatePattern, locale).format(adjusted);
+      return DateFormat(_intlDatePattern, AppLanguage.formatLocale(locale))
+          .format(adjusted);
     } catch (_) {
       return _fallbackDate(value);
     }
@@ -158,7 +163,8 @@ class AppDateFormatter {
     if (value == null) return '';
     try {
       final adjusted = _applyTimezone(value);
-      return DateFormat(_timePattern, locale).format(adjusted);
+      return DateFormat(_timePattern, AppLanguage.formatLocale(locale))
+          .format(adjusted);
     } catch (_) {
       return _fallbackTime(value);
     }
@@ -169,7 +175,8 @@ class AppDateFormatter {
     final adjusted = _applyTimezone(value);
     final pattern = use24Hour ? 'HH:mm:ss' : 'hh:mm:ss a';
     try {
-      return DateFormat(pattern, locale).format(adjusted);
+      return DateFormat(pattern, AppLanguage.formatLocale(locale))
+          .format(adjusted);
     } catch (_) {
       return DateFormat(pattern, 'en_US').format(adjusted);
     }

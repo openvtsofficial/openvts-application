@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/localization/app_language.dart';
 import '../../../../core/utils/date_time_formatter.dart';
 import '../../../../shared/helpers/toast_helper.dart';
 import '../../../../shared/helpers/validation_localizations.dart';
@@ -479,7 +480,9 @@ class _UserOperationPlanScreenState
                       FilterChip(
                         label: Text(
                           DateFormat.E(
-                            Localizations.localeOf(context).toLanguageTag(),
+                            AppLanguage.formatLocale(
+                                Localizations.localeOf(context)
+                                    .toLanguageTag()),
                           ).format(DateTime(2026, 10, 4 + day)),
                         ),
                         selected: _weekdays.contains(day),

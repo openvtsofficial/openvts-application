@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/app_language.dart';
 import '../../../core/providers/app_preferences_provider.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/helpers/mobile_text.dart';
@@ -342,17 +343,20 @@ class _TeamSettingsScreenState extends ConsumerState<TeamSettingsScreen> {
                       _card(l10n.localization, [
                         _select(
                           l10n.language,
-                          _preferences.language,
-                          const {
-                            'en': 'English',
-                            'es': 'Español',
-                            'fr': 'Français',
-                            'pt': 'Português',
-                            'ar': 'العربية',
-                            'hi': 'हिन्दी',
+                          AppLanguage.find(_preferences.language)?.tag ??
+                              _preferences.language,
+                          {
+                            for (final language in AppLanguage.all)
+                              language.tag: language.deviceOnly
+                                  ? "${language.nativeName} (${context.mobileText('Device Only')})"
+                                  : language.nativeName,
                           },
-                          (v) =>
-                              _preferences = _preferences.copyWith(language: v),
+                          (v) => _preferences = _preferences.copyWith(
+                            language: v,
+                            layoutDirection: AdminLayoutDirection.fromValue(
+                              AppLanguage.directionFor(v),
+                            ),
+                          ),
                         ),
                         _select(
                           l10n.textDirection,

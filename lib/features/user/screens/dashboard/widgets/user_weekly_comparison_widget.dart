@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../../core/localization/app_language.dart';
 import '../../../../../core/utils/unit_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../controllers/user_providers.dart';
@@ -108,7 +109,8 @@ class _UserWeeklyComparisonWidgetState
     final start = DateTime.tryParse(comparison.week.thisWeek.from ?? '')
         ?.toUtc()
         .add(Duration(minutes: comparison.timezoneOffsetMin));
-    final formatter = DateFormat.E(Localizations.localeOf(context).toString());
+    final formatter = DateFormat.E(
+        AppLanguage.formatLocale(Localizations.localeOf(context).toString()));
     final points = <DashboardPoint>[];
     for (final p in comparison.points) {
       final label = start == null

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 
 import '../../../../core/access/workspace_scope_provider.dart';
+import '../../../../core/localization/app_language.dart';
 import '../../../../shared/helpers/toast_helper.dart';
 import '../../../../shared/widgets/open_vts_button.dart';
 import '../../../../shared/widgets/open_vts_card.dart';
@@ -243,7 +244,8 @@ class _UserOperationsScreenState extends ConsumerState<UserOperationsScreen> {
                     child: Text(
                       DateFormat(
                         'MMMM y',
-                        Localizations.localeOf(context).toLanguageTag(),
+                        AppLanguage.formatLocale(
+                            Localizations.localeOf(context).toLanguageTag()),
                       ).format(_month),
                     ),
                   ),
@@ -359,7 +361,8 @@ class _UserOperationsScreenState extends ConsumerState<UserOperationsScreen> {
     };
     final colors = Theme.of(context).colorScheme;
     return TableCalendar<int>(
-      locale: Localizations.localeOf(context).toLanguageTag(),
+      locale: AppLanguage.formatLocale(
+          Localizations.localeOf(context).toLanguageTag()),
       firstDay: DateTime(2000),
       lastDay: DateTime(2100),
       focusedDay: _month,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../../core/localization/app_language.dart';
 import '../../../../../core/providers/app_preferences_provider.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_spacing.dart';
@@ -11,6 +12,7 @@ import '../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../shared/helpers/toast_helper.dart';
 import '../../../../../shared/widgets/open_vts_button.dart';
 import '../../../../../shared/widgets/open_vts_card.dart';
+import '../../../../../shared/widgets/open_vts_language_picker.dart';
 import '../../../../../shared/widgets/open_vts_loader.dart';
 import '../../../../../shared/widgets/open_vts_text_field.dart';
 import '../../../controllers/superadmin_providers.dart';
@@ -288,12 +290,19 @@ class _LocalizationSettingsSectionState
             title: l10n.languageAndDirection,
             subtitle: l10n.languageAndDirectionSubtitle,
             children: [
-              _LanguageDropdown(
+              OpenVtsAccountLanguageDropdown(
                 value: _language,
-                options: languages,
+                labels: {
+                  for (final option in languages) option.code: option.label
+                },
                 onChanged: (v) {
                   if (v == null) return;
-                  setState(() => _language = v);
+                  setState(() {
+                    _language = v;
+                    _direction = AppLanguage.find(v)?.rtl == true
+                        ? SuperadminLayoutDirection.rtl
+                        : SuperadminLayoutDirection.ltr;
+                  });
                 },
               ),
               const SizedBox(height: OpenVtsSpacing.sm),
@@ -629,74 +638,6 @@ class _PreviewTile extends StatelessWidget {
 // =====================================================================
 // Dropdowns
 // =====================================================================
-
-/// Strips regional sub-tags (pt-BR → pt, en-US → en) for deduplication.
-String _normalizeLangCode(String code) =>
-    code.split('-').first.split('_').first.toLowerCase();
-
-class _LanguageDropdown extends StatelessWidget {
-  const _LanguageDropdown({
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final String value;
-  final List<SuperadminLanguageOption> options;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-
-    // Build a deduplicated list of all options from the backend.
-    final seen = <String>{};
-    final filtered = <SuperadminLanguageOption>[];
-    for (final o in options) {
-      final normalized = _normalizeLangCode(o.code);
-      if (seen.add(normalized)) {
-        filtered.add(
-          SuperadminLanguageOption(code: normalized, label: o.label),
-        );
-      }
-    }
-
-    // Ensure the current value is representable; fall back to a placeholder entry.
-    final normalizedValue = _normalizeLangCode(value);
-    final hasValue = filtered.any((o) => o.code == normalizedValue);
-    final effectiveValue = hasValue
-        ? normalizedValue
-        : (value.isEmpty ? null : value);
-
-    final items = <DropdownMenuItem<String>>[
-      if (!hasValue && value.isNotEmpty)
-        DropdownMenuItem(value: value, child: Text(value.toUpperCase())),
-      for (final o in filtered)
-        DropdownMenuItem(value: o.code, child: Text(o.label)),
-    ];
-
-    return _DropdownShell(
-      label: l10n.language,
-      child: DropdownButton<String>(
-        value: effectiveValue,
-        isExpanded: true,
-        icon: Icon(
-          Icons.expand_more_rounded,
-          size: 18,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-        style: TextStyle(
-          fontFamily: OpenVtsTypography.primaryFontFamily,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-          color: Theme.of(context).colorScheme.onSurface,
-        ),
-        items: items,
-        onChanged: onChanged,
-      ),
-    );
-  }
-}
 
 class _DateFormatDropdown extends StatelessWidget {
   const _DateFormatDropdown({

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 
+import '../../core/localization/app_language.dart';
 import '../../l10n/app_localizations.dart';
 import 'open_vts_error_view.dart';
 
@@ -52,7 +53,8 @@ class OpenVtsMonthCalendar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
+    final locale = AppLanguage.formatLocale(
+        Localizations.localeOf(context).toLanguageTag());
     final scale = MediaQuery.textScalerOf(context).scale(1);
     final monthLabel = DateFormat.yMMMM(locale).format(focusedDay);
     final fullDate = DateFormat.yMMMMEEEEd(locale);

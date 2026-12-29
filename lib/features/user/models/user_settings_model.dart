@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../../../core/localization/app_language.dart';
+
 enum UserSettingsTab { profile, localization, security }
 
 enum UserLayoutDirection {
@@ -775,7 +777,9 @@ class UserLocalizationSettings {
         _readNullableString(source, const ['language', 'languageCode']) ??
             defaults.language;
 
-    final rawDirection = source['layoutDirection'] ?? source['direction'];
+    final rawDirection = source['layoutDirection'] ??
+        source['direction'] ??
+        AppLanguage.directionFor(language);
     final layoutDirection = UserLayoutDirection.fromValue(rawDirection);
 
     final dateFormat = _readNullableString(source, const ['dateFormat']) ??

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../../core/localization/app_language.dart';
 import '../../../../../core/utils/date_time_formatter.dart';
 import '../../../../../core/utils/unit_formatter.dart';
 import '../../../../../shared/helpers/mobile_text.dart';
@@ -96,7 +97,8 @@ class _UserUsageLast7DaysWidgetState
 
   Widget _content(UserDashboardUsageLast7Days usage, UnitFormatter units) {
     final totals = usage.totals;
-    final locale = Localizations.localeOf(context).toString();
+    final locale =
+        AppLanguage.formatLocale(Localizations.localeOf(context).toString());
     final dow = DateFormat.E(locale);
     const full = DateTimeFormatter();
     final points = <DashboardPoint>[];

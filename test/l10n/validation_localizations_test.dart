@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_vts/core/localization/app_localization_delegates.dart';
 import 'package:open_vts/core/utils/validators.dart';
 import 'package:open_vts/features/auth/widgets/login_form.dart';
 import 'package:open_vts/l10n/app_localizations.dart';
@@ -70,7 +70,8 @@ void main() {
     Validators.documentTitle('a' * 121),
   ];
 
-  for (final code in ['en', 'ar', 'es', 'fr', 'hi', 'pt']) {
+  for (final locale in AppLocalizations.supportedLocales) {
+    final code = locale.languageCode;
     test(
       '$code localizes every shared validator rule without changing constraints',
       () async {
@@ -219,17 +220,12 @@ void main() {
 }
 
 Widget _app(Locale locale, Widget child) => MaterialApp(
-  locale: locale,
-  supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: const [
-    AppLocalizations.delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-  ],
-  home: Scaffold(
-    body: SingleChildScrollView(
-      child: Padding(padding: const EdgeInsets.all(20), child: child),
-    ),
-  ),
-);
+      locale: locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: appLocalizationDelegates,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Padding(padding: const EdgeInsets.all(20), child: child),
+        ),
+      ),
+    );

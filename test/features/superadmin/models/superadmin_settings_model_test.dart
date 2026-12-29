@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_vts/core/localization/app_language.dart';
 import 'package:open_vts/features/superadmin/models/superadmin_settings_model.dart';
 
 void main() {
@@ -284,7 +285,7 @@ void main() {
       const SuperadminLanguageOption(code: 'es', label: 'Spanish'),
       const SuperadminLanguageOption(code: 'fr', label: 'French'),
       const SuperadminLanguageOption(code: 'pt', label: 'Portuguese'),
-      // unsupported backend-only languages
+      const SuperadminLanguageOption(code: 'xx', label: 'Unknown'),
       const SuperadminLanguageOption(code: 'ru', label: 'Russian'),
       const SuperadminLanguageOption(code: 'de', label: 'German'),
       const SuperadminLanguageOption(code: 'zh-Hans', label: 'Chinese'),
@@ -294,13 +295,9 @@ void main() {
           code: 'pt-PT', label: 'Portuguese (Portugal)'),
     ];
 
-    const supportedCodes = {'ar', 'en', 'es', 'fr', 'hi', 'pt'};
+    final supportedCodes = AppLanguage.all.map((l) => l.code).toSet();
 
-    String normalizeLangCode(String code) {
-      final base = code.split('-').first.split('_').first.toLowerCase();
-      if (base == 'pt') return 'pt';
-      return base;
-    }
+    String normalizeLangCode(String code) => AppLanguage.find(code)?.code ?? code;
 
     List<SuperadminLanguageOption> filterToSupported(
         List<SuperadminLanguageOption> options) {
@@ -319,15 +316,14 @@ void main() {
     test('excludes unsupported backend languages', () {
       final filtered = filterToSupported(backendOptions);
       final codes = filtered.map((o) => o.code).toSet();
-      expect(codes.contains('ru'), isFalse);
-      expect(codes.contains('de'), isFalse);
-      expect(codes.contains('zh-Hans'), isFalse);
+      expect(codes, isNot(contains('xx')));
+      expect(codes, containsAll(['ru','de','zh']));
     });
 
-    test('includes all six supported locales', () {
+    test('includes every supported locale present in the response', () {
       final filtered = filterToSupported(backendOptions);
       final codes = filtered.map((o) => o.code).toSet();
-      expect(codes, equals(supportedCodes));
+      expect(codes, equals({'ar', 'en', 'es', 'fr', 'hi', 'pt', 'de', 'ru', 'zh'}));
     });
 
     test('pt-BR and pt-PT both collapse to pt without duplication', () {
@@ -343,7 +339,10 @@ void main() {
     });
 
     test('filtered list length equals number of supported locales', () {
-      final filtered = filterToSupported(backendOptions);
+      final filtered = filterToSupported([
+        for (final language in AppLanguage.all)
+          SuperadminLanguageOption(code: language.tag, label: language.nativeName),
+      ]);
       expect(filtered.length, supportedCodes.length);
     });
 

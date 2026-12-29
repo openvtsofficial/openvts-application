@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/localization/app_language.dart';
 import '../../../core/utils/date_time_formatter.dart';
 import '../../../shared/helpers/mobile_text.dart';
 import '../../../shared/widgets/open_vts_page_scaffold.dart';
@@ -38,7 +39,8 @@ class _DriverCalendarScreenState extends ConsumerState<DriverCalendarScreen> {
               Expanded(
                 child: Text(
                   DateFormat.yMMMM(
-                    Localizations.localeOf(context).toLanguageTag(),
+                    AppLanguage.formatLocale(
+                        Localizations.localeOf(context).toLanguageTag()),
                   ).format(_month),
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleMedium,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_vts/core/localization/app_localization_delegates.dart';
 import 'package:open_vts/core/providers/app_preferences_provider.dart';
 import 'package:open_vts/core/providers/core_providers.dart';
 import 'package:open_vts/core/providers/shared_preferences_provider.dart';
@@ -79,6 +80,29 @@ void main() {
     },
   );
 
+  test(
+      'device-only settings survive sign-in and an explicit direction survives restart',
+      () async {
+    SharedPreferences.setMockInitialValues(
+        {StorageKeys.appLanguageCode: 'ur-PK'});
+    final prefs = await SharedPreferences.getInstance();
+    final cache = LocalCache(prefs);
+    final theme = ThemeModeController(cache);
+    final controller = AppLocalizationPreferencesController(cache, theme);
+    addTearDown(controller.dispose);
+    addTearDown(theme.dispose);
+    expect(controller.state.textDirection, TextDirection.rtl);
+    await controller.apply(languageCode: 'lt');
+    await controller.apply(languageCode: 'en', preserveAppLanguage: true);
+    controller.rehydrate();
+    expect(controller.state.languageCode, 'lt');
+    expect(controller.state.textDirection, TextDirection.ltr);
+    await controller.apply(languageCode: 'fa', layoutDirection: 'LTR');
+    controller.rehydrate();
+    expect(controller.state.languageCode, 'fa');
+    expect(controller.state.textDirection, TextDirection.ltr);
+  });
+
   testWidgets(
     'picker offers every supported locale and updates app labels without APIs',
     (tester) async {
@@ -101,7 +125,7 @@ void main() {
               return MaterialApp(
                 locale: Locale(state.languageCode),
                 supportedLocales: AppLocalizations.supportedLocales,
-                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                localizationsDelegates: appLocalizationDelegates,
                 builder: (context, child) => Directionality(
                   textDirection: state.textDirection,
                   child: child!,
@@ -120,12 +144,37 @@ void main() {
           ),
         ),
       );
+      final open = find.byKey(const ValueKey('open-languages'));
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      addTearDown(tester.view.resetViewInsets);
+      final search = find.byType(TextField);
+      await tester.enterText(search, 'NoSuchLanguage');
+      await tester.pumpAndSettle();
+      expect(find.text(AppLocalizations.of(tester.element(open)).noResults),
+          findsOneWidget);
+      for (final query in ['pt_BR', 'Portuguese', 'Português']) {
+        await tester.enterText(search, query);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('language-pt')), findsOneWidget);
+      }
+      await tester.tap(find.byKey(const ValueKey('language-pt')));
+      await tester.pumpAndSettle();
+      tester.view.resetViewInsets();
+      expect(prefs.getString(StorageKeys.appLanguageCode), 'pt');
       for (final locale in AppLocalizations.supportedLocales) {
         await tester.tap(find.byKey(const ValueKey('open-languages')));
         await tester.pumpAndSettle();
         final choice = find.byKey(ValueKey('language-${locale.languageCode}'));
+        await tester.enterText(
+            find.byType(TextField), appLanguageNativeName(locale));
+        await tester.pumpAndSettle();
         await tester.ensureVisible(choice);
-        expect(find.text(appLanguageNativeName(locale)), findsOneWidget);
+        expect(
+            find.descendant(
+                of: choice, matching: find.text(appLanguageNativeName(locale))),
+            findsOneWidget);
         await tester.tap(choice);
         await tester.pumpAndSettle();
         expect(
@@ -141,7 +190,9 @@ void main() {
         );
         expect(
           Directionality.of(context),
-          locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+          const {'ar', 'fa', 'ur', 'he'}.contains(locale.languageCode)
+              ? TextDirection.rtl
+              : TextDirection.ltr,
         );
         expect(
           find.text(AppLocalizations.of(context).settings),

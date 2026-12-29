@@ -445,7 +445,7 @@ class _Reading extends StatelessWidget {
 String _distanceText(double km, UnitFormatter units, AppLocalizations l) => units
         .usesMiles
     ? units.distance(km)
-    : '${NumberFormat('#,##0.#', l.localeName).format(km)} ${l.routeBuilderDistanceUnit}';
+    : '${NumberFormat('#,##0.#', AppLanguage.formatLocale(l.localeName)).format(km)} ${l.routeBuilderDistanceUnit}';
 
 class _Metric extends StatelessWidget {
   const _Metric({required this.label, required this.value});

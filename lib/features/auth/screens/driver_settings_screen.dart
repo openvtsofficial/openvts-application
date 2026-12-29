@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/app_language.dart';
 import '../../../core/providers/app_preferences_provider.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/helpers/mobile_text.dart';
@@ -79,21 +80,19 @@ class _DriverSettingsScreenState extends ConsumerState<DriverSettingsScreen> {
       _mobile.text = '${p['mobile'] ?? ''}';
       _timezone.text = '${s['timezone'] ?? '+00:00'}';
       final language = '${s['languageCode'] ?? 'en'}';
-      _language.text =
-          const ['en', 'es', 'fr', 'pt', 'ar', 'hi'].contains(language)
-          ? language
-          : 'en';
+      _language.text = AppLanguage.accountTag(language);
       _date = '${s['dateFormat'] ?? 'YYYY-MM-DD'}';
       _time = '${s['timeFormat'] ?? '24H'}';
       _theme = '${s['theme'] ?? 'SYSTEM'}';
       _unit = '${s['distanceUnit'] ?? 'KM'}';
-      _direction = '${s['direction'] ?? 'LTR'}';
+      _direction = (s['direction'] ?? s['layoutDirection'])?.toString() ??
+          AppLanguage.directionFor(language);
       if (ref.exists(appLocalizationPreferencesProvider)) {
         final device = ref
             .read(appLocalizationPreferencesProvider.notifier)
             .languageOverride;
         if (device != null) {
-          _language.text = device.languageCode;
+          _language.text = AppLanguage.accountTag(device.languageCode);
           _direction = device.layoutDirection;
         }
       }
@@ -343,8 +342,19 @@ class _DriverSettingsScreenState extends ConsumerState<DriverSettingsScreen> {
                         _dropdown(
                           context.mobileText('Language'),
                           _language.text,
-                          ['en', 'es', 'fr', 'pt', 'ar', 'hi'],
-                          (value) => _language.text = value,
+                          [
+                            if (_language.text.isNotEmpty &&
+                                !AppLanguage.all
+                                    .any((l) => l.tag == _language.text))
+                              _language.text,
+                            for (final language in AppLanguage.all)
+                              language.tag,
+                          ],
+                          (value) {
+                            _language.text = value;
+                            _direction = AppLanguage.directionFor(value);
+                          },
+                          languageNames: true,
                         ),
                         const SizedBox(height: 16),
                         FilledButton(
@@ -407,17 +417,24 @@ class _DriverSettingsScreenState extends ConsumerState<DriverSettingsScreen> {
     String label,
     String value,
     List<String> values,
-    ValueChanged<String> change,
-  ) => DropdownButtonFormField<String>(
-    initialValue: values.contains(value) ? value : values.first,
-    decoration: InputDecoration(labelText: label),
-    items: values
-        .map(
-          (v) => DropdownMenuItem(value: v, child: Text(_preferenceLabel(v))),
-        )
-        .toList(),
-    onChanged: _busy ? null : (v) => setState(() => change(v!)),
-  );
+    ValueChanged<String> change, {
+    bool languageNames = false,
+  }) =>
+      DropdownButtonFormField<String>(
+        isExpanded: true,
+        initialValue: values.contains(value) ? value : values.first,
+        decoration: InputDecoration(labelText: label),
+        items: values
+            .map(
+              (v) => DropdownMenuItem(
+                  value: v,
+                  child: Text(languageNames
+                      ? AppLanguage.find(v)?.nativeName ?? v
+                      : _preferenceLabel(v))),
+            )
+            .toList(),
+        onChanged: _busy ? null : (v) => setState(() => change(v!)),
+      );
 }
 
 class _DriverPasswordDialog extends StatefulWidget {

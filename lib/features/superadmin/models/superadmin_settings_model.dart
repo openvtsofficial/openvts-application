@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../../../core/localization/app_language.dart';
+
 // =====================================================================
 // Enums
 // =====================================================================
@@ -882,10 +884,15 @@ class SuperadminLocalizationSettings {
 
   factory SuperadminLocalizationSettings.fromJson(dynamic json) {
     final source = _unwrap(json);
+    final language =
+        _firstString(source, const ['language', 'languageCode', 'lang']) ??
+            'en';
     return SuperadminLocalizationSettings(
-      language: _firstString(source, const ['language', 'lang']) ?? 'en',
+      language: language,
       layoutDirection: SuperadminLayoutDirection.fromValue(
-        source['layoutDirection'],
+        source['layoutDirection'] ??
+            source['direction'] ??
+            AppLanguage.directionFor(language),
       ),
       dateFormat: _firstString(source, const ['dateFormat']) ?? 'YYYY-MM-DD',
       use24Hour: _firstBool(source, const ['use24Hour']) ?? true,

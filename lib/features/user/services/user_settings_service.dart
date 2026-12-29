@@ -5,6 +5,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/api_options.dart';
+import '../../../core/localization/app_language.dart';
 import '../../../shared/utils/localization_patch.dart';
 import '../models/user_settings_model.dart';
 
@@ -194,7 +195,10 @@ class UserSettingsService {
       return settings;
     }
 
-    return UserLocalizationSettings.fromDynamic(response.data);
+    final saved = UserLocalizationSettings.fromDynamic(response.data);
+    return AppLanguage.find(settings.language)?.deviceOnly == true
+        ? saved.copyWith(language: settings.language)
+        : saved;
   }
 
   Future<List<UserLanguageOption>> getLanguages() async {

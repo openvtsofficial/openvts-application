@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../api/api_exception.dart';
+import '../localization/app_language.dart';
 
 typedef DemoPayloadAdapter = dynamic Function(dynamic payload);
 
@@ -264,14 +265,10 @@ class DemoApiPolicy {
   dynamic _localPayload(String path) {
     switch (path) {
       case '/languages':
-        return const <String, dynamic>{
+        return <String, dynamic>{
           'languages': <Map<String, String>>[
-            <String, String>{'code': 'en', 'label': 'English'},
-            <String, String>{'code': 'hi', 'label': 'Hindi'},
-            <String, String>{'code': 'ar', 'label': 'Arabic'},
-            <String, String>{'code': 'es', 'label': 'Spanish'},
-            <String, String>{'code': 'fr', 'label': 'French'},
-            <String, String>{'code': 'pt', 'label': 'Portuguese'},
+            for (final language in AppLanguage.all)
+              {'code': language.tag, 'label': language.englishName},
           ],
         };
       case '/dateformats':

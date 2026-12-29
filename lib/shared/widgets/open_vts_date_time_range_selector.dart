@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/localization/app_language.dart';
 import '../../core/theme/open_vts_radius.dart';
 import '../../core/theme/open_vts_spacing.dart';
 import '../../core/theme/open_vts_typography.dart';
@@ -15,7 +16,7 @@ String _formatRangeDate(
   bool includeTime = false,
 }) {
   final formatter = const DateTimeFormatter().forLocale(
-    Localizations.localeOf(context).toLanguageTag(),
+    AppLanguage.formatLocale(Localizations.localeOf(context).toLanguageTag()),
   );
   return includeTime
       ? formatter.formatDateTime(value)
@@ -1016,7 +1017,8 @@ class _MonthCalendar extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final localizations = MaterialLocalizations.of(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
+    final locale = AppLanguage.formatLocale(
+        Localizations.localeOf(context).toLanguageTag());
     final firstWeekday = localizations.firstDayOfWeekIndex;
     final days = _daysForMonth(focusedMonth, firstWeekday);
     final textScaler = MediaQuery.textScalerOf(context);
@@ -1508,7 +1510,8 @@ class _TimeRangeFields extends StatelessWidget {
   String _formatTime(BuildContext context, TimeOfDay time) {
     return const DateTimeFormatter()
         .forLocale(
-          Localizations.localeOf(context).toLanguageTag(),
+          AppLanguage.formatLocale(
+              Localizations.localeOf(context).toLanguageTag()),
         )
         .formatTime(DateTime(2000, 1, 1, time.hour, time.minute));
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_vts/core/localization/app_localization_delegates.dart';
 import 'package:open_vts/core/providers/app_preferences_provider.dart';
 import 'package:open_vts/core/providers/core_providers.dart';
 import 'package:open_vts/core/storage/local_cache.dart';
@@ -44,16 +45,17 @@ void main() {
     expect(rehydrated.state.textDirection, TextDirection.rtl);
   });
 
-  testWidgets('all supported locales switch labels and Arabic is RTL',
+  testWidgets('all supported locales switch labels and text direction',
       (tester) async {
-    for (final code in const ['en', 'hi', 'ar', 'es', 'fr', 'pt']) {
+    for (final locale in AppLocalizations.supportedLocales) {
+      final code = locale.languageCode;
       late AppLocalizations strings;
       late TextDirection direction;
       await tester.pumpWidget(
         MaterialApp(
           locale: Locale(code),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationDelegates,
           home: Builder(
             builder: (context) {
               strings = AppLocalizations.of(context);
@@ -65,7 +67,11 @@ void main() {
       );
 
       expect(find.text(strings.settings), findsOneWidget);
-      expect(direction, code == 'ar' ? TextDirection.rtl : TextDirection.ltr);
+      expect(
+          direction,
+          const {'ar', 'fa', 'ur', 'he'}.contains(code)
+              ? TextDirection.rtl
+              : TextDirection.ltr);
       if (code != 'en') expect(strings.settings, isNot('Settings'));
     }
   });

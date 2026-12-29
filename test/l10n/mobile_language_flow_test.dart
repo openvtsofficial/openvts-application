@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_vts/core/localization/app_localization_delegates.dart';
+import 'package:open_vts/features/auth/widgets/login_form.dart';
 import 'package:open_vts/features/auth/widgets/mfa_login_form.dart';
 import 'package:open_vts/l10n/app_localizations.dart';
 import 'package:open_vts/shared/helpers/mobile_text.dart';
@@ -35,12 +36,26 @@ void main() {
     }
   });
 
-  for (final code in ['en', 'ar', 'es', 'fr', 'hi', 'pt']) {
+  for (final locale in AppLocalizations.supportedLocales) {
+    final code = locale.languageCode;
     testWidgets('$code renders MFA, localized actions and correct direction', (
       tester,
     ) async {
-      final locale = Locale(code);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final localizations = await AppLocalizations.delegate.load(locale);
+      await tester.pumpWidget(_app(
+        locale,
+        LoginForm(
+            isLoading: false,
+            onSubmit: (identifier, password) {},
+            onDemo: () {}),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text(localizations.login), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(
         _app(
           locale,
@@ -53,8 +68,11 @@ void main() {
       expect(find.text(localizations.mobileAuthenticatorCode), findsOneWidget);
       expect(
         Directionality.of(tester.element(find.byType(MfaLoginForm))),
-        code == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+        const {'ar', 'fa', 'ur', 'he'}.contains(code)
+            ? TextDirection.rtl
+            : TextDirection.ltr,
       );
+      await tester.ensureVisible(find.text(localizations.mobileUseRecovery));
       await tester.tap(find.text(localizations.mobileUseRecovery));
       await tester.pump();
       expect(find.text(localizations.mobileRecoveryCode), findsOneWidget);
@@ -104,13 +122,8 @@ void main() {
 }
 
 Widget _app(Locale locale, Widget child) => MaterialApp(
-  locale: locale,
-  supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: const [
-    AppLocalizations.delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-  ],
-  home: Scaffold(body: SingleChildScrollView(child: child)),
-);
+      locale: locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: appLocalizationDelegates,
+      home: Scaffold(body: SingleChildScrollView(child: child)),
+    );

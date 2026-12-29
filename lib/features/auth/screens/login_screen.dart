@@ -11,6 +11,7 @@ import '../../../core/theme/open_vts_spacing.dart';
 import '../../../core/theme/open_vts_typography.dart';
 import '../../../shared/helpers/mobile_text.dart';
 import '../../../shared/helpers/toast_helper.dart';
+import '../../../shared/widgets/open_vts_language_picker.dart';
 import '../../../shared/widgets/open_vts_monochrome_image.dart';
 import '../controllers/auth_controller.dart';
 import '../controllers/auth_state.dart';
@@ -54,6 +55,12 @@ class LoginScreen extends ConsumerWidget {
       appBar: AppBar(
         automaticallyImplyLeading: false,
         actions: [
+          IconButton(
+            key: const ValueKey('login-language'),
+            tooltip: context.mobileText('Language'),
+            icon: const Icon(Icons.language_rounded),
+            onPressed: () => showOpenVtsLanguagePicker(context),
+          ),
           IconButton(
             onPressed: () async {
               await ref.read(themeModeProvider.notifier).toggle();

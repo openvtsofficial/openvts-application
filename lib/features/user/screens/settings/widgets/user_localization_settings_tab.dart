@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../../core/localization/app_language.dart';
 import '../../../../../core/providers/app_preferences_provider.dart';
 import '../../../../../core/theme/open_vts_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
@@ -92,23 +93,20 @@ class _UserLocalizationSettingsTabState
     final l10n = AppLocalizations.of(context);
     final draft = _draft;
 
-    final languageOptions = _buildLanguageOptions(draft);
+    final languageOptions = _buildLanguageOptions();
     final dateFormatOptions = _buildDateFormatOptions(draft);
     final timezoneOptions = _buildTimezoneOptions(draft);
 
     final hasUnsupportedSavedLanguage = !isFlutterLanguageSupported(
       draft.language,
     );
-    final languageLabel = hasUnsupportedSavedLanguage
-        ? l10n.en
-        : _labelForValue(
-            options: languageOptions,
-            value: draft.language,
-            fallback: draft.language.toUpperCase(),
-          );
+    final languageLabel = _labelForValue(
+      options: languageOptions,
+      value: AppLanguage.find(draft.language)?.tag ?? draft.language,
+      fallback: l10n.en,
+    );
 
-    final showReferenceFallbackWarning =
-        !widget.state.isLoadingReferences &&
+    final showReferenceFallbackWarning = !widget.state.isLoadingReferences &&
         (hasUnsupportedSavedLanguage ||
             widget.state.languages.isEmpty ||
             widget.state.dateFormats.isEmpty ||
@@ -308,12 +306,17 @@ class _UserLocalizationSettingsTabState
       context: context,
       title: AppLocalizations.of(context).selectLanguage,
       options: options,
-      selectedValue: _draft.language,
+      selectedValue: AppLanguage.find(_draft.language)?.tag ?? _draft.language,
       searchHintText: AppLocalizations.of(context).search,
     );
 
     if (selected == null || !mounted) return;
-    widget.controller.patchDraftLocalization(language: selected);
+    widget.controller.patchDraftLocalization(
+      language: selected,
+      layoutDirection: AppLanguage.find(selected)!.rtl
+          ? UserLayoutDirection.rtl
+          : UserLayoutDirection.ltr,
+    );
   }
 
   Future<void> _pickDateFormat(
@@ -495,75 +498,25 @@ class _UserLocalizationSettingsTabState
 
   // ── Option builders ───────────────────────────────────────────────────────
 
-  List<UserLocalizationOption<String>> _buildLanguageOptions(
-    UserLocalizationSettings draft,
-  ) {
-    final supportedCodes = flutterSupportedLanguageCodes;
-    final options = widget.state.languages
-        .where((item) => isFlutterLanguageSupported(item.code))
-        .map(
-          (item) => UserLocalizationOption<String>(
-            value: item.code,
-            label: _languageOptionLabel(context, item.code),
-            searchTokens: [
-              item.code,
-              item.label,
-              _languageOptionLabel(context, item.code),
-            ],
-          ),
-        )
-        .toList(growable: true);
-
-    for (final locale in AppLocalizations.supportedLocales) {
-      final code = locale.languageCode;
-      if (!options.any((item) => _flutterLocaleCode(item.value) == code)) {
-        options.add(
-          UserLocalizationOption<String>(
-            value: code,
-            label: _localizedLanguageName(context, code),
-            searchTokens: [code, _localizedLanguageName(context, code)],
-          ),
-        );
-      }
-    }
-
-    final current = draft.language.trim();
-    if (supportedCodes.contains(_flutterLocaleCode(current)) &&
-        current.isNotEmpty) {
-      _prependIfMissing(
-        options: options,
-        value: current,
-        label: current.toUpperCase(),
-        matcher: (item) => item.value.toLowerCase(),
-      );
-    }
-
-    return _distinctBy(options, (item) => item.value.trim().toLowerCase());
-  }
-
-  String _flutterLocaleCode(String value) =>
-      value.trim().toLowerCase().split(RegExp('[-_]')).first;
-
-  String _localizedLanguageName(BuildContext context, String code) {
-    final l10n = AppLocalizations.of(context);
-    return switch (code) {
-      'ar' => l10n.ar,
-      'es' => l10n.es,
-      'fr' => l10n.fr,
-      'hi' => l10n.hi,
-      'pt' => l10n.pt,
-      _ => l10n.en,
+  List<UserLocalizationOption<String>> _buildLanguageOptions() {
+    final labels = {
+      for (final option in widget.state.languages) option.code: option.label
     };
-  }
-
-  String _languageOptionLabel(BuildContext context, String backendCode) {
-    final normalized = backendCode.trim().replaceAll('_', '-');
-    final baseCode = _flutterLocaleCode(normalized);
-    final languageName = _localizedLanguageName(context, baseCode);
-    final parts = normalized.split('-');
-    return parts.length > 1
-        ? '$languageName (${parts.skip(1).join('-').toUpperCase()})'
-        : languageName;
+    return [
+      for (final language in AppLanguage.all)
+        UserLocalizationOption<String>(
+          value: language.tag,
+          label: language.deviceOnly
+              ? "${language.nativeName} (${context.mobileText('Device Only')})"
+              : language.nativeName,
+          searchTokens: [
+            language.tag,
+            language.nativeName,
+            language.englishName,
+            if (labels[language.tag] case final label?) label,
+          ],
+        ),
+    ];
   }
 
   List<UserLocalizationOption<String>> _buildDateFormatOptions(
@@ -797,7 +750,7 @@ class _ReferenceFallbackWarning extends StatelessWidget {
                   normalizedMessage == null || normalizedMessage.isEmpty
                       ? AppLocalizations.of(context).couldNotLoadLocalization
                       : '${AppLocalizations.of(context).couldNotLoadLocalization} '
-                            '$normalizedMessage',
+                          '$normalizedMessage',
                   style: OpenVtsTypography.meta.copyWith(
                     color: OpenVtsColors.warning,
                     fontWeight: FontWeight.w600,

@@ -52,6 +52,8 @@ To set a default server before launch, edit `API_BASE_URL` in `.env` before runn
 
 ### Where to customize the app
 
+- **Change the language** with the globe on the sign-in or home screen. Search by native name, English name or language tag. All 29 web languages work offline once installed. The device remembers the selection across sign-ins.
+- **Maintain translations** in the [Flutter catalogs](lib/l10n) and [language registry](lib/core/localization/app_language.dart). Use the web tags `zh-Hans` and `pt-BR` for account settings and the base codes `zh` and `pt` for Flutter. The account settings API currently excludes Nigerian Pidgin, Lithuanian and Latvian, so those selections stay on the device. After editing translations, run `flutter gen-l10n` and `flutter test test/l10n` to check coverage, variables, validation and language switching.
 - **Change the map experience** in the [live map module](lib/features/live_map). Use the [vehicle tracking tests](test/features/live_map/live_map_single_vehicle_widget_test.dart) to check that switching vehicles preserves the right map view.
 - **Add a fleet report** in the [reports workspace](lib/features/user/screens/reports). Check the [Open VTS API reference](https://openvts.io/resources/api-reference) for the data your server exposes.
 - **Change the brand** with [Open VTS Studio](https://studio.openvts.io/). Set the app name, logos, launcher icon and server URL, then export the configured Flutter project.

@@ -50,17 +50,17 @@ void main() {
           .map((locale) => locale.languageCode)
           .toSet(),
     );
-    for (final code in const ['en', 'hi', 'ar', 'es', 'fr', 'pt']) {
+    for (final code in flutterSupportedLanguageCodes) {
       expect(isFlutterLanguageSupported(code), isTrue);
     }
-    expect(isFlutterLanguageSupported('de'), isFalse);
-    expect(isFlutterLanguageSupported('ru'), isFalse);
+    expect(isFlutterLanguageSupported('xx'), isFalse);
+    expect(isFlutterLanguageSupported(''), isFalse);
   });
 
   test('regional codes resolve for Flutter without changing backend value', () {
     expect(flutterLanguageCodeFor('pt-BR'), 'pt');
     expect(flutterLanguageCodeFor('pt_PT'), 'pt');
-    expect(flutterLanguageCodeFor('de-DE'), 'en');
+    expect(flutterLanguageCodeFor('de-DE'), 'de');
   });
 
   test('user locale applies, persists, and rehydrates canonically', () async {
@@ -91,7 +91,7 @@ void main() {
   });
 
   test('unsupported cached locale cannot silently remain selected', () async {
-    SharedPreferences.setMockInitialValues({StorageKeys.appLanguageCode: 'ru'});
+    SharedPreferences.setMockInitialValues({StorageKeys.appLanguageCode: 'xx'});
     final preferences = await SharedPreferences.getInstance();
     final cache = LocalCache(preferences);
 
