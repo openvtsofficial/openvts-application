@@ -2,6 +2,7 @@ package com.openvts.app
 
 import android.Manifest
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -9,11 +10,13 @@ import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.util.TimeZone
 
 class MainActivity : FlutterActivity() {
     private var mapPip: MethodChannel? = null
     private var dashcam: MethodChannel? = null
+    private var fleetVoice: FleetVoiceChannel? = null
+    private var reattachingVoice = false
+    private var retainedOnDetach = false
     private var pendingMicrophone: MethodChannel.Result? = null
 
     private fun requestMicrophone(result: MethodChannel.Result) {
@@ -30,6 +33,7 @@ class MainActivity : FlutterActivity() {
     override fun onRequestPermissionsResult(
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
+        if (fleetVoice?.onPermissionsResult(requestCode) == true) return
         if (requestCode == MICROPHONE_REQUEST) {
             pendingMicrophone?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
             pendingMicrophone = null
@@ -68,8 +72,33 @@ class MainActivity : FlutterActivity() {
         mapPip?.invokeMethod("changed", inPip)
     }
 
+    override fun provideFlutterEngine(context: Context): FlutterEngine {
+        FleetVoiceChannel.active?.let {
+            reattachingVoice = true
+            return it.engine
+        }
+        // The localization plugin keeps the engine's original Context. Use the
+        // application here so the optional icon can outlive this UI.
+        // FlutterActivity still starts Dart and attaches ActivityAware plugins.
+        return FlutterEngine(
+            context.applicationContext, flutterShellArgs.toArray(), true, shouldRestoreAndSaveState()
+        )
+    }
+
+    override fun shouldRestoreAndSaveState() =
+        !reattachingVoice && super.shouldRestoreAndSaveState()
+
+    // Flutter also checks this before detaching an existing Activity when the
+    // notification opens a new one, and again after cleanUpFlutterEngine().
+    override fun shouldDestroyEngineWithHost() =
+        !retainedOnDetach && fleetVoice?.retained != true
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val voice = FleetVoiceChannel.active?.takeIf { it.engine === flutterEngine }
+            ?: FleetVoiceChannel(applicationContext, flutterEngine)
+        voice.attach(this)
+        fleetVoice = voice
         dashcam = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "openvts/dashcam")
         dashcam?.setMethodCallHandler { call, result ->
             if (call.method == "microphone") requestMicrophone(result)
@@ -84,19 +113,21 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "openvts/timezone"
-        ).setMethodCallHandler { call, result ->
-            if (call.method == "getLocalTimezone") {
-                result.success(TimeZone.getDefault().id)
-            } else {
-                result.notImplemented()
-            }
-        }
+    }
+
+    override fun onStop() {
+        fleetVoice?.mainStopped()
+        super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        fleetVoice?.setMeterVisible(hasFocus)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        retainedOnDetach = fleetVoice?.detach() == true
+        fleetVoice = null
         pendingMicrophone?.success(false)
         pendingMicrophone = null
         dashcam?.setMethodCallHandler(null)

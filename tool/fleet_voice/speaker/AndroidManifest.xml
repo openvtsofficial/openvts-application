@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.openvts.acoustictest" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
+    </queries>
+    <application android:debuggable="true" android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:label="OpenVTS acoustic test">
+        <receiver android:name=".Probe" android:exported="true"
+            android:permission="android.permission.DUMP"/>
+    </application>
+</manifest>

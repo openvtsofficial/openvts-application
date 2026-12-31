@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_vts/app_entry.dart';
 
+import 'core/access/workspace_scope_provider.dart';
+import 'core/config/app_config.dart';
 import 'core/localization/app_localization_delegates.dart';
 import 'core/notifications/mobile_push_lifecycle_observer.dart';
 import 'core/notifications/mobile_push_navigation.dart';
@@ -15,6 +17,7 @@ import 'core/router/app_router.dart';
 import 'core/theme/open_vts_theme.dart';
 import 'features/auth/controllers/auth_controller.dart';
 import 'features/auth/controllers/auth_state.dart';
+import 'features/fleet_agent/fleet_agent_controller.dart';
 import 'l10n/app_localizations.dart';
 import 'shared/helpers/toast_helper.dart';
 
@@ -24,11 +27,15 @@ class App extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
+    // Remove the icon and end any turn when the account or access changes.
+    ref.listen(workspaceDataScopeProvider, (_, __) {
+      ref.invalidate(fleetAgentControllerProvider);
+    });
     final prefs = ref.watch(appLocalizationPreferencesProvider);
 
     return _MobilePushLifecycleScope(
       child: MaterialApp.router(
-        title: 'OpenVTS',
+        title: AppConfig.appName,
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: ToastHelper.messengerKey,
         theme: OpenVtsTheme.light,

@@ -1,9 +1,11 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
+import 'app_constants.dart';
+
 class AppConfig {
   const AppConfig._();
 
-  static const appName = 'OpenVTS';
+  static const appName = AppConstants.appName;
   static const defaultApiBaseUrl = 'https://app.openvts.io/api';
   static const privacyPolicyUrl = 'https://openvts.io/privacy-policy';
   static const supportUrl = 'https://openvts.io/company/contact-us';

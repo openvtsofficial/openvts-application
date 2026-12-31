@@ -45,6 +45,7 @@ import '../../features/driver/screens/driver_home_screen.dart';
 import '../../features/driver/screens/driver_messages_screen.dart';
 import '../../features/driver/screens/driver_notifications_screen.dart';
 import '../../features/driver/screens/driver_trips_screen.dart';
+import '../../features/fleet_agent/fleet_agent_screen.dart';
 import '../../features/fleet_list/screens/fleet_list_screen.dart';
 import '../../features/live_map/models/live_map_vehicle_target.dart';
 import '../../features/superadmin/models/superadmin_administrator_model.dart';
@@ -93,7 +94,9 @@ import '../../features/user/screens/user_shell.dart';
 import '../../features/user/screens/vehicles/user_vehicle_details_screen.dart';
 import '../../features/user/screens/vehicles/user_vehicles_screen.dart';
 import '../../shared/models/user_role.dart';
+import '../access/fleet_agent_access.dart';
 import '../access/report_catalog.dart';
+import '../providers/core_providers.dart';
 import '../utils/permission_helper.dart';
 import 'route_paths.dart';
 
@@ -495,6 +498,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: RoutePaths.userHome,
             builder: (context, state) => const UserHomeScreen(),
+          ),
+          GoRoute(
+            path: RoutePaths.userFleetAgent,
+            redirect: (context, state) => canOpenFleetAgent(
+              ref.read(authControllerProvider),
+              ref.read(tokenStorageProvider).cachedActiveSession,
+            )
+                ? null
+                : RoutePaths.userHome,
+            builder: (context, state) => const FleetAgentScreen(),
           ),
           GoRoute(
             path: RoutePaths.userDashboard,

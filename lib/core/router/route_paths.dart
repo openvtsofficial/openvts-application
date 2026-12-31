@@ -74,6 +74,7 @@ class RoutePaths {
   static const adminSecurity = '/admin/security';
 
   static const userHome = '/user';
+  static const userFleetAgent = '/user/fleet-agent';
   static const userDashboard = '/user/dashboard';
   static const userMap = '/user/map';
   static const userList = '/user/list';

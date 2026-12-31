@@ -22,6 +22,7 @@ dependencies:
 
   # API
   dio: ^5.9.0
+  http: ^1.6.0
   http_parser: ^4.1.2
   pretty_dio_logger: ^1.4.0
 
@@ -35,6 +36,10 @@ dependencies:
   # Models and utilities
   intl: ^0.20.2
   unorm_dart: ^0.3.2
+  sherpa_onnx: 2.0.4
+  crypto: ^3.0.6
+  ffi: ^2.1.0
+  archive: ^3.6.1
   timezone: ^0.10.1
   equatable: ^2.0.7
 

@@ -63,4 +63,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // Dart FFI uses the packaged libvosk.so directly, without the Java/JNA wrapper.
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
 }

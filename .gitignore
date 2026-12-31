@@ -23,6 +23,7 @@
 .fvm/
 .melos_tool/
 build/
+/.fleet-agent-local/
 coverage/
 doc/api/
 /android/.kotlin/

@@ -294,6 +294,13 @@ class MobileAccess {
   bool _userPath(UserRole role, String path) {
     if (path == 'settings') return true;
     if (path == 'messages') return role == UserRole.user;
+    if (path == 'fleet-agent') {
+      // Location (also required for ETA), distance, overspeed or visits.
+      return canFeature(role, 'maps') ||
+          canReport(role, 'r01') ||
+          canReport(role, 'r04') ||
+          (canFeature(role, 'landmarks') && canReport(role, 'r03'));
+    }
     if (path == 'operations') {
       return role == UserRole.user && canFeature(role, 'routeOptimization');
     }

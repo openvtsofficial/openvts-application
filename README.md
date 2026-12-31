@@ -38,6 +38,8 @@ The QR code sets the server address. You still sign in with your own credentials
 
 ## Run the Flutter mobile application from source
 
+[Fleet Agent](docs/FLEET_AGENT.md) runs inside **Open VTS**. Keep the Android application ID `com.openvts.app` for development and release builds. Eligible users will find Fleet Agent after Operations on the home screen. On a shared test phone, install only for the intended Android profile.
+
 The [locked dependencies](pubspec.lock) require Flutter 3.35 or newer and Dart 3.9 or newer in the 3.x series. Connect an Android device or start an iOS simulator. For iOS builds, use [Xcode on macOS](https://docs.flutter.dev/deployment/ios).
 
 ```sh

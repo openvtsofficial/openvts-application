@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/access/fleet_agent_access.dart';
 import '../../../core/providers/app_preferences_provider.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/router/route_paths.dart';
@@ -118,6 +119,15 @@ class UserHomeScreen extends ConsumerWidget {
           icon: Icons.route_outlined,
           route: RoutePaths.userOperations,
         ),
+        if (canOpenFleetAgent(
+          authState,
+          ref.watch(tokenStorageProvider).cachedActiveSession,
+        ))
+          const OpenVtsRoleHomeItem(
+            label: 'Fleet Agent',
+            icon: Icons.mic_none_rounded,
+            route: RoutePaths.userFleetAgent,
+          ),
       ].expand((item) => item.forHome(authState)).toList(),
       onToggleTheme: () async {
         await ref.read(themeModeProvider.notifier).toggle();
