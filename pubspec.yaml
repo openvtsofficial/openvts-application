@@ -2,7 +2,7 @@ name: open_vts
 description: OpenVTS mobile fleet tracking, operations and reporting.
 publish_to: 'none'
 
-version: 0.1.2+3
+version: 0.1.2+6
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
