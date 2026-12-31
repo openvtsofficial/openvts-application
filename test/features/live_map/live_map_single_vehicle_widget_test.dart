@@ -2978,12 +2978,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('camera-mute')));
     await tester.pump();
     expect(web.scripts.last, 'setVolume(0.8)');
+    expect(web.requestMicrophone(), isFalse);
     await tester.tap(find.byKey(const ValueKey('camera-mic')));
     await _flush(tester);
     expect(micRequests, 1);
     expect(web.scripts.any((s) => s.contains('startTalk')), isFalse);
+    expect(web.requestMicrophone(), isFalse);
     await tester.tap(find.byKey(const ValueKey('camera-mic')));
     await _flush(tester);
+    expect(web.requestMicrophone(withCamera: true), isFalse);
+    expect(web.requestMicrophone(), isTrue);
     final token = int.parse(
         RegExp(r'startTalk\((\d+)\)').firstMatch(web.scripts.last)!.group(1)!);
     web.emit('talkOffer', {'token': token, 'sdp': 'v=0\r\n'});
@@ -3027,6 +3031,7 @@ void main() {
     await _flush(tester);
     expect(window, findsNothing);
     expect(web.scripts, containsAllInOrder(['stopTalk()', 'release()']));
+    expect(web.requestMicrophone(), isFalse);
     expect(
         harness.requests
             .where((r) => r.method == 'DELETE')

@@ -11,9 +11,21 @@ class CameraWebViewFixture extends WebViewPlatform {
   }
   final scripts = <String>[];
   final _channels = <JavaScriptChannelParams>[];
+  final _permissions = <void Function(PlatformWebViewPermissionRequest)>[];
   final _revisions = <int>[];
   final scriptsByView = <List<String>>[];
   int loads = 0;
+
+  bool requestMicrophone({bool withCamera = false, int? view}) {
+    bool? granted;
+    _permissions[view ?? _permissions.length - 1](_PermissionRequest(
+        (result) => granted = result,
+        types: {
+          WebViewPermissionResourceType.microphone,
+          if (withCamera) WebViewPermissionResourceType.camera,
+        }));
+    return granted!;
+  }
 
   void emit(String kind, [Map<String, dynamic> data = const {}]) =>
       emitFrom(_channels.length - 1, kind, data);
@@ -41,6 +53,17 @@ class CameraWebViewFixture extends WebViewPlatform {
       _Surface(params);
 }
 
+class _PermissionRequest extends PlatformWebViewPermissionRequest {
+  const _PermissionRequest(this.onResult, {required super.types});
+  final void Function(bool) onResult;
+
+  @override
+  Future<void> grant() async => onResult(true);
+
+  @override
+  Future<void> deny() async => onResult(false);
+}
+
 class _Navigation extends PlatformNavigationDelegate {
   _Navigation(super.params) : super.implementation();
 
@@ -60,7 +83,9 @@ class _Controller extends PlatformWebViewController {
   @override
   Future<void> setOnPlatformPermissionRequest(
       void Function(PlatformWebViewPermissionRequest request)
-          onPermissionRequest) async {}
+          onPermissionRequest) async {
+    fixture._permissions.add(onPermissionRequest);
+  }
 
   @override
   Future<void> setPlatformNavigationDelegate(

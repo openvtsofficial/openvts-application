@@ -29,6 +29,8 @@ function stopTalk(){
   const old=talk;
   talk=null;
   if(!old)return;
+  clearTimeout(old.check);
+  clearTimeout(old.interrupted);
   if(old.stream)old.stream.getTracks().forEach(track=>track.stop());
   if(old.pc)old.pc.close();
 }
@@ -37,23 +39,51 @@ function talkFailed(intent,denied=false){
   stopTalk();
   send('talkFailed',{token:intent.token,denied});
 }
+// ICE can connect even when Android cannot supply a recording device.
+// Confirm the first outgoing audio packet, without requiring audible speech.
+// The Dart startup deadline bounds retries. No polling after activation.
+async function confirmTalk(intent,sender){
+  if(talk!==intent||intent.active)return;
+  try{
+    const stats=await intent.pc.getStats();
+    if(talk!==intent||intent.pc.connectionState!=='connected')return;
+    const track=sender.track;
+    if(!track||track.readyState!=='live')return talkFailed(intent);
+    if(track.enabled&&!track.muted&&[...stats.values()].some(s=>
+        s.type==='outbound-rtp'&&s.packetsSent>0&&s.bytesSent>0)){
+      intent.active=true;
+      send('talkActive',{token:intent.token});
+      return;
+    }
+    intent.check=setTimeout(()=>confirmTalk(intent,sender),250);
+  }catch(_){talkFailed(intent);}
+}
 async function startTalk(token){
   stopTalk();
   const intent=talk={token};
   try{
     const pcma=RTCRtpSender.getCapabilities('audio').codecs.find(c=>c.mimeType.toLowerCase()==='audio/pcma');
     if(!pcma)throw Error();
-    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    // Set gain control at capture time. Some Android WebViews ignore a later
+    // change and amplify the sound returning from a nearby dashcam speaker.
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{
+      echoCancellation:true,noiseSuppression:true,autoGainControl:false
+    }});
     if(closed||intent!==talk){stream.getTracks().forEach(t=>t.stop());return;}
     intent.stream=stream;
     const track=stream.getAudioTracks()[0];
     track.onended=()=>talkFailed(intent);
+    track.onmute=()=>{
+      clearTimeout(intent.interrupted);
+      intent.interrupted=setTimeout(()=>{if(track.muted)talkFailed(intent);},5000);
+    };
+    track.onunmute=()=>clearTimeout(intent.interrupted);
     const pc=intent.pc=new RTCPeerConnection({iceServers:[]});
     const tx=pc.addTransceiver(track,{direction:'sendonly',streams:[stream]});
     tx.setCodecPreferences([pcma]);
     pc.onconnectionstatechange=()=>{
       if(intent!==talk)return;
-      if(pc.connectionState==='connected')send('talkActive',{token});
+      if(pc.connectionState==='connected')confirmTalk(intent,tx.sender);
       if(['disconnected','failed','closed'].includes(pc.connectionState))talkFailed(intent);
     };
     const sdp=await offer(pc);
