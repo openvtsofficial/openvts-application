@@ -316,6 +316,7 @@ class _TimelineRow extends ConsumerWidget {
       FleetStatus.running => Icons.navigation_rounded,
       FleetStatus.idle => Icons.pause_rounded,
       FleetStatus.stopped => Icons.local_parking_rounded,
+      FleetStatus.noData => Icons.gps_off_rounded,
       _ => Icons.location_on_outlined,
     };
     final metrics = [

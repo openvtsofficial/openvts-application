@@ -10,6 +10,7 @@ import 'package:open_vts/core/access/mobile_access.dart';
 import 'package:open_vts/core/api/api_client.dart';
 import 'package:open_vts/core/api/api_exception.dart';
 import 'package:open_vts/core/providers/core_providers.dart';
+import 'package:open_vts/core/providers/network_status.dart';
 import 'package:open_vts/core/router/route_paths.dart';
 import 'package:open_vts/core/theme/open_vts_theme.dart';
 import 'package:open_vts/core/utils/date_time_formatter.dart';
@@ -99,6 +100,7 @@ Future<void> pumpDirectory(WidgetTester tester, List<RequestOptions> requests,
     double height = 844,
     List<Map<String, dynamic>>? sample,
     Map<String, dynamic>? history,
+    String? exactHistoryError,
     Map<int, double> dailyKm = const {1: 18.6},
     bool previousBinding = false,
     Map<String, dynamic> Function(RequestOptions)? geocoder,
@@ -113,6 +115,16 @@ Future<void> pumpDirectory(WidgetTester tester, List<RequestOptions> requests,
   addTearDown(() => dio.close(force: true));
   dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
     requests.add(r);
+    if (r.uri.path.endsWith('/history') &&
+        r.queryParameters['maxPoints'] == 'all' &&
+        exactHistoryError != null) {
+      h.resolve(Response(requestOptions: r, statusCode: 200, data: {
+        'action': false,
+        'message': exactHistoryError,
+        'data': null,
+      }));
+      return;
+    }
     if (r.uri.path.startsWith('/geocoding/')) {
       h.resolve(Response(requestOptions: r, statusCode: 200, data: {
         'action': true,
@@ -253,6 +265,71 @@ extension on List<RequestOptions> {
 }
 
 void main() {
+  for (final preview in [false, true]) {
+    test(
+        '${preview ? 'Dashboard preview' : 'List'} recovers only a transient failure on reconnect',
+        () async {
+      dotenv.testLoad(fileInput: 'USE_MOCK_DATA=false');
+      final network = StreamController<bool>();
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test'));
+      var calls = 0;
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
+        calls++;
+        if (calls == 1) {
+          return handler.reject(DioException(
+              requestOptions: request, type: DioExceptionType.receiveTimeout));
+        }
+        if (calls == 3) {
+          return handler.reject(DioException(
+            requestOptions: request,
+            type: DioExceptionType.badResponse,
+            response: Response(requestOptions: request, statusCode: 403),
+          ));
+        }
+        handler
+            .resolve(Response(requestOptions: request, statusCode: 200, data: {
+          'action': true,
+          'data': {
+            'rows': [directoryRow(1)],
+            'total': 1,
+            'pageStart': 0,
+            'scopeRevision': 'scope',
+            'queryRevision': 'rev',
+          }
+        }));
+      }));
+      final container = ProviderContainer(overrides: [
+        offlineProvider.overrideWith((ref) => network.stream),
+        authControllerProvider.overrideWith((ref) => _Auth()),
+        apiClientProvider
+            .overrideWithValue(ApiClient(dio, activeUser: () => _user)),
+      ]);
+      addTearDown(() async {
+        container.dispose();
+        await network.close();
+        dio.close(force: true);
+      });
+      final list = preview ? fleetPreviewProvider(0) : fleetListProvider;
+      final listener =
+          container.listen(list, (_, __) {}, fireImmediately: true);
+      network.add(true);
+      await pumpEventQueue();
+      expect(listener.read().failed, isTrue);
+      network.add(false);
+      await pumpEventQueue();
+      expect(calls, 2);
+      expect(listener.read().results?.total, 1);
+      network.add(true);
+      await pumpEventQueue();
+      await container.read(list.notifier).refresh();
+      network.add(false);
+      await pumpEventQueue();
+      expect(calls, 3);
+      expect(listener.read().failed, isTrue);
+      expect(listener.read().results, isNull);
+    });
+  }
+
   test(
       'List requires both capabilities, a matching workspace and a loaded snapshot',
       () {
@@ -628,7 +705,7 @@ void main() {
     await tester.pumpAndSettle();
     final timelines = requests.where((r) => r.uri.path.endsWith('/history'));
     expect(timelines.single.uri.path, '/user/vehicles/by-imei/device1/history');
-    expect(timelines.single.queryParameters['maxPoints'], '600');
+    expect(timelines.single.queryParameters['maxPoints'], 'all');
     expect(timelines.single.queryParameters['stopMin'], '3');
     expect(find.textContaining(' – '), findsWidgets);
     expect(find.text('Short stop'), findsNothing);
@@ -666,6 +743,71 @@ void main() {
     expect(find.text('MH 12 AB 3401'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'History shows one Running row per journey with combined distance',
+      (tester) async {
+    await pumpDirectory(tester, [], history: {
+      'segments': [
+        {
+          'type': 'drive',
+          'startTime': '2026-12-15T04:00:00Z',
+          'durationSec': 600,
+          'distanceKm': 3.4,
+          'address': 'Departure gate',
+        },
+        {
+          'type': 'stop',
+          'startTime': '2026-12-15T04:10:00Z',
+          'durationSec': 40,
+          'address': 'Traffic light',
+        },
+        {
+          'type': 'drive',
+          'startTime': '2026-12-15T04:10:40Z',
+          'durationSec': 300,
+          'distanceKm': 1.8,
+          'address': 'Intermediate point',
+        },
+      ],
+    });
+    await tester.tap(find.text('MH 12 AB 3401'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('History'));
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.navigation_rounded), findsOneWidget);
+    expect(find.textContaining('5.2 km'), findsOneWidget);
+    expect(find.textContaining('15 min'), findsOneWidget);
+    expect(find.text('Departure gate'), findsOneWidget);
+    expect(find.text('Traffic light'), findsNothing);
+    expect(find.text('Intermediate point'), findsNothing);
+  });
+
+  for (final tooLarge in [true, false]) {
+    testWidgets(
+        'History samples only when the exact row limit is hit ($tooLarge)',
+        (tester) async {
+      final requests = <RequestOptions>[];
+      await pumpDirectory(tester, requests,
+          exactHistoryError: tooLarge
+              ? 'History has more than 20000 rows. Select a shorter range.'
+              : 'Access denied');
+      await tester.tap(find.text('MH 12 AB 3401'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('History'));
+      await tester.tap(find.text('History'));
+      await tester.pumpAndSettle();
+      final calls = requests.where((r) => r.uri.path.endsWith('/history'));
+      expect(calls.map((r) => r.queryParameters['maxPoints']),
+          ['all', if (tooLarge) '600']);
+      expect(calls.last.queryParameters['from'],
+          calls.first.queryParameters['from']);
+      expect(
+          calls.last.queryParameters['to'], calls.first.queryParameters['to']);
+      expect(calls.last.uri.path, calls.first.uri.path);
+    });
+  }
 
   for (final source in ['stopMarkers', 'points']) {
     testWidgets('row history shows out-of-order $source newest first',

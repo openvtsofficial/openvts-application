@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/access/workspace_scope_provider.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/api/transient_failure.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/errors/error_mapper.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../../core/providers/network_status.dart';
 import '../../../shared/models/user_role.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../live_map/models/live_map_role_config.dart';
@@ -41,6 +43,11 @@ FleetListController _createController(Ref ref, {required int pageSize}) {
   if (user != null &&
       path != null &&
       user.access.canAccessPath(user.role, path)) {
+    ref.listen(offlineProvider, (before, next) {
+      if (before?.valueOrNull == true && next.valueOrNull == false) {
+        controller._onReconnect();
+      }
+    });
     unawaited(controller.refresh());
   }
   return controller;
@@ -205,6 +212,9 @@ final fleetHistoryProvider = FutureProvider.autoDispose
       from: start,
       to: end.isBefore(now) ? end : now,
       stopMin: historyStopMinutes,
+      // Sampling before motion classification can drop a stationary fix
+      // and split a trip into isolated zero-second drives.
+      preferExact: true,
       maxPoints: 600);
 });
 
@@ -308,6 +318,13 @@ class FleetListController extends StateNotifier<FleetListState> {
   Timer? _debounce, _expiry;
   int _generation = 0;
   String? _cursor;
+  bool _retryOnReconnect = false;
+
+  void _onReconnect() {
+    if (mounted && _retryOnReconnect && state.failed && !state.loading) {
+      unawaited(refresh());
+    }
+  }
 
   void filter({String? search, FleetStatus? status}) {
     final nextSearch = search?.trim() ?? state.search;
@@ -341,6 +358,7 @@ class FleetListController extends StateNotifier<FleetListState> {
 
   Future<void> _load(String? cursor) async {
     _debounce?.cancel();
+    _retryOnReconnect = false;
     final generation = ++_generation;
     final before = state;
     FleetListState result(
@@ -392,6 +410,7 @@ class FleetListController extends StateNotifier<FleetListState> {
         _cursor = null;
         state = result(failed: true);
       } else {
+        _retryOnReconnect = isTransientFailure(error);
         state = result(data: before.results, failed: true);
       }
     }

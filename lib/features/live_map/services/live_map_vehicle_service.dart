@@ -490,6 +490,7 @@ class LiveMapVehicleService {
     required DateTime to,
     int stopMin = historyStopMinutes,
     int maxPoints = 5000,
+    bool preferExact = false,
     int? overspeedKph,
     CancelToken? cancelToken,
   }) async {
@@ -512,20 +513,38 @@ class LiveMapVehicleService {
       overspeedKph: overspeedKph,
     );
 
-    final response = await _get<LiveMapVehicleHistory>(
-      _config.vehicleHistoryByImei(normalizedImei),
-      queryParameters: <String, dynamic>{
-        'from': normalizedFrom.toUtc().toIso8601String(),
-        'to': normalizedTo.toUtc().toIso8601String(),
-        'stopMin': normalizedStopMin.toString(),
-        'maxPoints': normalizedMaxPoints.toString(),
-        if (overspeedKph != null) 'overspeedKph': overspeedKph.toString(),
-      },
-      options: heavyReadOptions(),
-      cancelToken: cancelToken,
-      parser: (json) => _parsers.parseVehicleHistoryPayload(json, request),
-    );
-    return response.data;
+    Future<LiveMapVehicleHistory> read(String limit) async {
+      final response = await _get<LiveMapVehicleHistory>(
+        _config.vehicleHistoryByImei(normalizedImei),
+        queryParameters: <String, dynamic>{
+          'from': normalizedFrom.toUtc().toIso8601String(),
+          'to': normalizedTo.toUtc().toIso8601String(),
+          'stopMin': normalizedStopMin.toString(),
+          'maxPoints': limit,
+          if (overspeedKph != null) 'overspeedKph': overspeedKph.toString(),
+        },
+        options: heavyReadOptions(),
+        cancelToken: cancelToken,
+        parser: (json) => _parsers.parseVehicleHistoryPayload(json, request),
+      );
+      return response.data;
+    }
+
+    if (preferExact) {
+      try {
+        return await read('all');
+      } catch (error) {
+        // v2 can refuse a full day above its exact playback row limit.
+        // Retry only that case, never an authorization or network failure.
+        final limit =
+            RegExp(r'History has more than \d+ rows', caseSensitive: false);
+        if (!_apiClient.matchesError(error, 200, limit) &&
+            !_apiClient.matchesError(error, 400, limit)) {
+          rethrow;
+        }
+      }
+    }
+    return read(normalizedMaxPoints.toString());
   }
 
   Future<LiveMapVehicleReplay> getVehicleReplayByImei({
