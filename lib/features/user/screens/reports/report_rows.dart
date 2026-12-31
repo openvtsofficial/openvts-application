@@ -9,6 +9,7 @@ import '../../../../core/utils/date_time_formatter.dart';
 import '../../../../core/widgets/map_attribution.dart';
 import '../../../../shared/helpers/widget_localizations.dart';
 import '../../../../shared/widgets/open_vts_page_scaffold.dart';
+import '../../../../shared/widgets/open_vts_tile_layer.dart';
 import '../../controllers/user_report_controller.dart';
 import '../../models/user_report_model.dart';
 
@@ -543,10 +544,9 @@ class _Journey extends ConsumerWidget {
                               padding: const EdgeInsets.all(36),
                               maxZoom: 16)),
                       children: [
-                        TileLayer(
+                        const OpenVtsTileLayer(
                             urlTemplate:
-                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                            userAgentPackageName: 'com.openvts.app'),
+                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
                         PolylineLayer(polylines: [
                           for (final path in paths)
                             if (path.length > 1)

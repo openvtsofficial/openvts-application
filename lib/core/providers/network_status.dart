@@ -18,6 +18,10 @@ class NetworkStatus extends ConsumerWidget {
   const NetworkStatus({required this.child, super.key});
   final Widget child;
 
+  static bool offlineOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ConnectionState>()?.offline ??
+      false;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final offline = ref.watch(offlineProvider).valueOrNull == true;
@@ -59,8 +63,20 @@ class NetworkStatus extends ConsumerWidget {
               )),
         ),
       Expanded(
-          child: MediaQuery.removePadding(
-              context: context, removeTop: offline, child: child)),
+          child: _ConnectionState(
+        offline: offline,
+        child: MediaQuery.removePadding(
+            context: context, removeTop: offline, child: child),
+      )),
     ]);
   }
+}
+
+class _ConnectionState extends InheritedWidget {
+  const _ConnectionState({required this.offline, required super.child});
+  final bool offline;
+
+  @override
+  bool updateShouldNotify(_ConnectionState oldWidget) =>
+      offline != oldWidget.offline;
 }

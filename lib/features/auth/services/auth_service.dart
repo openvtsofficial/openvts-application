@@ -4,6 +4,7 @@ import 'package:http_parser/http_parser.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/api_options.dart';
 import '../../../core/config/app_config.dart';
 import '../../../shared/models/user_role.dart';
 import '../models/current_user.dart';
@@ -56,6 +57,7 @@ class AuthService {
 
     final response = await _apiClient.post<Map<String, dynamic>>(
         ApiEndpoints.auth.login,
+        options: sessionOptions(),
         data: request.toJson(),
         parser: _mapPayload);
     if (response.data['mfaRequired'] == true) {
@@ -72,6 +74,7 @@ class AuthService {
     }
     final response = await _apiClient.post<Map<String, dynamic>>(
         AuthSecurityEndpoints.verifyLogin,
+        options: sessionOptions(),
         data: {'challengeToken': challenge.token, 'code': code.trim()},
         parser: _mapPayload);
     return _validatedLogin(response.data);
@@ -185,6 +188,7 @@ class AuthService {
 
     final response = await _apiClient.get<CurrentUser>(
       _profileEndpoint(currentUser.role),
+      options: sessionOptions(),
       parser: (json) {
         final payload = _extractProfilePayload(json);
         if (payload == null) {

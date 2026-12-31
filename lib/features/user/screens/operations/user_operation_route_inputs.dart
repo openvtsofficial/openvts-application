@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../shared/widgets/open_vts_button.dart';
 import '../../../../shared/widgets/open_vts_text_field.dart';
+import '../../../../shared/widgets/open_vts_tile_layer.dart';
 import '../../controllers/user_route_builder_controller.dart';
 import '../../models/user_route_stop.dart';
 
@@ -353,10 +354,9 @@ class _MapPickerState extends State<UserOperationRouteMapPicker> {
                 onTap: (_, point) => setState(() => _point = point),
               ),
               children: [
-                TileLayer(
+                const OpenVtsTileLayer(
                     urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.openvts.mobile'),
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
                 if (_point != null)
                   MarkerLayer(
                     markers: [

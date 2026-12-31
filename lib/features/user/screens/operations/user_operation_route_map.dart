@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../shared/widgets/open_vts_tile_layer.dart';
 import '../../controllers/user_operations_providers.dart';
 import '../../models/user_operation_map.dart';
 import 'operations_localizations.dart';
@@ -76,10 +77,9 @@ class _UserOperationRouteMapState extends State<UserOperationRouteMap> {
           ),
         ),
         children: [
-          TileLayer(
+          OpenVtsTileLayer(
               urlTemplate: 'https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
               subdomains: const ['mt0', 'mt1', 'mt2', 'mt3'],
-              userAgentPackageName: 'com.openvts.mobile',
               tileProvider: widget.tileProvider),
           if (data.route.length > 1)
             PolylineLayer(

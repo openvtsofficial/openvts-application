@@ -223,14 +223,14 @@ class _VehicleListTile extends ConsumerWidget {
 class _VehicleDetailsContent extends ConsumerWidget {
   const _VehicleDetailsContent(
       {required this.vehicle,
-      required this.onLive,
+      required this.camera,
       this.scrollController,
       this.details,
       this.notice});
   final VehicleSummary vehicle;
   final ScrollController? scrollController;
   final SuperadminVehicleDetails? details;
-  final ValueChanged<CameraChoice> onLive;
+  final Widget? camera;
   final Widget? notice;
 
   @override
@@ -238,13 +238,7 @@ class _VehicleDetailsContent extends ConsumerWidget {
     final units = ref.watch(unitFormatterProvider);
     final dates = ref.watch(appDateFormatterProvider);
     final l = context.widgetL10n;
-    final restricted = vehicle.licenseBlocked || vehicle.serviceBlocked;
     final visibleDetails = details;
-    final showCamera = !restricted &&
-        visibleDetails != null &&
-        vehicle.imei.trim().isNotEmpty &&
-        visibleDetails.imei.trim() == vehicle.imei.trim() &&
-        visibleDetails.cameras.isNotEmpty;
     final ignition = vehicle.ignition ?? vehicle.acc;
     String? lookup(List<String> keys) =>
         _findVehicleDetailValue(visibleDetails, keys);
@@ -351,14 +345,7 @@ class _VehicleDetailsContent extends ConsumerWidget {
               height: footerHeight,
               child: _VehicleDetailsFooter(
                 vehicle,
-                camera: showCamera
-                    ? VehicleCameras(
-                        vehicleId: vehicle.id,
-                        label: _vehicleDisplayName(vehicle),
-                        onSelected: onLive,
-                        channels: visibleDetails.cameras,
-                        iconOnly: true)
-                    : null,
+                camera: camera,
               ),
             ),
         ],

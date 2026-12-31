@@ -2,6 +2,16 @@ import 'package:dio/dio.dart';
 
 import '../config/app_config.dart';
 
+/// A slow login or permission check must be able to finish even on links
+/// where the normal 12-second read budget is consistently too short.
+const sessionReceiveTimeout = Duration(seconds: 25);
+
+Options sessionOptions() => Options(
+      connectTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 15),
+      receiveTimeout: sessionReceiveTimeout,
+    );
+
 /// Options for normal, fast-read API calls (short receive timeout).
 Options normalReadOptions() {
   return Options(

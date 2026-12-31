@@ -18,6 +18,44 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => dotenv.testLoad(fileInput: 'USE_MOCK_DATA=false'));
 
+  _testWidgets(
+      'a slow first scene stays in loading state until every chunk arrives',
+      (tester) async {
+    final harness = _Harness(LiveMapRoleConfig.admin());
+    await harness.start(tester);
+    harness.socket.event('map:summary', fleetSummary());
+    await tester.pump(const Duration(seconds: 5));
+    expect(harness.controller.state.isInitialLoading, isTrue);
+    expect(harness.controller.state.errorMessage, isNull);
+    harness.scene();
+    await tester.pump(const Duration(milliseconds: 130));
+    expect(harness.controller.state.isInitialLoading, isFalse);
+    expect(harness.controller.state.isTelemetryConnected, isTrue);
+    expect(harness.sockets.connections, hasLength(1));
+  });
+
+  _testWidgets(
+      'a stalled transport or summary without a scene has a bounded wait',
+      (tester) async {
+    for (final summaryOnly in [false, true]) {
+      final harness = _Harness(LiveMapRoleConfig.user());
+      if (summaryOnly) {
+        await harness.start(tester);
+        harness.socket.event('map:summary', fleetSummary());
+      } else {
+        harness.controller.initialize();
+        await _flush(tester);
+      }
+      await tester.pump(const Duration(seconds: 15));
+      expect(harness.controller.state.isInitialLoading, isFalse);
+      expect(harness.controller.state.errorMessage, isNotNull);
+      await tester.pump(const Duration(seconds: 1));
+      await _flush(tester);
+      expect(harness.sockets.connections, hasLength(2));
+      harness.dispose();
+    }
+  });
+
   for (final config in [
     LiveMapRoleConfig.superadmin(),
     LiveMapRoleConfig.admin(),

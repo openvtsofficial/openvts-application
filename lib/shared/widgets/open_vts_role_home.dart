@@ -119,14 +119,43 @@ class OpenVtsRoleHome extends StatelessWidget {
                       ?.copyWith(color: scheme.onSurfaceVariant)),
               if (checkingAccess) ...[
                 const SizedBox(height: 12),
-                const LinearProgressIndicator(minHeight: 2),
+                LinearProgressIndicator(
+                    minHeight: 2, semanticsLabel: l.loading),
+                if (!items.any((item) => !item.enabled)) ...[
+                  const SizedBox(height: 12),
+                  // A first login has no safe tile labels to preview yet.
+                  ExcludeSemantics(
+                    child: Row(
+                      key: const ValueKey('home-pending-navigation'),
+                      spacing: 12,
+                      children: List.generate(
+                          2,
+                          (_) => Expanded(
+                                child: Container(
+                                  height: 64,
+                                  decoration: BoxDecoration(
+                                    color: scheme.surfaceContainerHigh,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                              )),
+                    ),
+                  ),
+                ],
               ] else if (!accessAvailable) ...[
                 const SizedBox(height: 16),
                 Semantics(
                     liveRegion: true,
                     child: Text(l.homeAccessUnavailable,
                         style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: scheme.onErrorContainer))),
+                            ?.copyWith(color: scheme.error))),
+                if (onRefresh != null)
+                  TextButton.icon(
+                    key: const ValueKey('home-retry-access'),
+                    onPressed: onRefresh,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(l.retry),
+                  ),
               ],
               if (featured.isNotEmpty) ...[
                 const SizedBox(height: 12),

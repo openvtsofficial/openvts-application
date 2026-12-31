@@ -10,6 +10,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../../shared/models/user_role.dart';
 import '../../../../shared/widgets/open_vts_button.dart';
 import '../../../../shared/widgets/open_vts_text_field.dart';
+import '../../../../shared/widgets/open_vts_tile_layer.dart';
 import '../../../auth/controllers/auth_controller.dart';
 import '../../controllers/user_providers.dart';
 import '../../controllers/user_route_builder_controller.dart';
@@ -686,9 +687,8 @@ class UserOperationBuilderMap extends StatelessWidget {
             : null,
       ),
       children: [
-        TileLayer(
-            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            userAgentPackageName: 'com.openvts.mobile'),
+        const OpenVtsTileLayer(
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
         if (geometry.length >= 2)
           PolylineLayer(
             polylines: [

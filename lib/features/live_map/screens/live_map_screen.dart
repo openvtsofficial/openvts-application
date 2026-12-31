@@ -28,7 +28,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/access/workspace_scope_provider.dart';
 import '../../../core/api/api_client.dart' show ApiReadCancellation;
 import '../../../core/api/api_exception.dart';
+import '../../../core/api/transient_failure.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../../core/providers/network_status.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/socket/socket_service.dart';
 import '../../../core/utils/date_time_formatter.dart';
@@ -42,6 +44,7 @@ import '../../../shared/utils/live_map_command_types.dart';
 import '../../../shared/utils/live_vehicle_icon.dart';
 import '../../../shared/utils/live_vehicle_presentation.dart';
 import '../../../shared/widgets/open_vts_button.dart';
+import '../../../shared/widgets/open_vts_tile_layer.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../notifications/models/app_notification.dart';
 import '../../superadmin/models/superadmin_map_overlay_model.dart';
@@ -130,7 +133,13 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
     // Recreate map data only when identity/effective access changes. A fresh
     // equivalent permission object every minute must not reset live telemetry.
     final workspaceScope = ref.watch(workspaceDataScopeProvider);
-    final user = ref.read(authControllerProvider).user;
+    final auth = ref.read(authControllerProvider);
+    final user = auth.user;
+    // A temporary access outage must not create a new unverified fleet
+    // connection or replace the vehicle counts with misleading zeroes.
+    final awaitingAccess = auth.isRealSession &&
+        !auth.hasVerifiedAccess &&
+        widget.config.socketAuthenticationRequired;
     // Replacing the override creates a new telemetry controller. In PiP it
     // would start inactive and lose the current screen's visibility opt-in.
     final source = (workspaceScope, widget.config);
@@ -176,7 +185,9 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
     );
     return ListenableBuilder(
       listenable: _pip,
-      child: scopedMap,
+      child: awaitingAccess
+          ? _MapAccessRecovery(onClose: () => _handleClose(context))
+          : scopedMap,
       builder: (context, child) {
         if (!_pip.active || _pip.scope == scope) return child!;
         // Dispose the old map immediately on access loss. A temporary
@@ -206,6 +217,53 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
     }
 
     context.go(widget.config.homeRoute);
+  }
+}
+
+class _MapAccessRecovery extends ConsumerWidget {
+  const _MapAccessRecovery({required this.onClose});
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final checking =
+        ref.watch(authControllerProvider.select((auth) => auth.checkingAccess));
+    return Scaffold(
+      body: SafeArea(
+        child: Column(children: [
+          Align(
+            alignment: AlignmentDirectional.topEnd,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: _CloseMapButton(onPressed: onClose),
+            ),
+          ),
+          Expanded(
+              child: Center(
+                  child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.sync_rounded, size: 32),
+              const SizedBox(height: 12),
+              Text(context.mobileText('Live tracking reconnecting…'),
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              if (checking)
+                const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+              else
+                TextButton.icon(
+                  onPressed: () =>
+                      ref.read(authControllerProvider.notifier).refreshAccess(),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(context.widgetL10n.retry),
+                ),
+            ]),
+          ))),
+        ]),
+      ),
+    );
   }
 }
 
@@ -373,9 +431,7 @@ class _LiveMapState extends ConsumerState<_LiveMap>
   bool _pipSupported = false, _floating = false, _videoPip = false;
   int? _restoringSelection;
   MapCamera? _overviewBeforePip;
-  final _tileReset = StreamController<void>.broadcast();
-  Timer? _tileRetry;
-  int _tileAttempts = 0;
+  bool _offline = false;
   final _MapOverlayOwner _overlayOwner = _MapOverlayOwner();
   late final Ticker _vehicleAnimationTicker;
   late final AnimationController _historyCameraAnimationController;
@@ -539,8 +595,6 @@ class _LiveMapState extends ConsumerState<_LiveMap>
         TickerMode.valuesOf(context).enabled,
         pictureInPicture: floating);
     if (!floating) {
-      _tileRetry?.cancel();
-      _tileAttempts = 0;
       final overview = _overviewBeforePip;
       _overviewBeforePip = null;
       if (overview != null) {
@@ -549,27 +603,6 @@ class _LiveMapState extends ConsumerState<_LiveMap>
       }
     }
     _scheduleVehicleFollow();
-  }
-
-  // A stationary PiP map cannot be panned to reload a failed tile. Coalesce
-  // failures for the visible area and bound retries during a network outage.
-  void _retryFloatingTiles() {
-    if (!mounted ||
-        !_floating ||
-        _tileAttempts >= 3 ||
-        _tileRetry?.isActive == true) {
-      return;
-    }
-    _tileRetry = Timer(Duration(seconds: 2 << _tileAttempts++), () {
-      if (!mounted || !_floating || !TickerMode.valuesOf(context).enabled) {
-        return;
-      }
-      final state = WidgetsBinding.instance.lifecycleState;
-      if (state == AppLifecycleState.inactive ||
-          state == AppLifecycleState.resumed) {
-        _tileReset.add(null);
-      }
-    });
   }
 
   // Preserve the full chosen fleet area even when the OS resizes a landscape
@@ -616,10 +649,33 @@ class _LiveMapState extends ConsumerState<_LiveMap>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final visible = TickerMode.valuesOf(context).enabled;
+    final wasOffline = _offline;
+    _offline = NetworkStatus.offlineOf(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(liveMapControllerProvider.notifier).setScreenVisible(visible,
             pictureInPicture: _floating || _videoPip);
+        if (visible && wasOffline && !_offline) {
+          final live = ref.read(liveMapControllerProvider);
+          if (!live.isTelemetryConnected) {
+            unawaited(ref
+                .read(liveMapControllerProvider.notifier)
+                .refreshTelemetry());
+          }
+          final imei = (_replayVehicle ?? _selectedLiveVehicle)?.imei.trim();
+          if (imei != null && imei.isNotEmpty) {
+            final details = liveMapVehicleDetailsProvider(imei);
+            if (ref.exists(details)) {
+              final lookup = ref.read(details);
+              final error = lookup.error;
+              if (!lookup.isLoading &&
+                  error != null &&
+                  isTransientFailure(error)) {
+                ref.invalidate(details);
+              }
+            }
+          }
+        }
         if (!visible) {
           _pauseReplayPlayback();
           _cameraKey.currentState?.closeAll();
@@ -796,8 +852,6 @@ class _LiveMapState extends ConsumerState<_LiveMap>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pip.removeListener(_exitFloating);
-    _tileRetry?.cancel();
-    unawaited(_tileReset.close());
     _historyResize?.cancel();
     _viewportResize?.cancel();
     _overlayOwner.dispose();
@@ -1023,10 +1077,64 @@ class _LiveMapState extends ConsumerState<_LiveMap>
   void _openLive(CameraChoice choice) {
     if (_floating ||
         _replayOpen ||
-        _selection?.id != choice.vehicle.toString()) {
+        _selectedLiveVehicle?.id != choice.vehicle.toString() ||
+        _selectedLiveVehicle?.licenseBlocked != false ||
+        _selectedLiveVehicle?.serviceBlocked != false) {
       return;
     }
     _cameraKey.currentState?.open(choice);
+  }
+
+  // Live and replay use the same authorized details lookup even if the user
+  // switches tabs before it completes. Team maps do not require command access.
+  Widget? _cameraAction(VehicleSummary? vehicle, {required bool replay}) {
+    if (vehicle == null ||
+        vehicle.licenseBlocked ||
+        vehicle.serviceBlocked ||
+        vehicle.imei.trim().isEmpty ||
+        (int.tryParse(vehicle.id) ?? 0) <= 0 ||
+        !ref.read(currentLiveMapConfigProvider).socketAuthenticationRequired ||
+        kIsWeb ||
+        !{TargetPlatform.android, TargetPlatform.iOS}
+            .contains(defaultTargetPlatform)) {
+      return null;
+    }
+    final imei = vehicle.imei.trim();
+    final provider = liveMapVehicleDetailsProvider(imei);
+    final lookup = ref.watch(provider);
+    if (lookup.hasError && !lookup.isLoading) {
+      return IconButton(
+        key: const ValueKey('map-retry-details'),
+        tooltip: context.widgetL10n.retry,
+        onPressed: () => ref.invalidate(provider),
+        icon: const Icon(Icons.refresh_rounded),
+      );
+    }
+    final details = lookup.asData?.value;
+    if (details == null) {
+      return const SizedBox.square(
+        key: ValueKey('map-loading-details'),
+        dimension: 48,
+        child: Center(
+            child: SizedBox.square(
+          dimension: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        )),
+      );
+    }
+    if (details.imei.trim() != imei ||
+        (details.vehicleId.isNotEmpty && details.vehicleId != vehicle.id) ||
+        details.cameras.isEmpty) {
+      return null;
+    }
+    return VehicleCameras(
+      vehicleId: vehicle.id,
+      label: _vehicleDisplayName(vehicle),
+      channels: details.cameras,
+      iconOnly: true,
+      replay: replay,
+      onSelected: replay ? _linkRecording : _openLive,
+    );
   }
 
   void _cameraVisibilityChanged(bool open) {
@@ -2225,15 +2333,6 @@ class _LiveMapState extends ConsumerState<_LiveMap>
     final replayActive = _replayOpen && _replayPoints.isNotEmpty;
     // Resolve the video action only for a successfully loaded route.
     final replayVehicle = _replayVehicle;
-    final replayDetails = replayVehicle != null &&
-            !replayVehicle.licenseBlocked &&
-            !replayVehicle.serviceBlocked &&
-            replayVehicle.imei.trim().isNotEmpty
-        ? ref
-            .watch(liveMapVehicleDetailsProvider(replayVehicle.imei.trim()))
-            .asData
-            ?.value
-        : null;
     final replayRoadPolylines =
         replayActive ? _replayRoads : const <Polyline>[];
     final replayVisitedRoadPolylines = replayActive
@@ -2364,15 +2463,11 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                 },
               ),
               children: [
-                TileLayer(
+                OpenVtsTileLayer(
                     key: ValueKey<String>(_selectedMapLayer.id),
+                    showRetry: !_floating,
                     urlTemplate: _selectedMapLayer.url,
-                    subdomains: _selectedMapLayer.subdomains,
-                    userAgentPackageName: 'com.openvts.mobile',
-                    reset: _tileReset.stream,
-                    evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
-                    errorTileCallback: (_, __, ___) => _retryFloatingTiles(),
-                    keepBuffer: 1),
+                    subdomains: _selectedMapLayer.subdomains),
                 if (_visualSettings.route ||
                     _visualSettings.poi ||
                     _visualSettings.geofence)
@@ -2704,20 +2799,9 @@ class _LiveMapState extends ConsumerState<_LiveMap>
               onSkipEnd: () => _seekReplayIndex(_replayPoints.length - 1),
               onSpeedChanged: _setReplaySpeed,
               linked: _linkedVideo,
-              camera: replayVehicle == null ||
-                      replayDetails == null ||
-                      replayDetails.imei.trim() != replayVehicle.imei.trim() ||
-                      replayDetails.cameras.isEmpty ||
-                      replayCurrentPoint?.effectiveTime == null
+              camera: replayCurrentPoint?.effectiveTime == null
                   ? null
-                  : VehicleCameras(
-                      vehicleId: replayVehicle.id,
-                      label: _vehicleDisplayName(replayVehicle),
-                      channels: replayDetails.cameras,
-                      iconOnly: true,
-                      replay: true,
-                      onSelected: _linkRecording,
-                    ),
+                  : _cameraAction(replayVehicle, replay: true),
               onClear: _clearReplay,
             ),
           ),
@@ -2752,20 +2836,21 @@ class _LiveMapState extends ConsumerState<_LiveMap>
                           ? Text(context.mobileText('Loading vehicle…'),
                               maxLines: 1, overflow: TextOverflow.ellipsis)
                           : const SizedBox.shrink(),
-              body: _VehicleBottomDrawer(
-                key:
-                    ValueKey(selected.id.isEmpty ? selected.imei : selected.id),
-                selectedImei: selected.imei.trim(),
-                floating: _floating,
-                vehicle: vehicle,
-                selectionStatus: selectionStatus,
-                onRetry: () => ref
-                    .read(liveMapControllerProvider.notifier)
-                    .retrySelectedVehicle(),
-                onHistoryRequested: _showHistory,
-                onReplayReady: _openReplay,
-                onLive: _openLive,
-              ),
+              camera: _floating ? null : _cameraAction(vehicle, replay: false),
+              body: (camera) => _VehicleBottomDrawer(
+                    key: ValueKey(
+                        selected.id.isEmpty ? selected.imei : selected.id),
+                    selectedImei: selected.imei.trim(),
+                    floating: _floating,
+                    vehicle: vehicle,
+                    selectionStatus: selectionStatus,
+                    onRetry: () => ref
+                        .read(liveMapControllerProvider.notifier)
+                        .retrySelectedVehicle(),
+                    onHistoryRequested: _showHistory,
+                    onReplayReady: _openReplay,
+                    camera: camera,
+                  ),
             ),
     );
     return MapCameraWindows(
@@ -2794,7 +2879,7 @@ class _VehicleBottomDrawer extends StatefulWidget {
     required this.onRetry,
     required this.onHistoryRequested,
     required this.onReplayReady,
-    required this.onLive,
+    required this.camera,
   });
 
   final String selectedImei;
@@ -2804,7 +2889,7 @@ class _VehicleBottomDrawer extends StatefulWidget {
   final VoidCallback onRetry;
   final void Function(VehicleSummary, DateTime) onHistoryRequested;
   final _ReplayReady onReplayReady;
-  final ValueChanged<CameraChoice> onLive;
+  final Widget? camera;
 
   @override
   State<_VehicleBottomDrawer> createState() => _VehicleBottomDrawerState();
@@ -2916,7 +3001,7 @@ class _VehicleBottomDrawerState extends State<_VehicleBottomDrawer>
               children: [
                 _VehicleDetailsTab(
                   vehicle: liveVehicle,
-                  onLive: widget.onLive,
+                  camera: widget.camera,
                   scrollController: _detailsScroll,
                 ),
                 _VehicleLogsTab(
@@ -7134,10 +7219,10 @@ class _VehicleReplaySetupTabState
 
 class _VehicleDetailsTab extends ConsumerWidget {
   const _VehicleDetailsTab(
-      {required this.vehicle, required this.onLive, this.scrollController});
+      {required this.vehicle, required this.camera, this.scrollController});
 
   final VehicleSummary vehicle;
-  final ValueChanged<CameraChoice> onLive;
+  final Widget? camera;
   final ScrollController? scrollController;
 
   @override
@@ -7146,7 +7231,7 @@ class _VehicleDetailsTab extends ConsumerWidget {
     if (imei.isEmpty) {
       return _VehicleDetailsContent(
         vehicle: vehicle,
-        onLive: onLive,
+        camera: camera,
         scrollController: scrollController,
         notice: _VehicleDetailsNotice(
           message: context.mobileText(
@@ -7161,7 +7246,7 @@ class _VehicleDetailsTab extends ConsumerWidget {
 
     return _VehicleDetailsContent(
       vehicle: vehicle,
-      onLive: onLive,
+      camera: camera,
       scrollController: scrollController,
       details: detailsAsync.asData?.value,
       notice: detailsAsync.hasError

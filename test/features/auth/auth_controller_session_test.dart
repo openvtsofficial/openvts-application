@@ -31,6 +31,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late TokenStorage storage;
   late _AuthService service;
+  late _Access access;
   late _Push push;
   late AuthController controller;
   late HomeNavigationCache home;
@@ -42,11 +43,12 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     storage = TokenStorage(const FlutterSecureStorage());
     service = _AuthService();
+    access = _Access();
     push = _Push();
     controller = AuthController(
       authService: service,
       navigationCache: home,
-      accessService: _Access(),
+      accessService: access,
       tokenStorage: storage,
       mobilePushController: push,
       demoModeStore: _DemoStore(),
@@ -55,6 +57,60 @@ void main() {
     );
   });
   tearDown(() => controller.dispose());
+
+  test(
+      'new login shows the home shell while permissions are slow, then recovers without a relaunch',
+      () async {
+    final login = _loginForRole(UserRole.user);
+    final permissions = Completer<CurrentUser>();
+    access.pending = permissions;
+    final signingIn = controller.setSession(login);
+    await service.profileStarted.future;
+    expect(controller.state.isRealSession, isTrue);
+    expect(controller.state.checkingAccess, isTrue);
+    expect(controller.state.hasVerifiedAccess, isFalse);
+    expect(controller.state.previewRoutes, isEmpty);
+    expect(access.reads, 1);
+    permissions.completeError(DioException(
+        requestOptions: RequestOptions(path: '/user/permissions'),
+        type: DioExceptionType.receiveTimeout));
+    await signingIn;
+    expect(controller.state.checkingAccess, isFalse);
+    expect(controller.state.hasVerifiedAccess, isFalse);
+    access.pending = Completer<CurrentUser>();
+    await access.secondRead.future.timeout(const Duration(seconds: 5));
+    expect(controller.state.checkingAccess, isTrue);
+    await controller.refreshAccess();
+    expect(access.reads, 2);
+    access.pending!.complete(login.user.copyWith(
+      access: const MobileAccess(loaded: true, features: {'maps': true}),
+    ));
+    await pumpEventQueue();
+    expect(controller.state.hasVerifiedAccess, isTrue);
+    expect(
+        controller.currentUser!.access
+            .canAccessPath(UserRole.user, RoutePaths.userMap),
+        isTrue);
+    expect(push.authenticated, isTrue);
+    expect(access.reads, 2);
+    await controller.logoutAllRoles(deregisterPush: false);
+  });
+
+  test('manual recovery supersedes backoff and logout cancels a pending retry',
+      () async {
+    service.profileError = TimeoutException('offline');
+    await controller.setSession(_login);
+    service.profileError = null;
+    await controller.refreshAccess();
+    expect(access.reads, 2);
+    expect(controller.state.hasVerifiedAccess, isTrue);
+    service.profileError = TimeoutException('offline');
+    await controller.refreshAccess();
+    await controller.logoutAllRoles(deregisterPush: false);
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
+    expect(access.reads, 3);
+    expect(controller.state.isAuthenticated, isFalse);
+  });
 
   test(
       'slow profile renders only matching local navigation and never grants access',
@@ -355,9 +411,16 @@ class _AuthService extends AuthService {
 
 class _Access extends MobileAccessService {
   _Access() : super(ApiClient(Dio()));
+  Completer<CurrentUser>? pending;
+  final secondRead = Completer<void>();
+  int reads = 0;
   @override
-  Future<CurrentUser> loadAccess(CurrentUser user) async =>
-      user.copyWith(access: const MobileAccess.account());
+  Future<CurrentUser> loadAccess(CurrentUser user) async {
+    reads++;
+    if (reads == 2) secondRead.complete();
+    if (pending != null) return pending!.future;
+    return user.copyWith(access: const MobileAccess.account());
+  }
 }
 
 class _Push extends Fake implements MobilePushController {

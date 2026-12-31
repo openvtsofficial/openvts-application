@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../shared/helpers/mobile_text.dart';
+import '../../../shared/widgets/open_vts_tile_layer.dart';
 import '../models/driver_workspace_models.dart';
 
 /// Road map source matches the existing app. Position comes from vehicle telemetry.
@@ -66,11 +67,10 @@ class DriverRouteMap extends StatelessWidget {
             ),
           ),
           children: [
-            TileLayer(
+            const OpenVtsTileLayer(
                 urlTemplate:
                     'https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
-                subdomains: const ['mt0', 'mt1', 'mt2', 'mt3'],
-                userAgentPackageName: 'com.openvts.mobile'),
+                subdomains: ['mt0', 'mt1', 'mt2', 'mt3']),
             // Without routed geometry show stops only, not a misleading straight route.
             if (route.length > 1)
               PolylineLayer(

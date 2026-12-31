@@ -9,6 +9,7 @@ import '../../../core/access/mobile_access.dart';
 import '../../../core/access/mobile_access_service.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/api/auth_api_error.dart';
+import '../../../core/api/transient_failure.dart';
 import '../../../core/demo/demo_mode_store.dart';
 import '../../../core/demo/demo_session.dart';
 import '../../../core/demo/demo_session_service.dart';
@@ -68,10 +69,6 @@ class AuthController extends StateNotifier<AuthState>
     _removeSessionListener = _tokenStorage.listenToSession(
       _handleStoredSessionChanged,
     );
-    _accessTimer = Timer.periodic(
-      const Duration(seconds: 60),
-      (_) => refreshAccess(),
-    );
   }
   final AuthService _authService;
   final HomeNavigationCache? _navigationCache;
@@ -83,14 +80,40 @@ class AuthController extends StateNotifier<AuthState>
   final AppLocalizationPreferencesController _appPreferencesCtrl;
   Timer? _accessTimer;
   void Function()? _removeSessionListener;
-  bool _refreshingAccess = false;
+  int? _refreshingGeneration;
+  int _retryIndex = 0;
+  bool _backgrounded = false;
   bool _reconcilingStoredSession = false;
   int _generation = 0;
   bool _valid(int generation) => mounted && generation == _generation;
   CurrentUser? get currentUser => state.user;
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _backgrounded = state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached;
     if (state == AppLifecycleState.resumed) refreshAccess();
+  }
+
+  // Keep one timer per session, including after an unsuccessful cold start.
+  // A foreground verification or a manual retry supersedes the pending timer.
+  void _scheduleAccessCheck({bool recovering = false}) {
+    _accessTimer?.cancel();
+    if (_accessService == null || _backgrounded) return;
+    const delays = [2, 5, 12, 30];
+    final seconds =
+        recovering && _retryIndex < delays.length ? delays[_retryIndex++] : 60;
+    final generation = _generation;
+    _accessTimer = Timer(Duration(seconds: seconds), () {
+      if (_valid(generation) && !_backgrounded) unawaited(refreshAccess());
+    });
+  }
+
+  void _accessUnavailable(CurrentUser user, Object error) {
+    _setAuthenticated(user.copyWith(access: const MobileAccess.unavailable()));
+    if (state.isRealSession) {
+      _scheduleAccessCheck(recovering: isTransientFailure(error));
+    }
   }
 
   @override
@@ -120,14 +143,24 @@ class AuthController extends StateNotifier<AuthState>
         user == null ||
         _accessService == null ||
         state.checkingAccess ||
-        _refreshingAccess) {
+        _refreshingGeneration == _generation ||
+        _backgrounded) {
       return;
     }
     final generation = _generation;
-    _refreshingAccess = true;
+    _refreshingGeneration = generation;
+    _accessTimer?.cancel();
+    if (!user.accessLoaded) _setAuthenticated(user, checkingAccess: true);
     try {
       final updated = await _verify(user);
-      if (_valid(generation)) _setAuthenticated(updated);
+      if (_valid(generation)) {
+        _setAuthenticated(updated);
+        if (!user.accessLoaded && state.hasVerifiedAccess) {
+          _mobilePushController.updateAuthenticationState(
+            isAuthenticated: updated.role != UserRole.driver,
+          );
+        }
+      }
     } catch (error) {
       if (!_valid(generation)) return;
       if (AuthApiError.isSessionInvalidated(error)) {
@@ -147,12 +180,10 @@ class AuthController extends StateNotifier<AuthState>
       } else {
         // Authentication survives transport outages. Permission data must still
         // fail closed until the next foreground/periodic verification succeeds.
-        _setAuthenticated(
-          user.copyWith(access: const MobileAccess.unavailable()),
-        );
+        _accessUnavailable(user, error);
       }
     } finally {
-      _refreshingAccess = false;
+      if (_refreshingGeneration == generation) _refreshingGeneration = null;
     }
   }
 
@@ -160,7 +191,7 @@ class AuthController extends StateNotifier<AuthState>
     final generation = ++_generation;
     state = const AuthState.loading();
     try {
-      await _restore(generation, preview: true);
+      await _restore(generation);
     } catch (error) {
       // A locked or unavailable keystore must not hold the splash forever.
       // Keep the saved session intact for the next launch.
@@ -345,7 +376,7 @@ class AuthController extends StateNotifier<AuthState>
     );
   }
 
-  Future<void> _restore(int generation, {bool preview = false}) async {
+  Future<void> _restore(int generation) async {
     if (!_valid(generation)) return;
     final demo = _demoModeStore.cachedSession;
     if (_demoModeStore.isEnabled && demo != null) {
@@ -359,11 +390,13 @@ class AuthController extends StateNotifier<AuthState>
       _setUnauthenticated();
       return;
     }
-    if (preview) {
-      _setAuthenticated(
-          session.user.copyWith(access: const MobileAccess.unavailable()),
-          checkingAccess: true);
-    }
+    // Both a new login and a restored session can show the account shell
+    // immediately. The cached tile list is presentation only.
+    _accessTimer?.cancel();
+    _retryIndex = 0;
+    _setAuthenticated(
+        session.user.copyWith(access: const MobileAccess.unavailable()),
+        checkingAccess: true);
     try {
       final user = await _verify(session.user);
       if (!_valid(generation)) return;
@@ -390,9 +423,7 @@ class AuthController extends StateNotifier<AuthState>
       } else {
         // A server timeout or a temporary permission error must not send a
         // returning mobile user to Login. Cached authorization is not trusted.
-        _setAuthenticated(
-          session.user.copyWith(access: const MobileAccess.unavailable()),
-        );
+        _accessUnavailable(session.user, error);
         _mobilePushController.updateAuthenticationState(isAuthenticated: false);
         _appPreferencesCtrl.rehydrate();
       }
@@ -575,6 +606,7 @@ class AuthController extends StateNotifier<AuthState>
   }
 
   void _setDemoSession(DemoSession session) {
+    _accessTimer?.cancel();
     state = AuthState.authenticated(
       CurrentUser(
         id: session.user.id,
@@ -600,7 +632,11 @@ class AuthController extends StateNotifier<AuthState>
       return;
     }
     _tokenStorage.publishVerifiedUser(user);
-    if (user.accessLoaded) unawaited(_navigationCache?.remember(user));
+    if (user.accessLoaded) {
+      unawaited(_navigationCache?.remember(user));
+      _retryIndex = 0;
+      _scheduleAccessCheck();
+    }
     state = AuthState.authenticated(user,
         checkingAccess: checkingAccess,
         previewRoutes: user.accessLoaded
@@ -610,6 +646,7 @@ class AuthController extends StateNotifier<AuthState>
 
   void _setUnauthenticated({String? errorMessage}) {
     if (!mounted) return;
+    _accessTimer?.cancel();
     _tokenStorage.publishVerifiedUser(null);
     state = AuthState.unauthenticated(errorMessage: errorMessage);
     _mobilePushController.updateAuthenticationState(isAuthenticated: false);

@@ -1162,6 +1162,27 @@ void main() {
   );
 
   _testMapWidgets(
+    'a timed out first vehicle read recovers on the next active check',
+    (tester) async {
+      final h = _Harness(LiveMapRoleConfig.user(),
+          target: const LiveMapVehicleTarget(vehicleId: '1'));
+      final pending = h.service.pending = Completer<LiveMapTelemetry>();
+      h.initialize();
+      pending.completeError(TimeoutException('timed out'));
+      await _flush(tester);
+      expect(h.controller.state.errorMessage, isNotNull);
+      expect(h.service.calls, 1);
+      h.service.pending = null;
+      h.clock = h.clock.add(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 5));
+      await _flush(tester);
+      expect(h.service.calls, 2);
+      expect(h.controller.state.telemetry.vehicles.single.id, '1');
+      expect(h.controller.state.errorMessage, isNull);
+    },
+  );
+
+  _testMapWidgets(
     'failed selected baseline stays a network error until a successful retry',
     (tester) async {
       final h = _Harness(

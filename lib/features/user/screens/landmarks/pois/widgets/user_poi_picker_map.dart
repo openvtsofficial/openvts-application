@@ -14,6 +14,7 @@ import '../../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../../shared/helpers/toast_helper.dart';
 import '../../../../../../shared/widgets/open_vts_button.dart';
 import '../../../../../../shared/widgets/open_vts_map_layer_selector.dart';
+import '../../../../../../shared/widgets/open_vts_tile_layer.dart';
 import '../../../../models/user_landmark_model.dart';
 
 const LatLng _kPoiFallbackCenter = LatLng(20.5937, 78.9629);
@@ -290,11 +291,10 @@ class _UserPoiPickerMapState extends State<UserPoiPickerMap> {
                       onTap: (_, latlng) => _setPoint(latlng),
                     ),
                     children: [
-                      TileLayer(
+                      OpenVtsTileLayer(
                           key: ValueKey<String>(_selectedLayerId),
                           urlTemplate: _getSelectedLayer().url,
-                          subdomains: _getSelectedLayer().subdomains,
-                          userAgentPackageName: 'com.openvts.mobile'),
+                          subdomains: _getSelectedLayer().subdomains),
                       if (_point != null && _tolerance > 0)
                         CircleLayer(
                           circles: [

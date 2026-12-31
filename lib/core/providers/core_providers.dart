@@ -75,7 +75,7 @@ final dioProvider = Provider<Dio>((ref) {
   dio.interceptors.add(
     RefreshTokenInterceptor(dio: dio, tokenStorage: tokenStorage),
   );
-  dio.interceptors.add(ApiErrorInterceptor());
+  dio.interceptors.add(ApiErrorInterceptor(dio, tokenStorage));
   dio.interceptors.add(SafeLoggingInterceptor());
   ref.onDispose(() => dio.close(force: true));
 

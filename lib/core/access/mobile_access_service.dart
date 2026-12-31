@@ -3,6 +3,7 @@ import '../../shared/models/user_role.dart';
 import '../api/api_client.dart';
 import '../api/api_endpoints.dart';
 import '../api/api_exception.dart';
+import '../api/api_options.dart';
 import 'mobile_access.dart';
 
 class MobileAccessService {
@@ -17,6 +18,7 @@ class MobileAccessService {
         user.role == UserRole.team
             ? ApiEndpoints.teamBootstrap
             : ApiEndpoints.userPermissions,
+        options: sessionOptions(),
         parser: (value) {
           if (value is! Map) {
             throw const FormatException('Permissions response is unavailable');

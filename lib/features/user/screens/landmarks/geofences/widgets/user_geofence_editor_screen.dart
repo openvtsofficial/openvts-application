@@ -16,6 +16,7 @@ import '../../../../../../core/theme/open_vts_typography.dart';
 import '../../../../../../shared/helpers/mobile_text.dart';
 import '../../../../../../shared/helpers/toast_helper.dart';
 import '../../../../../../shared/widgets/open_vts_map_layer_selector.dart';
+import '../../../../../../shared/widgets/open_vts_tile_layer.dart';
 
 import '../../../../controllers/user_landmark_geometry_editor_controller.dart';
 import '../../../../controllers/user_providers.dart';
@@ -612,11 +613,10 @@ class _UserGeofenceEditorScreenState
   ) {
     final selectedLayer = _getSelectedLayer();
     final layers = <Widget>[
-      TileLayer(
+      OpenVtsTileLayer(
           key: ValueKey<String>(_selectedLayerId),
           urlTemplate: selectedLayer.url,
-          subdomains: selectedLayer.subdomains,
-          userAgentPackageName: 'com.openvts.mobile'),
+          subdomains: selectedLayer.subdomains),
     ];
 
     switch (state.editorMode) {

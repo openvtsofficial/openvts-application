@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../../../core/theme/open_vts_map_colors.dart';
 import '../../../../../core/theme/open_vts_radius.dart';
 import '../../../../../core/theme/open_vts_typography.dart';
+import '../../../../../shared/widgets/open_vts_tile_layer.dart';
 import '../../../models/user_landmark_model.dart';
 
 /// Tile configuration matching the OpenVTS live map default (Google Road).
@@ -199,10 +200,8 @@ class _UserLandmarkMapViewState extends State<UserLandmarkMapView> {
         widget.initialCenter ?? _firstPoint() ?? _kLandmarkFallbackCenter;
 
     final layers = <Widget>[
-      TileLayer(
-          urlTemplate: _kLandmarkTileUrl,
-          subdomains: _kLandmarkTileSubdomains,
-          userAgentPackageName: 'com.openvts.mobile'),
+      const OpenVtsTileLayer(
+          urlTemplate: _kLandmarkTileUrl, subdomains: _kLandmarkTileSubdomains),
       // Routes drawn first so geofences/POIs sit on top.
       if (widget.routes.isNotEmpty)
         PolylineLayer(

@@ -15,6 +15,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:open_vts/core/access/mobile_access.dart';
 import 'package:open_vts/core/api/api_client.dart';
+import 'package:open_vts/core/api/interceptors/role_api_interceptor.dart';
 import 'package:open_vts/core/providers/core_providers.dart';
 import 'package:open_vts/core/router/route_paths.dart';
 import 'package:open_vts/core/socket/socket_service.dart';
@@ -52,6 +53,115 @@ import 'fleet_wire_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final (role, config, prefix) in [
+    (UserRole.superadmin, LiveMapRoleConfig.superadmin(), 'superadmin'),
+    (UserRole.admin, LiveMapRoleConfig.admin(), 'admin'),
+    (UserRole.team, LiveMapRoleConfig.admin(), 'team/map'),
+    (UserRole.user, LiveMapRoleConfig.user(), 'user'),
+    (UserRole.subuser, LiveMapRoleConfig.user(), 'user'),
+  ]) {
+    _testMap('${role.name}: slow dashcam metadata is shared by live and replay',
+        (tester, harness) async {
+      harness.useRealVehicleService = true;
+      harness.sessionRole = role;
+      FlutterSecureStorage.setMockInitialValues({});
+      final storage = TokenStorage(const FlutterSecureStorage());
+      await storage.saveSessionForRole(
+          role: role,
+          accessToken: 'test',
+          refreshToken: 'test',
+          currentUserJson: jsonEncode(CurrentUser(
+                  id: 'operator', role: role, name: 'Operator', email: '')
+              .toJson()));
+      final pending = Completer<void>();
+      final paths = <String>[];
+      harness.dio.interceptors.insertAll(0, [
+        RoleApiInterceptor(storage),
+        InterceptorsWrapper(onRequest: (request, handler) async {
+          final path = request.uri.path;
+          if (!path.endsWith('/details') && !path.endsWith('/replay')) {
+            return handler.next(request);
+          }
+          paths.add(path);
+          final details = path.endsWith('/details');
+          if (details) await pending.future;
+          handler.resolve(Response(
+            requestOptions: request,
+            statusCode: 200,
+            data: {
+              'action': true,
+              'data': details
+                  ? {
+                      'vehicle': {
+                        'id': 2,
+                        'imei': 'imei-2',
+                        'vehicleMeta': {
+                          'videoDashcam': {
+                            'useVehicleImei': false,
+                            'terminalImei': '013800138000',
+                            'channels': [
+                              {'channel': 1, 'name': 'Front camera'},
+                              {'channel': 2, 'name': 'Rear camera'}
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  : {
+                      'imei': 'imei-2',
+                      ...request.queryParameters,
+                      'points': _pathPoints(harness.clock),
+                    }
+            },
+          ));
+        }),
+      ]);
+      tester.view.physicalSize = const Size(360, 600);
+      await tester.pumpWidget(harness.app(LiveMapScreen(
+        config: config,
+        vehicleTarget:
+            const LiveMapVehicleTarget(vehicleId: '2', imei: 'imei-2'),
+      )));
+      await _flush(tester);
+      await tester.tap(find.byKey(_markers(tester).single.key!));
+      await _drawerAnimation(tester);
+      await _flush(tester);
+      expect(find.byKey(const ValueKey('map-loading-details')), findsOneWidget);
+      expect(_markers(tester), hasLength(1));
+      pending.complete();
+      await _flush(tester);
+      final liveCamera = find.byKey(const ValueKey('map-dashcam'));
+      expect(liveCamera.hitTestable(), findsOneWidget);
+      await tester.tap(liveCamera);
+      await _drawerAnimation(tester);
+      expect(find.text('Rear camera'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await _drawerAnimation(tester);
+      await tester.tap(find.byKey(const ValueKey('map-drag-handle')));
+      await _drawerAnimation(tester);
+      await tester.tap(find.text('Replay'));
+      await _drawerAnimation(tester);
+      await _flush(tester);
+      await tester.tap(find.text('Today').hitTestable());
+      await _flush(tester);
+      await _flush(tester);
+      expect(find.byKey(const ValueKey('map-dashcam-replay')).hitTestable(),
+          findsOneWidget);
+      expect(paths, [
+        '/api/$prefix/vehicles/by-imei/imei-2/details',
+        '/api/$prefix/vehicles/by-imei/imei-2/replay',
+      ]);
+      expect(
+          harness.requests.any((r) => r.uri.path.contains('/video/')), isFalse);
+      expect(tester.takeException(), isNull);
+    },
+        config: config,
+        variant: const TargetPlatformVariant({
+          TargetPlatform.android,
+          TargetPlatform.iOS,
+        }));
+  }
 
   for (final config in [
     LiveMapRoleConfig.superadmin(),
@@ -2308,6 +2418,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  _testMap('an access timeout offers access retry without polling a new fleet',
+      (tester, harness) async {
+    final socket = await openFleetDrawer(tester, harness);
+    final auth =
+        ProviderScope.containerOf(tester.element(find.byType(LiveMapScreen)))
+            .read(authControllerProvider.notifier) as _Auth;
+    final user = auth.state.user!;
+    final connections = harness.socket.maps.length;
+    auth.publish(user.copyWith(access: const MobileAccess.unavailable()));
+    await _flush(tester);
+    expect(socket.disconnected, isTrue);
+    expect(find.byType(FlutterMap), findsNothing);
+    expect(find.text('Live tracking reconnecting…'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await _flush(tester);
+    expect(auth.refreshes, 1);
+    expect(harness.socket.maps.length, connections);
+    auth.publish(user);
+    await _flush(tester);
+    expect(harness.socket.maps.length, connections + 1);
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(find.text('Live tracking reconnecting…'), findsNothing);
+  });
+
   _testMap(
       'floating map clears data during an access timeout and revalidates the same selection',
       (tester, harness) async {
@@ -2926,6 +3060,49 @@ void main() {
     await _flush(tester);
     await tester.tap(find.byKey(_markers(tester).single.key!));
     await _flush(tester);
+  }
+
+  for (final vehicleId in [2, 7]) {
+    _testMap(
+        'Retry camera details keeps the marker and checks vehicle id $vehicleId',
+        (tester, harness) async {
+      harness.useRealVehicleService = true;
+      var calls = 0;
+      harness.dio.interceptors.insert(0, InterceptorsWrapper(onRequest: (r, h) {
+        if (!r.path.endsWith('/details')) return h.next(r);
+        if (++calls == 1) {
+          return h.reject(DioException(
+              requestOptions: r, type: DioExceptionType.receiveTimeout));
+        }
+        h.resolve(Response(requestOptions: r, statusCode: 200, data: {
+          'action': true,
+          'data': {
+            'id': vehicleId,
+            'imei': 'imei-2',
+            'vehicleMeta': {
+              'videoDashcam': {
+                'useVehicleImei': false,
+                'terminalImei': '013800138000',
+                'channels': [
+                  {'channel': 1, 'name': 'Front camera'}
+                ]
+              }
+            }
+          }
+        }));
+      }));
+      await showVehicleCameras(tester, harness);
+      final marker = _markers(tester).single;
+      final retry = find.byKey(const ValueKey('map-retry-details'));
+      await tester.tap(retry);
+      await _flush(tester);
+      expect(calls, 2);
+      expect(_markers(tester).single.key, marker.key);
+      expect(retry, findsNothing);
+      expect(find.byKey(const ValueKey('map-dashcam')),
+          vehicleId == 2 ? findsOneWidget : findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   _testMap(
@@ -3741,7 +3918,9 @@ void _expectListFocus(WidgetTester tester, LatLng point) {
 
 void _testMap(
     String description, Future<void> Function(WidgetTester, _Harness) body,
-    {LiveMapRoleConfig? config, bool showGeofence = false}) {
+    {LiveMapRoleConfig? config,
+    bool showGeofence = false,
+    TestVariant<Object?> variant = const DefaultTestVariant()}) {
   testWidgets(description, (tester) async {
     await HttpOverrides.runZoned(() async {
       dotenv.testLoad(fileInput: 'USE_MOCK_DATA=false');
@@ -3770,7 +3949,7 @@ void _testMap(
         harness.dio.close(force: true);
       }
     }, createHttpClient: (_) => _TileHttpClient());
-  });
+  }, variant: variant);
 }
 
 Future<void> _flush(WidgetTester tester) async {
@@ -3975,12 +4154,14 @@ class _Harness {
   late final _Events events;
   final socket = _Sockets();
   bool useRealVehicleService = false;
+  UserRole? sessionRole;
   double textScale = 1;
   List<Override> get overrides => [
         if (delayedGeofences != null)
           liveMapGeofencesProvider
               .overrideWith((ref) => delayedGeofences!.future),
-        authControllerProvider.overrideWith((ref) => _Auth(config)),
+        authControllerProvider
+            .overrideWith((ref) => _Auth(config, sessionRole)),
         localCacheProvider.overrideWithValue(cache),
         if (!useRealVehicleService)
           liveMapVehicleServiceProvider.overrideWithValue(service),
@@ -4017,18 +4198,29 @@ class _Harness {
 
 class _Auth extends StateNotifier<AuthState> implements AuthController {
   void publish(CurrentUser user) => state = AuthState.authenticated(user);
-  _Auth(LiveMapRoleConfig config)
+  int refreshes = 0;
+  @override
+  Future<void> refreshAccess() async {
+    refreshes++;
+  }
+  _Auth(LiveMapRoleConfig config, [UserRole? sessionRole])
       : super(AuthState.authenticated(CurrentUser(
           id: 'operator',
           name: 'Operator',
           email: '',
-          role: switch (config.role) {
-            LiveMapRole.superadmin => UserRole.superadmin,
-            LiveMapRole.admin => UserRole.admin,
-            _ => UserRole.user,
-          },
-          access: const MobileAccess(
-              loaded: true, features: {'maps': true, 'vehicles': true}),
+          role: sessionRole ??
+              switch (config.role) {
+                LiveMapRole.superadmin => UserRole.superadmin,
+                LiveMapRole.admin => UserRole.admin,
+                _ => UserRole.user,
+              },
+          access: sessionRole == UserRole.team
+              ? MobileAccess.team({
+                  'navigation': ['maps'],
+                  'grants': {'vehicles.telemetry.view': 'ASSIGNED'}
+                })
+              : const MobileAccess(
+                  loaded: true, features: {'maps': true, 'vehicles': true}),
         )));
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

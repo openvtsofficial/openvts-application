@@ -10,6 +10,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../../../core/access/workspace_scope_provider.dart';
+import '../../../core/api/transient_failure.dart';
 import '../../../core/errors/error_mapper.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/date_time_formatter.dart';
@@ -381,9 +382,7 @@ class CameraWindowState extends ConsumerState<CameraWindow>
       return;
     }
     final retryable = error == null ||
-        code == '502' ||
-        code == '503' ||
-        code == '504' ||
+        isTransientFailure(error) ||
         widget.service.stillClosing(error);
     final limit = noFrames && _lastFrame == null ? 1 : 2;
     if (retryable && _retries < limit && (_session != null || error != null)) {

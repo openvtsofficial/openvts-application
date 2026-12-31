@@ -1,6 +1,10 @@
 part of '../live_map_screen.dart';
 
-typedef _VehiclePanel = ({Widget title, Widget body});
+typedef _VehiclePanel = ({
+  Widget title,
+  Widget? camera,
+  Widget Function(Widget? camera) body,
+});
 
 /// Notify the map controls only when the drawer crosses its default size.
 class _VehicleDrawerLayout extends InheritedWidget {
@@ -160,36 +164,37 @@ class _VehicleSplitViewState extends State<_VehicleSplitView>
   }) {
     final scheme = Theme.of(context).colorScheme;
     final labels = MaterialLocalizations.of(context);
-    final header = GestureDetector(
-      key: const ValueKey('vehicle-split-handle'),
-      behavior: HitTestBehavior.opaque,
-      dragStartBehavior: DragStartBehavior.down,
-      onVerticalDragStart: (_) => _extent.stop(),
-      onVerticalDragUpdate: resize,
-      child: Row(children: [
-        Semantics(
-          button: true,
-          expanded: expanded,
-          label: expanded
-              ? labels.expandedIconTapHint
-              : labels.collapsedIconTapHint,
-          child: GestureDetector(
-            key: const ValueKey('map-drag-handle'),
-            behavior: HitTestBehavior.opaque,
-            onTap: toggle,
-            child: const _MapDragHandle(),
-          ),
-        ),
-        Expanded(
-            child: GestureDetector(
-          onTap: toggle,
+    Widget header(Widget? camera) => GestureDetector(
+          key: const ValueKey('vehicle-split-handle'),
           behavior: HitTestBehavior.opaque,
-          child: panel.title,
-        )),
-        _MapDrawerCloseButton(
-            onPressed: widget.onClose, icon: Icons.close_rounded),
-      ]),
-    );
+          dragStartBehavior: DragStartBehavior.down,
+          onVerticalDragStart: (_) => _extent.stop(),
+          onVerticalDragUpdate: resize,
+          child: Row(children: [
+            Semantics(
+              button: true,
+              expanded: expanded,
+              label: expanded
+                  ? labels.expandedIconTapHint
+                  : labels.collapsedIconTapHint,
+              child: GestureDetector(
+                key: const ValueKey('map-drag-handle'),
+                behavior: HitTestBehavior.opaque,
+                onTap: toggle,
+                child: const _MapDragHandle(),
+              ),
+            ),
+            Expanded(
+                child: GestureDetector(
+              onTap: toggle,
+              behavior: HitTestBehavior.opaque,
+              child: panel.title,
+            )),
+            if (camera != null) camera,
+            _MapDrawerCloseButton(
+                onPressed: widget.onClose, icon: Icons.close_rounded),
+          ]),
+        );
     return Material(
       color: scheme.surface,
       shape: Border(top: BorderSide(color: scheme.outlineVariant)),
@@ -201,14 +206,17 @@ class _VehicleSplitViewState extends State<_VehicleSplitView>
           final minHeight = 112.0 +
               math.max(0.0, MediaQuery.textScalerOf(context).scale(32) - 32);
           final contentHeight = math.max(bounds.maxHeight, minHeight);
+          // Short displays can clip the footer below the title and tabs.
+          // Keep the camera reachable without requiring a drawer resize.
+          final compact = bounds.maxHeight < minHeight + 48;
           return ClipRect(
             child: OverflowBox(
               alignment: Alignment.topCenter,
               minHeight: contentHeight,
               maxHeight: contentHeight,
               child: Column(children: [
-                header,
-                Expanded(child: panel.body),
+                header(compact ? panel.camera : null),
+                Expanded(child: panel.body(compact ? null : panel.camera)),
               ]),
             ),
           );

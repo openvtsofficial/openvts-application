@@ -59,6 +59,8 @@ Future<void> _pumpRoleHome(
   int notificationBadgeCount = 7,
   double textScale = 1,
   bool accessAvailable = true,
+  bool checkingAccess = false,
+  Future<void> Function()? onRefresh,
   bool notificationsAllowed = true,
 }) async {
   tester.view.devicePixelRatio = 1.0;
@@ -80,6 +82,8 @@ Future<void> _pumpRoleHome(
             onToggleTheme: () {},
             onNotificationsPressed: notificationsAllowed ? () {} : null,
             accessAvailable: accessAvailable,
+            checkingAccess: checkingAccess,
+            onRefresh: onRefresh,
             onProfilePressed: () {},
           );
         },
@@ -114,7 +118,11 @@ Future<void> _pumpRoleHome(
       routerConfig: router,
     ),
   );
-  await tester.pumpAndSettle();
+  if (checkingAccess) {
+    await tester.pump();
+  } else {
+    await tester.pumpAndSettle();
+  }
 }
 
 void _expectGridColumns(WidgetTester tester, int columnCount) {
@@ -311,11 +319,15 @@ void main() {
     testWidgets('unavailable access explains how to retry an empty workspace', (
       tester,
     ) async {
+      var retried = false;
       await _pumpRoleHome(
         tester,
         width: 390,
         items: [],
         accessAvailable: false,
+        onRefresh: () async {
+          retried = true;
+        },
       );
       expect(
         find.text(
@@ -324,6 +336,23 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Dashboard'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('home-retry-access')));
+      expect(retried, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a first login has progress without unauthorized shortcuts',
+        (tester) async {
+      await _pumpRoleHome(tester,
+          width: 320,
+          height: 568,
+          accessAvailable: false,
+          checkingAccess: true,
+          items: []);
+      expect(find.byKey(const ValueKey('home-pending-navigation')),
+          findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text('Vehicles'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

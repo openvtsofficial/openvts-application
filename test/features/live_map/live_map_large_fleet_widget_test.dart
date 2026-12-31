@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:open_vts/core/access/mobile_access.dart';
 import 'package:open_vts/core/api/api_client.dart';
 import 'package:open_vts/core/providers/core_providers.dart';
 import 'package:open_vts/core/socket/socket_service.dart';
@@ -345,6 +346,9 @@ class _Auth extends StateNotifier<AuthState> implements AuthController {
           id: 'large-fleet-test',
           name: 'Fleet operator',
           email: '',
+          access: config.role == LiveMapRole.user
+              ? const MobileAccess(loaded: true, features: {'maps': true})
+              : const MobileAccess.account(),
           role: switch (config.role) {
             LiveMapRole.superadmin => UserRole.superadmin,
             LiveMapRole.admin => UserRole.admin,

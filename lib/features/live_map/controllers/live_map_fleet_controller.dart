@@ -164,6 +164,7 @@ class LiveMapFleetController extends LiveMapController {
       });
       connection.onDisconnect((_) {
         if (!current()) return;
+        _handshakeTimer?.cancel();
         _cancelRequests();
         _clearLive();
         // Socket.IO reconnects transport failures. Server disconnects require
@@ -177,7 +178,6 @@ class LiveMapFleetController extends LiveMapController {
         }
       });
       listen('map:open', (data) {
-        _handshakeTimer?.cancel();
         final previousScope = _store.scopeRevision;
         if (!_store.open(data)) {
           _protocolFailure();
@@ -197,6 +197,7 @@ class LiveMapFleetController extends LiveMapController {
           if (_directoryVisible) unawaited(refreshDirectory());
         }
         _lastMessageAt = _now();
+        _watchFirstScene();
         _lastReconcileAt = null;
         _interestRevision = 0;
         _queryFromInterest = 1;
@@ -215,6 +216,7 @@ class LiveMapFleetController extends LiveMapController {
       listen('map:scene-end', (data) {
         final accepted = _store.finish(data);
         if (accepted) {
+          _handshakeTimer?.cancel();
           _retryAttempts = 0;
           _retryTimer?.cancel();
         }
@@ -273,7 +275,11 @@ class LiveMapFleetController extends LiveMapController {
           _scheduleRetry();
         }
       });
-      if (connection.isConnected) _open();
+      if (connection.isConnected) {
+        _open();
+      } else {
+        _watchFirstScene();
+      }
     } catch (_) {
       if (mounted && _active && generation == _generation) {
         _setError('Unable to connect live tracking. Retry.');
@@ -292,8 +298,16 @@ class LiveMapFleetController extends LiveMapController {
       'protocolVersion': 2,
       'capabilities': {'snapshotChunks': true}
     });
-    _handshakeTimer = Timer(const Duration(seconds: 10), () {
-      if (mounted && _active && !_store.isOpen) {
+    _watchFirstScene();
+  }
+
+  // A connected socket or a summary alone does not produce a usable map.
+  // Allow slow, advancing snapshots to finish, but recover if only heartbeats
+  // arrive or the initial connection never reaches the map namespace.
+  void _watchFirstScene() {
+    _handshakeTimer?.cancel();
+    _handshakeTimer = Timer(const Duration(seconds: 15), () {
+      if (mounted && _active && !_terminal && _store.sceneRevision == 0) {
         _setError('Live tracking timed out. Retry.');
         _scheduleRetry();
       }
@@ -304,6 +318,7 @@ class LiveMapFleetController extends LiveMapController {
       {bool chunk = false, bool publish = true}) {
     if (accepted) {
       _lastMessageAt = _now();
+      if (chunk && _store.sceneRevision == 0) _watchFirstScene();
       if (chunk || publish) _ack(data, chunk: chunk);
       if (publish) _schedulePublish();
     } else {
@@ -394,6 +409,7 @@ class LiveMapFleetController extends LiveMapController {
     _retryAttempts = 0;
     _cancelRequests();
     _stopConnection();
+    state = state.copyWith(isInitialLoading: true, errorMessage: null);
     _clearLive();
     await _start();
   }
@@ -1021,7 +1037,7 @@ class LiveMapFleetController extends LiveMapController {
           stopCount: count('stop'),
           inactiveCount: count('inactive'),
           vehicles: vehicles.values.toList(growable: false)),
-      isInitialLoading: !_store.isOpen && state.isInitialLoading,
+      isInitialLoading: _store.sceneRevision == 0 && state.isInitialLoading,
       isTelemetryConnected: _active &&
           !_store.needsReconcile &&
           _store.sceneRevision > 0 &&

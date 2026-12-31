@@ -2999,10 +2999,21 @@ class SuperadminVehicleService {
 
     final record = _asMap(source['vehicle']);
     final cameraRecord = record.isEmpty ? source : record;
+    final meta = cameraRecord['vehicleMeta'];
+    final cameras =
+        VehicleCamera.parse(meta, cameraRecord['imei']?.toString() ?? '');
+    if (kDebugMode) {
+      // Never log the vehicle, IMEI, terminal identifiers or channel names.
+      final config = meta is Map ? meta['videoDashcam'] : null;
+      debugPrint('[dashcam] details metadata=${meta is Map} '
+          'configured=${config != null} channels=${cameras.length}');
+    }
     return SuperadminVehicleDetails(
+      vehicleId: (cameraRecord['vehicleId'] ?? cameraRecord['id'] ?? '')
+          .toString()
+          .trim(),
       motionSnapshot: _parseMapMotionSnapshot(source),
-      cameras: VehicleCamera.parse(
-          cameraRecord['vehicleMeta'], cameraRecord['imei']?.toString() ?? ''),
+      cameras: cameras,
       imei: _firstStringInMaps(candidateMaps, const [
             'imei',
             'deviceImei',
@@ -3759,6 +3770,7 @@ class SuperadminMapTelemetry {
 
 class SuperadminVehicleDetails {
   const SuperadminVehicleDetails({
+    this.vehicleId = '',
     required this.imei,
     required this.name,
     required this.plateNumber,
@@ -3775,7 +3787,8 @@ class SuperadminVehicleDetails {
   });
 
   const SuperadminVehicleDetails.empty({this.imei = ''})
-      : name = '',
+      : vehicleId = '',
+        name = '',
         plateNumber = '',
         status = '',
         speed = null,
@@ -3788,6 +3801,7 @@ class SuperadminVehicleDetails {
         motionSnapshot = null,
         deviceTypeId = null;
 
+  final String vehicleId;
   final String imei;
   final String name;
   final String plateNumber;

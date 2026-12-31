@@ -82,13 +82,11 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Open VTS uses the camera to take photos for your profile picture.</string>
+	<string>Open VTS uses the camera to scan server QR codes and take profile photos.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Open VTS uses your microphone when you turn on talk in a live dashcam window.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>This app requires access to the photo library to upload profile pictures and vehicle documentation.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Scan a server QR code to configure the API URL for login.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

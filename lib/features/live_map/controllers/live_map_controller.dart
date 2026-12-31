@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/transient_failure.dart';
 import '../../../core/socket/socket_service.dart';
 import '../../../core/utils/telemetry_timestamp.dart';
 import '../../../shared/models/vehicle_summary.dart';
@@ -70,6 +71,7 @@ class LiveMapController extends StateNotifier<LiveMapState>
   CancelToken? _targetMetricsToken;
   DateTime? _lastTargetMetricsAttempt;
   DateTime? _lastBaselineAttempt;
+  int _startupFailures = 0;
   String? _lastBaselineAttemptDay;
   DateTime? _lastTelemetryPacket;
   bool _initialized = false;
@@ -232,9 +234,11 @@ class LiveMapController extends StateNotifier<LiveMapState>
     final now = _now();
     final silent = _lastTelemetryPacket == null ||
         now.difference(_lastTelemetryPacket!) >= const Duration(seconds: 30);
-    final interval = state.isTelemetryConnected && !silent
-        ? const Duration(seconds: 60)
-        : const Duration(seconds: 30);
+    final interval = switch (_startupFailures) {
+      1 => const Duration(seconds: 5),
+      2 => const Duration(seconds: 10),
+      _ => Duration(seconds: state.isTelemetryConnected && !silent ? 60 : 30),
+    };
     if (_lastBaselineAttempt == null ||
         _lastBaselineAttemptDay != _localDayKey(now) ||
         now.difference(_lastBaselineAttempt!) >= interval) {
@@ -291,6 +295,7 @@ class LiveMapController extends StateNotifier<LiveMapState>
       final previous = _vehiclesByKey.values.toList(growable: false);
       final previousImeis = _baselineImeis.toSet();
       _didSeedTelemetry = true;
+      _startupFailures = 0;
       _hasTelemetryBaseline = true;
       final target = _vehicleTarget;
       _replaceBaselineVehicles(
@@ -387,6 +392,12 @@ class LiveMapController extends StateNotifier<LiveMapState>
           _isForeground &&
           !token.isCancelled &&
           identical(token, _baselineToken)) {
+        if (!_hasTelemetryBaseline && isTransientFailure(error)) {
+          _startupFailures++;
+          _lastBaselineAttempt = _now();
+        } else {
+          _startupFailures = 0;
+        }
         state = state.copyWith(
           isInitialLoading: false,
           isAlertsLoading:
